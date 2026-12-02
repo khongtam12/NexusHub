@@ -21,6 +21,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { SettingsIcon } from "../ui/settings-icon";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
+import { PLAN_UPGRADE_REQUIRED_EVENT } from "@/constants/plan-features";
+import { LockOutlined } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
 import { getActionErrorFeedback } from "@/lib/action-error";
 
@@ -676,10 +678,11 @@ export function TeammatesSettings() {
       void plan.refresh();
       return;
     }
-    toast.info(
-      "Your active teammate limit has been reached. Review your plan to invite more people.",
+    window.dispatchEvent(
+      new CustomEvent(PLAN_UPGRADE_REQUIRED_EVENT, {
+        detail: { requirementKey: "MAX_AGENTS" },
+      }),
     );
-    router.push("/dashboard/settings?tab=subscription");
   };
 
   const applyQuickUpdate = async (
@@ -909,7 +912,7 @@ export function TeammatesSettings() {
             }
             onLimitReached={handleInviteLimitReached}
             onImportCsv={() => setImportCsvOpen(true)}
-            blockedLabel={planCheckError ? "Retry plan check" : "View plans"}
+            blockedLabel={planCheckError ? "Retry plan check" : undefined}
           />
         </div>
       </div>
@@ -992,11 +995,14 @@ export function TeammatesSettings() {
                   <line x1="12" y1="5" x2="12" y2="19" />
                   <line x1="5" y1="12" x2="19" y2="12" />
                 </svg>
-                {agentUsageSettled && planCheckError
-                  ? "Retry plan check"
-                  : agentUsageReady && !canInviteTeammate
-                    ? "View plans"
+                <span>
+                  {agentUsageSettled && planCheckError
+                    ? "Retry plan check"
                     : "Add new teammates"}
+                </span>
+                {agentUsageReady && !canInviteTeammate && !planCheckError && (
+                  <LockOutlined className="text-xs text-slate-400" />
+                )}
               </button>
             </div>
 
@@ -1055,11 +1061,16 @@ export function TeammatesSettings() {
             <button
               type="button"
               onClick={() =>
-                router.push("/dashboard/settings?tab=subscription")
+                window.dispatchEvent(
+                  new CustomEvent(PLAN_UPGRADE_REQUIRED_EVENT, {
+                    detail: { requirementKey: "MAX_AGENTS" },
+                  }),
+                )
               }
-              className="text-xs font-semibold text-orange-400 transition hover:text-orange-300"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-400 transition hover:text-orange-300 cursor-pointer"
             >
-              Manage plan seats →
+              {!canInviteTeammate && <LockOutlined className="text-[11px]" />}
+              <span>Manage plan seats →</span>
             </button>
           )}
         </div>

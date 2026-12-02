@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Button, Form, Input, Modal, Popconfirm, Select } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import { LockOutlined, PlusOutlined } from "@ant-design/icons";
 import { SettingsIcon } from "../ui/settings-icon";
 import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { toast } from "@/components/ui/toast";
@@ -19,6 +19,7 @@ import {
 import { storageService } from "@/services/storage.service";
 import { useRouter } from "next/navigation";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
+import { PLAN_UPGRADE_REQUIRED_EVENT } from "@/constants/plan-features";
 
 interface BrandFormValues {
   name: string;
@@ -243,7 +244,11 @@ function BrandSettingsContent({ tenantId }: { tenantId: string }) {
       setEditing("new");
       return;
     }
-    router.push("/dashboard/settings?tab=subscription");
+    window.dispatchEvent(
+      new CustomEvent(PLAN_UPGRADE_REQUIRED_EVENT, {
+        detail: { requirementKey: "MAX_BRANDS" },
+      }),
+    );
   };
 
   const runAction = async (action: () => Promise<unknown>, success: string) => {
@@ -338,11 +343,12 @@ function BrandSettingsContent({ tenantId }: { tenantId: string }) {
             className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
               canAddBrand
                 ? "bg-indigo-600 text-white hover:bg-indigo-500 shadow-md shadow-indigo-600/20"
-                : "border border-violet-400/25 bg-violet-400/10 text-violet-200 hover:bg-violet-400/15"
+                : "border border-white/15 bg-white/5 text-slate-200 hover:bg-white/10 hover:text-white"
             }`}
           >
             <PlusOutlined className="text-xs" />
-            {canAddBrand ? "New brand" : "View plans"}
+            <span>New brand</span>
+            {!canAddBrand && <LockOutlined className="text-[11px]" />}
           </button>
         )}
       </div>
@@ -482,18 +488,28 @@ function BrandSettingsContent({ tenantId }: { tenantId: string }) {
                                     () => brandService.unarchiveBrand(brand.id),
                                     "Brand restored",
                                   )
-                                : router.push(
-                                    "/dashboard/settings?tab=subscription",
+                                : window.dispatchEvent(
+                                    new CustomEvent(
+                                      PLAN_UPGRADE_REQUIRED_EVENT,
+                                      {
+                                        detail: {
+                                          requirementKey: "MAX_BRANDS",
+                                        },
+                                      },
+                                    ),
                                   )
                             }
                             title={
                               canAddBrand
                                 ? "Restore this brand"
-                                : "Archive capacity is full on your current plan"
+                                : "Your plan's brand limit has been reached"
                             }
-                            className="px-2.5 py-1 text-xs font-medium text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/15 rounded-lg transition"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-200 hover:text-white border border-white/15 bg-white/5 hover:bg-white/10 rounded-lg transition cursor-pointer"
                           >
-                            {canAddBrand ? "Restore" : "Upgrade to restore"}
+                            <span>Restore</span>
+                            {!canAddBrand && (
+                              <LockOutlined className="text-[11px] text-slate-400" />
+                            )}
                           </button>
                         )}
                       </div>

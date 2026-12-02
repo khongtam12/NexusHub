@@ -28,6 +28,8 @@ public class EmailChannelVerificationResponse {
         if (ticketType instanceof String) safe.put("defaultTicketType", ticketType);
         Object closedPolicy = config.get("replyClosedConversationPolicy");
         if (closedPolicy instanceof String) safe.put("replyClosedConversationPolicy", closedPolicy);
+        Object splitSubject = config.get("splitConversationsOnSubjectChange");
+        if (splitSubject instanceof Boolean || splitSubject instanceof String) safe.put("splitConversationsOnSubjectChange", splitSubject);
         return safe;
     }
     private Boolean isActive;

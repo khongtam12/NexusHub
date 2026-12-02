@@ -13,6 +13,8 @@ import {
 import { useAuthStore } from "@/stores/auth-store";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
+import { PLAN_UPGRADE_REQUIRED_EVENT } from "@/constants/plan-features";
+import { LockOutlined } from "@ant-design/icons";
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { togglePermissionWithDependencies } from "@/constants/permission-dependencies";
 import { toast } from "@/components/ui/toast";
@@ -494,7 +496,11 @@ export function InviteTeammatePage() {
                   return;
                 }
                 if (!hasAgentCapacity) {
-                  router.push("/dashboard/settings?tab=subscription");
+                  window.dispatchEvent(
+                    new CustomEvent(PLAN_UPGRADE_REQUIRED_EVENT, {
+                      detail: { requirementKey: "MAX_AGENTS" },
+                    }),
+                  );
                   return;
                 }
                 if (emailInput.trim()) {
@@ -506,21 +512,24 @@ export function InviteTeammatePage() {
               }}
               disabled={!planCheckSettled || (!planCheckError && hasAgentCapacity && allEmails.length === 0)}
               className={[
-                "rounded-lg px-4 py-1.5 text-sm font-semibold transition",
+                "inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-sm font-semibold transition",
                 !planCheckSettled || (!planCheckError && hasAgentCapacity && allEmails.length === 0)
                   ? "cursor-not-allowed bg-slate-700/60 text-slate-500"
                   : hasAgentCapacity
                     ? "cursor-pointer bg-orange-600 text-white hover:bg-orange-500"
-                    : "cursor-pointer border border-violet-400/25 bg-violet-400/10 text-violet-100 hover:bg-violet-400/15",
+                    : "cursor-pointer border border-white/15 bg-white/5 text-slate-200 hover:bg-white/10 hover:text-white",
               ].join(" ")}
             >
-              {!planCheckSettled
-                ? "Checking plan…"
-                : planCheckError
-                  ? "Retry plan check"
-                  : hasAgentCapacity
-                    ? "Continue to set permissions"
-                    : "View plans"}
+              <span>
+                {!planCheckSettled
+                  ? "Checking plan…"
+                  : planCheckError
+                    ? "Retry plan check"
+                    : "Continue to set permissions"}
+              </span>
+              {planCheckSettled && !planCheckError && !hasAgentCapacity && (
+                <LockOutlined className="text-xs text-slate-400" />
+              )}
             </button>
           ) : (
             <button
@@ -565,10 +574,10 @@ export function InviteTeammatePage() {
             )}
 
             {planUsageReady && !hasAgentCapacity && (
-              <div className="flex items-start justify-between gap-4 rounded-xl border border-violet-400/25 bg-violet-400/10 p-4">
+              <div className="flex items-start justify-between gap-4 rounded-xl border border-white/10 bg-[#161822] p-4">
                 <div>
-                  <p className="text-sm font-semibold text-violet-100">Teammate limit reached</p>
-                  <p className="mt-1 text-xs leading-5 text-violet-200/75">
+                  <p className="text-sm font-semibold text-white">Teammate limit reached</p>
+                  <p className="mt-1 text-xs leading-5 text-slate-400">
                     {agentLimit == null
                       ? "This plan does not currently allow another active teammate."
                       : `${activeAgentCount} of ${agentLimit} active teammate places are in use.`}
@@ -576,10 +585,17 @@ export function InviteTeammatePage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => router.push("/dashboard/settings?tab=subscription")}
-                  className="shrink-0 rounded-lg border border-violet-300/25 bg-violet-200/10 px-3 py-1.5 text-xs font-semibold text-violet-100 transition hover:bg-violet-200/15"
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent(PLAN_UPGRADE_REQUIRED_EVENT, {
+                        detail: { requirementKey: "MAX_AGENTS" },
+                      }),
+                    )
+                  }
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10 hover:text-white cursor-pointer"
                 >
-                  View plans
+                  <LockOutlined className="text-[11px] text-slate-400" />
+                  <span>Upgrade plan</span>
                 </button>
               </div>
             )}

@@ -41,36 +41,47 @@ func NewInboundMessageConsumer(service domain.MessageService) *InboundMessageCon
 }
 
 func (c *InboundMessageConsumer) StartConsuming(ctx context.Context) {
-	if rabbitPkg.Client == nil || rabbitPkg.Client.Conn == nil {
-		log.Printf("[InboundConsumer] RabbitMQ unavailable")
-		return
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		ch, err := rabbitPkg.OpenChannel()
+		if err != nil {
+			log.Printf("[InboundConsumer] open channel: %v (retrying in %s)", err, emailConsumerReconnectDelay)
+			if !waitForReconnect(ctx, emailConsumerReconnectDelay) {
+				return
+			}
+			continue
+		}
+		c.consumeLoop(ctx, ch)
+		_ = ch.Close()
+		if !waitForReconnect(ctx, emailConsumerReconnectDelay) {
+			return
+		}
 	}
-	ch, err := rabbitPkg.Client.Conn.Channel()
-	if err != nil {
-		log.Printf("[InboundConsumer] open channel: %v", err)
-		return
-	}
-	defer ch.Close()
-	if err = ch.ExchangeDeclare(inboundExchange, "topic", true, false, false, false, nil); err != nil {
+}
+
+func (c *InboundMessageConsumer) consumeLoop(ctx context.Context, ch *amqp091.Channel) {
+	if err := ch.ExchangeDeclare(inboundExchange, "topic", true, false, false, false, nil); err != nil {
 		log.Printf("[InboundConsumer] declare exchange: %v", err)
 		return
 	}
-	if err = ch.ExchangeDeclare(inboundDlx, "direct", true, false, false, false, nil); err != nil {
+	if err := ch.ExchangeDeclare(inboundDlx, "direct", true, false, false, false, nil); err != nil {
 		log.Printf("[InboundConsumer] declare DLX: %v", err)
 		return
 	}
-	if _, err = ch.QueueDeclare(inboundQueue, true, false, false, false, amqp091.Table{
+	if _, err := ch.QueueDeclare(inboundQueue, true, false, false, false, amqp091.Table{
 		"x-dead-letter-exchange": inboundDlx, "x-dead-letter-routing-key": inboundQueue,
 	}); err != nil {
 		log.Printf("[InboundConsumer] declare main queue: %v", err)
 		return
 	}
-	if _, err = ch.QueueDeclare(inboundDlq, true, false, false, false, nil); err != nil {
+	if _, err := ch.QueueDeclare(inboundDlq, true, false, false, false, nil); err != nil {
 		log.Printf("[InboundConsumer] declare DLQ: %v", err)
 		return
 	}
 	for _, retry := range retryQueues {
-		if _, err = ch.QueueDeclare(retry.name, true, false, false, false, amqp091.Table{
+		if _, err := ch.QueueDeclare(retry.name, true, false, false, false, amqp091.Table{
 			"x-message-ttl": retry.ttl, "x-dead-letter-exchange": inboundExchange,
 			"x-dead-letter-routing-key": inboundKey,
 		}); err != nil {
@@ -78,11 +89,11 @@ func (c *InboundMessageConsumer) StartConsuming(ctx context.Context) {
 			return
 		}
 	}
-	if err = ch.QueueBind(inboundQueue, inboundKey, inboundExchange, false, nil); err != nil {
+	if err := ch.QueueBind(inboundQueue, inboundKey, inboundExchange, false, nil); err != nil {
 		log.Printf("[InboundConsumer] bind main queue: %v", err)
 		return
 	}
-	if err = ch.QueueBind(inboundDlq, inboundQueue, inboundDlx, false, nil); err != nil {
+	if err := ch.QueueBind(inboundDlq, inboundQueue, inboundDlx, false, nil); err != nil {
 		log.Printf("[InboundConsumer] bind DLQ: %v", err)
 		return
 	}
@@ -98,6 +109,7 @@ func (c *InboundMessageConsumer) StartConsuming(ctx context.Context) {
 			return
 		case d, ok := <-deliveries:
 			if !ok {
+				log.Printf("[InboundConsumer] channel closed for queue %s, reconnecting...", inboundQueue)
 				return
 			}
 			c.handle(ctx, ch, d)

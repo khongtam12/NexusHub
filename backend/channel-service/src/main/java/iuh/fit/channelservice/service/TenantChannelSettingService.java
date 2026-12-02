@@ -19,11 +19,13 @@ public class TenantChannelSettingService {
     public static final String REPLY_CLOSED_POLICY = "replyClosedConversationPolicy";
     public static final String CONVERT_TO_TICKETS = "convertToTickets";
     public static final String DEFAULT_TICKET_TYPE = "defaultTicketType";
+    public static final String SPLIT_ON_SUBJECT_CHANGE = "splitConversationsOnSubjectChange";
 
     private static final List<String> EMAIL_INBOUND_KEYS = List.of(
             CONVERT_TO_TICKETS,
             DEFAULT_TICKET_TYPE,
-            REPLY_CLOSED_POLICY);
+            REPLY_CLOSED_POLICY,
+            SPLIT_ON_SUBJECT_CHANGE);
 
     private final TenantChannelSettingMapper tenantChannelSettingMapper;
 
@@ -114,7 +116,8 @@ public class TenantChannelSettingService {
             return Map.of(
                     "autoReplyEnabled", false,
                     "markAutoresponderAsSpam", true,
-                    REPLY_CLOSED_POLICY, "REOPEN"
+                    REPLY_CLOSED_POLICY, "REOPEN",
+                    SPLIT_ON_SUBJECT_CHANGE, false
             );
         }
 

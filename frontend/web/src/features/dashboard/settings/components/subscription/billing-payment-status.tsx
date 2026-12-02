@@ -22,6 +22,7 @@ interface BillingPaymentStatusProps {
   onCheckAgain: () => void;
   onCancelOrder?: () => void;
   onClose: () => void;
+  zIndexClass?: string;
 }
 
 function money(amountMinor: number, currency: string): string {
@@ -40,6 +41,7 @@ export function BillingPaymentStatus({
   onCheckAgain,
   onCancelOrder,
   onClose,
+  zIndexClass = "z-[80]",
 }: BillingPaymentStatusProps) {
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
@@ -94,7 +96,7 @@ export function BillingPaymentStatus({
   })();
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-md">
+    <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-md`}>
       <section
         role="dialog"
         aria-modal="true"

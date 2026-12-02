@@ -25,44 +25,55 @@ func NewInboundReactionConsumer(service domain.MessageService) *InboundReactionC
 }
 
 func (c *InboundReactionConsumer) StartConsuming(ctx context.Context) {
-	if rabbitPkg.Client == nil || rabbitPkg.Client.Conn == nil {
-		log.Printf("[InboundReactionConsumer] RabbitMQ unavailable")
-		return
+	for {
+		if ctx.Err() != nil {
+			return
+		}
+		ch, err := rabbitPkg.OpenChannel()
+		if err != nil {
+			log.Printf("[InboundReactionConsumer] open channel: %v (retrying in %s)", err, emailConsumerReconnectDelay)
+			if !waitForReconnect(ctx, emailConsumerReconnectDelay) {
+				return
+			}
+			continue
+		}
+		c.consumeLoop(ctx, ch)
+		_ = ch.Close()
+		if !waitForReconnect(ctx, emailConsumerReconnectDelay) {
+			return
+		}
 	}
-	ch, err := rabbitPkg.Client.Conn.Channel()
-	if err != nil {
-		log.Printf("[InboundReactionConsumer] open channel: %v", err)
-		return
-	}
-	defer ch.Close()
-	if err = ch.ExchangeDeclare(inboundExchange, "topic", true, false, false, false, nil); err != nil {
+}
+
+func (c *InboundReactionConsumer) consumeLoop(ctx context.Context, ch *amqp091.Channel) {
+	if err := ch.ExchangeDeclare(inboundExchange, "topic", true, false, false, false, nil); err != nil {
 		log.Printf("[InboundReactionConsumer] declare exchange: %v", err)
 		return
 	}
-	if _, err = ch.QueueDeclare(inboundReactionQueue, true, false, false, false, amqp091.Table{
+	if _, err := ch.QueueDeclare(inboundReactionQueue, true, false, false, false, amqp091.Table{
 		"x-dead-letter-exchange": inboundDlx, "x-dead-letter-routing-key": inboundReactionQueue,
 	}); err != nil {
 		log.Printf("[InboundReactionConsumer] declare queue: %v", err)
 		return
 	}
-	if _, err = ch.QueueDeclare(inboundReactionDlq, true, false, false, false, nil); err != nil {
+	if _, err := ch.QueueDeclare(inboundReactionDlq, true, false, false, false, nil); err != nil {
 		log.Printf("[InboundReactionConsumer] declare DLQ: %v", err)
 		return
 	}
 	for _, retry := range retryQueues {
 		name := strings.Replace(retry.name, "channel.inbound.message", "channel.inbound.reaction", 1)
-		if _, err = ch.QueueDeclare(name, true, false, false, false, amqp091.Table{
+		if _, err := ch.QueueDeclare(name, true, false, false, false, amqp091.Table{
 			"x-message-ttl": retry.ttl, "x-dead-letter-exchange": inboundExchange, "x-dead-letter-routing-key": inboundReactionKey,
 		}); err != nil {
 			log.Printf("[InboundReactionConsumer] declare retry queue %s: %v", name, err)
 			return
 		}
 	}
-	if err = ch.QueueBind(inboundReactionQueue, inboundReactionKey, inboundExchange, false, nil); err != nil {
+	if err := ch.QueueBind(inboundReactionQueue, inboundReactionKey, inboundExchange, false, nil); err != nil {
 		log.Printf("[InboundReactionConsumer] bind queue: %v", err)
 		return
 	}
-	if err = ch.QueueBind(inboundReactionDlq, inboundReactionQueue, inboundDlx, false, nil); err != nil {
+	if err := ch.QueueBind(inboundReactionDlq, inboundReactionQueue, inboundDlx, false, nil); err != nil {
 		log.Printf("[InboundReactionConsumer] bind DLQ: %v", err)
 		return
 	}
@@ -78,6 +89,7 @@ func (c *InboundReactionConsumer) StartConsuming(ctx context.Context) {
 			return
 		case d, ok := <-deliveries:
 			if !ok {
+				log.Printf("[InboundReactionConsumer] channel closed for queue %s, reconnecting...", inboundReactionQueue)
 				return
 			}
 			c.handle(ctx, ch, d)

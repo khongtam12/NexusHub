@@ -37,6 +37,7 @@ interface BillingCheckoutReviewProps {
   onBack: () => void;
   onChangeTiming: (applyImmediately: boolean) => void;
   onContinue: () => void;
+  zIndexClass?: string;
 }
 
 const QUOTA_LABELS: Record<string, string> = {
@@ -95,6 +96,7 @@ export function BillingCheckoutReview({
   onBack,
   onChangeTiming,
   onContinue,
+  zIndexClass = "z-[70]",
 }: BillingCheckoutReviewProps) {
   const price = plan.prices.find(
     (candidate) => candidate.billingCycle === preview.billingCycle,
@@ -135,7 +137,7 @@ export function BillingCheckoutReview({
       role="dialog"
       aria-modal="true"
       aria-labelledby="checkout-review-title"
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/80 p-4 backdrop-blur-md`}
     >
       <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#1f212e]/80 bg-[#12131a] text-white shadow-[0_24px_64px_rgba(0,0,0,0.7)]">
         {/* Modal Header */}

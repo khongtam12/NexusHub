@@ -93,6 +93,9 @@ func (h *MessageController) SendMessage(c *gin.Context) {
 		}
 	}
 	msg := req.ToDomain()
+	if agentTenant != "" {
+		msg.TenantID = agentTenant
+	}
 	res, err := h.service.SendMessage(c.Request.Context(), msg)
 	if err != nil {
 		response.Error(c, http.StatusInternalServerError, "Lỗi khi gửi tin nhắn", err)

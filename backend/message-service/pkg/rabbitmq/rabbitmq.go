@@ -1,9 +1,12 @@
 package rabbitmq
 
 import (
+	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -14,6 +17,8 @@ var Client *RabbitMQ
 
 // RabbitMQ giữ Connection và Channel dùng chung.
 type RabbitMQ struct {
+	mu      sync.Mutex
+	url     string
 	Conn    *amqp.Connection
 	Channel *amqp.Channel
 }
@@ -57,11 +62,56 @@ func Connect() {
 	}
 
 	Client = &RabbitMQ{
+		url:     url,
 		Conn:    conn,
 		Channel: ch,
 	}
 
-	log.Printf("[RabbitMQ] Connected to %s", url)
+	log.Printf("[RabbitMQ] Connected to %s", redactURL(url))
+}
+
+// OpenChannel mở một AMQP channel riêng cho từng consumer và tự động dial lại
+// nếu connection hiện tại đã đóng.
+func OpenChannel() (*amqp.Channel, error) {
+	if Client == nil {
+		return nil, fmt.Errorf("rabbitmq client is not initialized")
+	}
+
+	Client.mu.Lock()
+	defer Client.mu.Unlock()
+
+	if Client.Conn == nil || Client.Conn.IsClosed() {
+		url := Client.url
+		if url == "" {
+			url = os.Getenv("RABBITMQ_URL")
+			if url == "" {
+				url = "amqp://guest:guest@localhost:5672/"
+			}
+		}
+		conn, err := amqp.Dial(url)
+		if err != nil {
+			return nil, fmt.Errorf("dial rabbitmq: %w", err)
+		}
+		Client.Conn = conn
+		if sharedCh, err := conn.Channel(); err == nil {
+			Client.Channel = sharedCh
+		}
+		log.Printf("[RabbitMQ] Reconnected to %s", redactURL(url))
+	}
+
+	ch, err := Client.Conn.Channel()
+	if err != nil {
+		return nil, fmt.Errorf("open rabbitmq channel: %w", err)
+	}
+	return ch, nil
+}
+
+func redactURL(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" {
+		return "<redacted>"
+	}
+	return parsed.Redacted()
 }
 
 func envInt(key string, fallback int) int {
@@ -77,6 +127,8 @@ func Close() {
 	if Client == nil {
 		return
 	}
+	Client.mu.Lock()
+	defer Client.mu.Unlock()
 	if Client.Channel != nil {
 		_ = Client.Channel.Close()
 	}
