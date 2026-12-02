@@ -267,6 +267,9 @@ services:
       # Để trống là bình thường cho tới khi có domain HTTPS công khai; chỉ tính năng
       # Telegram cần giá trị này, service vẫn khởi động sạch khi thiếu.
       TELEGRAM_WEBHOOK_PUBLIC_URL: ${TELEGRAM_WEBHOOK_PUBLIC_URL}
+      # URL công khai riêng cho webhook Zalo Bot (Zalo không gọi được domain duckdns).
+      # Không đặt thì dùng chung TELEGRAM_WEBHOOK_PUBLIC_URL như trước.
+      CHANNEL_WEBHOOK_PUBLIC_URL: ${CHANNEL_WEBHOOK_PUBLIC_URL:-${TELEGRAM_WEBHOOK_PUBLIC_URL}}
       FACEBOOK_APP_ID: ${FACEBOOK_APP_ID}
       FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET}
       FACEBOOK_OAUTH_REDIRECT_URI: ${FACEBOOK_OAUTH_REDIRECT_URI}
