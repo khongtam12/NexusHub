@@ -44,14 +44,12 @@ export function TelegramSettings() {
         } catch (err) {
             // Không toast: kiểm tra trạng thái chạy ngầm cho từng kênh, hỏng thì card
             // tự hiển thị "chưa kiểm tra được".
-            console.error("Lỗi kiểm tra kết nối Telegram:", err);
+            console.error("Failed to check Telegram connection:", err);
         } finally {
             markChecking(channelId, false);
         }
     }, []);
 
-    // Không setState trước lần await đầu tiên: isLoading đã mặc định true, nên
-    // effect không đụng state một cách đồng bộ.
     const loadChannels = useCallback(async () => {
         if (!tenantId) return;
         try {
@@ -59,8 +57,8 @@ export function TelegramSettings() {
             setChannels(data);
             data.forEach((channel) => loadConnection(channel.id));
         } catch (err) {
-            console.error("Lỗi lấy danh sách kênh Telegram:", err);
-            toast.error("Không tải được danh sách kênh Telegram!");
+            console.error("Failed to load Telegram channels:", err);
+            toast.error("Failed to load Telegram channels.");
         } finally {
             setIsLoading(false);
         }
@@ -74,14 +72,12 @@ export function TelegramSettings() {
         try {
             const updated = await channelService.toggleChannelStatus(id);
             setChannels((prev) => prev.map((c) => (c.id === id ? updated : c)));
-            // Lombok sinh getter isActive() nên JSON có thể về dưới khoá "active".
             const isNowActive = updated.isActive ?? (updated as { active?: boolean }).active;
-            toast.success(isNowActive ? "Đã BẬT kênh Telegram" : "Đã TẮT (tạm dừng) kênh Telegram");
-            // Bật/tắt kênh cũng gắn/gỡ webhook nên trạng thái đổi theo.
+            toast.success(isNowActive ? "Telegram channel enabled." : "Telegram channel paused.");
             loadConnection(id);
         } catch (err: any) {
-            console.error("Lỗi chuyển trạng thái kênh:", err);
-            toast.error(describeError(err, "Không thể thay đổi trạng thái kênh!"));
+            console.error("Failed to toggle channel status:", err);
+            toast.error(describeError(err, "Failed to update channel status."));
         }
     };
 
@@ -90,15 +86,14 @@ export function TelegramSettings() {
         try {
             const status = await channelService.reconnectTelegram(id);
             setConnections((prev) => ({ ...prev, [id]: status }));
-            toast.success(status.connected ? "Đã kết nối lại webhook thành công" : "Đã gửi yêu cầu, webhook vẫn chưa sẵn sàng");
-            // Đăng ký lại có thể cập nhật botUsername trong config.
+            toast.success(status.connected ? "Webhook reconnected successfully." : "Request sent, but webhook is not ready yet.");
             if (tenantId) {
                 const data = await channelService.getChannelsByType(tenantId, "TELEGRAM");
                 setChannels(data);
             }
         } catch (err: any) {
-            console.error("Lỗi kết nối lại Telegram:", err);
-            toast.error(describeError(err, "Kết nối lại thất bại!"));
+            console.error("Failed to reconnect Telegram:", err);
+            toast.error(describeError(err, "Failed to reconnect webhook."));
         } finally {
             markChecking(id, false);
         }
@@ -121,7 +116,6 @@ export function TelegramSettings() {
     }) => {
         if (editingChannel) {
             const config: Record<string, string> = {};
-            // Để trống nghĩa là giữ token cũ - không gửi khoá này lên thì backend giữ nguyên.
             if (formData.botToken) config.botToken = formData.botToken;
             if (formData.targetInboxId) config.targetInboxId = formData.targetInboxId;
 
@@ -131,7 +125,7 @@ export function TelegramSettings() {
                 config,
             });
             setChannels((prev) => prev.map((c) => (c.id === editingChannel.id ? updated : c)));
-            toast.success("Đã cập nhật kênh Telegram");
+            toast.success("Telegram channel updated.");
             loadConnection(editingChannel.id);
         } else {
             const created = await channelService.createChannel({
@@ -145,7 +139,7 @@ export function TelegramSettings() {
                 },
             });
             setChannels((prev) => [created, ...prev]);
-            toast.success("Kết nối bot Telegram thành công");
+            toast.success("Telegram bot connected successfully.");
             loadConnection(created.id);
         }
         setIsModalOpen(false);
@@ -157,54 +151,52 @@ export function TelegramSettings() {
         try {
             await channelService.deleteChannel(deleteTargetId);
             setChannels((prev) => prev.filter((c) => c.id !== deleteTargetId));
-            toast.success("Đã xóa kênh Telegram");
+            toast.success("Telegram channel deleted.");
         } catch (err: any) {
-            console.error("Lỗi xóa kênh:", err);
-            toast.error(describeError(err, "Xóa kênh thất bại, vui lòng thử lại!"));
+            console.error("Failed to delete channel:", err);
+            toast.error(describeError(err, "Failed to delete channel. Please try again."));
         } finally {
             setDeleteTargetId(null);
         }
     };
 
-    // ChannelResponse.config là union với Record<string, unknown> nên truy cập thẳng
-    // sẽ ra kiểu unknown; thu hẹp một lần ở đây thay vì ép kiểu rải rác trong JSX.
     const editingConfig = (editingChannel?.config ?? {}) as ChannelConfig;
 
     return (
         <div className="p-8 w-full space-y-6 text-white">
             <div className="flex items-center justify-between">
                 <div>
-                    <h2 className="text-xl font-bold tracking-tight text-white">Quản Lý Kênh Telegram</h2>
+                    <h2 className="text-xl font-bold tracking-tight text-white">Telegram Channels</h2>
                     <p className="text-xs text-slate-400 mt-1">
-                        Kết nối nhiều bot Telegram cùng lúc. Tin nhắn khách gửi tới bot sẽ vào thẳng Inbox, và câu trả
-                        lời của bạn được gửi ngược lại đúng bot đó.
+                        Connect multiple Telegram bots at once. Customer messages sent to your bot arrive directly in
+                        your Inbox, and your replies are sent back through the same bot.
                     </p>
                 </div>
                 <button
                     type="button"
                     onClick={handleOpenCreateModal}
-                    className="px-4 py-2 bg-sky-500 hover:bg-sky-600 font-semibold text-xs rounded-xl transition flex items-center gap-2 shadow-lg shadow-sky-500/20 active:scale-95 cursor-pointer"
+                    className="px-4 py-2 bg-sky-500 hover:bg-sky-600 font-semibold text-xs rounded-xl transition flex items-center gap-2 shadow-lg shadow-sky-500/20 active:scale-95 cursor-pointer shrink-0"
                 >
                     <Plus className="w-4 h-4" />
-                    <span>Kết Nối Bot Mới</span>
+                    <span>Connect New Bot</span>
                 </button>
             </div>
 
             {isLoading ? (
                 <div className="p-12 text-center text-xs text-slate-400 flex flex-col items-center justify-center gap-3">
                     <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
-                    <span>Đang tải danh sách kênh Telegram...</span>
+                    <span>Loading Telegram channels...</span>
                 </div>
             ) : channels.length === 0 ? (
                 <div className="p-12 text-center border border-dashed border-slate-800 rounded-2xl space-y-3 bg-[#14151b]/40 backdrop-blur-sm">
                     <div className="mx-auto w-12 h-12 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400">
                         <Send className="w-6 h-6" />
                     </div>
-                    <p className="text-sm text-slate-200 font-medium">Chưa có bot Telegram nào được kết nối</p>
+                    <p className="text-sm text-slate-200 font-medium">No Telegram bots connected yet</p>
                     <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
-                        Nhắn <span className="font-mono text-slate-400">/newbot</span> cho{" "}
-                        <span className="font-mono text-slate-400">@BotFather</span> trên Telegram để tạo bot, rồi dán
-                        token vào đây.
+                        Send <span className="font-mono text-slate-400">/newbot</span> to{" "}
+                        <span className="font-mono text-slate-400">@BotFather</span> on Telegram to create a bot, then
+                        paste the token here.
                     </p>
                     <button
                         type="button"
@@ -212,7 +204,7 @@ export function TelegramSettings() {
                         className="mt-2 px-4 py-2 bg-sky-500 hover:bg-sky-600 text-white font-semibold text-xs rounded-xl transition inline-flex items-center gap-2 shadow-md cursor-pointer"
                     >
                         <Plus className="w-4 h-4" />
-                        <span>Kết Nối Bot Đầu Tiên</span>
+                        <span>Connect First Bot</span>
                     </button>
                 </div>
             ) : (
@@ -249,10 +241,10 @@ export function TelegramSettings() {
 
             <ConfirmModal
                 isOpen={!!deleteTargetId}
-                title="Xác Nhận Xóa Kênh Telegram?"
-                description="Hệ thống sẽ gỡ webhook khỏi bot và xóa kênh. Bot sẽ ngừng nhận tin nhắn vào Inbox. Bạn có chắc chắn muốn tiếp tục?"
-                confirmText="Xóa Kênh"
-                cancelText="Hủy Bỏ"
+                title="Delete Telegram Channel?"
+                description="This will remove the webhook from the bot and delete the channel. The bot will stop receiving messages in your Inbox. Are you sure you want to continue?"
+                confirmText="Delete Channel"
+                cancelText="Cancel"
                 variant="danger"
                 onClose={() => setDeleteTargetId(null)}
                 onConfirm={handleConfirmDelete}

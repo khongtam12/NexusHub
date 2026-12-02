@@ -1,11 +1,10 @@
 "use client";
 
 import {
-    Pencil, Trash2, Loader2,
-    Zap, MessageSquare, Wrench,
-    Power, PowerOff, ArrowRight,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+    DeleteOutlined,
+    EditOutlined,
+    GlobalOutlined,
+} from "@ant-design/icons";
 import { TYPE_META, interpolate } from "./constants";
 import type { TemplateCardProps } from "./types";
 
@@ -19,14 +18,17 @@ const TRIGGER_CTX_META: Record<string, { label: string; color: string }> = {
     CUSTOM_RULE: { label: "Custom", color: "text-rose-400 bg-rose-900/20 border-rose-500/30" },
 };
 
-/* ─── Icon map ────────────────────────────────────────────────────────── */
-const ICON_MAP: Record<string, LucideIcon> = {
-    Zap, MessageSquare, Wrench,
-};
-
-function TypeIcon({ name, className, style }: { name: string; className?: string; style?: React.CSSProperties }) {
-    const Icon = ICON_MAP[name] ?? Wrench;
-    return <Icon className={className} style={style} />;
+function formatPreviewSnippet(html?: string): string {
+    if (!html) return "No preview HTML available…";
+    const decoded = interpolate(html)
+        .replace(/&lt;/gi, "<")
+        .replace(/&gt;/gi, ">")
+        .replace(/&amp;/gi, "&")
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;/gi, "'")
+        .replace(/&nbsp;/gi, " ");
+    const plain = decoded.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    return plain || "No preview HTML available…";
 }
 
 /* ─── Miniature email chrome ───────────────────────────────────────────── */
@@ -147,21 +149,24 @@ export function TemplateCard({
                         {meta.label}
                     </span>
 
-                    {/* Status pulse pill */}
-                    <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-semibold ${template.active
-                            ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                            : "bg-slate-800 text-slate-500 border border-slate-700"
+                    {/* Toggle Switch (matching RuleListPanel) */}
+                    <div onClick={(e) => e.stopPropagation()} className="flex items-center shrink-0">
+                        <button
+                            type="button"
+                            disabled={isToggling}
+                            onClick={onToggle}
+                            title={template.active ? "Disable template" : "Enable template"}
+                            className={`relative inline-flex h-4 w-7 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out disabled:opacity-50 ${
+                                template.active ? "bg-[#F48A5B]" : "bg-[#2E3140]"
                             }`}
-                    >
-                        <span
-                            className={`w-1.5 h-1.5 rounded-full ${template.active
-                                ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)] animate-pulse"
-                                : "bg-slate-600"
+                        >
+                            <span
+                                className={`pointer-events-none inline-block h-3 w-3 rounded-full bg-white shadow transform transition duration-200 ease-in-out ${
+                                    template.active ? "translate-x-3" : "translate-x-0"
                                 }`}
-                        />
-                        {template.active ? "Active" : "Inactive"}
-                    </span>
+                            />
+                        </button>
+                    </div>
                 </div>
 
                 {/* Template Name */}
@@ -174,9 +179,7 @@ export function TemplateCard({
                     <EmailChrome subject={template.subject} />
                     <div className="bg-white p-2.5 min-h-[52px]">
                         <p className="text-[10px] text-gray-700 line-clamp-3 leading-relaxed font-sans">
-                            {template.bodyHtml
-                                ? interpolate(template.bodyHtml).replace(/<[^>]+>/g, " ")
-                                : "No preview HTML available…"}
+                            {formatPreviewSnippet(template.bodyHtml)}
                         </p>
                     </div>
                 </div>
@@ -184,31 +187,15 @@ export function TemplateCard({
 
             {/* Footer row */}
             <div className="px-3.5 py-2 bg-[#12141F] border-t border-[#2A2D37] flex items-center justify-between text-[10px] text-slate-500 font-medium">
-                <span className="font-mono uppercase text-slate-400">
-                    🌐 {template.language || "en"}
+                <span className="inline-flex items-center gap-1.5 font-mono uppercase text-slate-400">
+                    <GlobalOutlined className="text-[11px] text-slate-400" />
+                    <span>{template.language || "en"}</span>
                 </span>
 
-                {/* Hover action toolbar */}
+                {/* Action toolbar */}
                 <div className="flex items-center gap-1">
                     <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onToggle();
-                        }}
-                        disabled={isToggling}
-                        className="p-1 rounded-md text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
-                        title={template.active ? "Deactivate" : "Activate"}
-                    >
-                        {isToggling ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : template.active ? (
-                            <PowerOff className="w-3.5 h-3.5 text-emerald-400" />
-                        ) : (
-                            <Power className="w-3.5 h-3.5 text-slate-500" />
-                        )}
-                    </button>
-
-                    <button
+                        type="button"
                         onClick={(e) => {
                             e.stopPropagation();
                             onDelete();
@@ -216,19 +203,19 @@ export function TemplateCard({
                         className="p-1 rounded-md text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
                         title="Delete template"
                     >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <DeleteOutlined className="text-[13px]" />
                     </button>
 
                     <button
+                        type="button"
                         onClick={(e) => {
                             e.stopPropagation();
                             onEdit();
                         }}
-                        className="flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-bold text-white shadow-sm transition-all hover:scale-105 active:scale-95 cursor-pointer  bg-amber-700"
-                    // style={{ background: meta.accent }}
+                        className="flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-semibold text-slate-200 bg-slate-800/80 hover:bg-slate-700 hover:text-white border border-slate-700/70 transition cursor-pointer"
                     >
+                        <EditOutlined className="text-[11px]" />
                         <span>Edit</span>
-                        <ArrowRight className="w-2.5 h-2.5" />
                     </button>
                 </div>
             </div>

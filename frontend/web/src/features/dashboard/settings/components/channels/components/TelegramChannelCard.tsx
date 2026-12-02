@@ -5,16 +5,15 @@ import { ChannelResponse, TelegramConnectionResponse } from "@/services/channel.
 import { Settings, Trash2, RefreshCw, Loader2, Send, Check, ChevronDown } from "lucide-react";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 
-/** "5 phút trước" - đủ để phân biệt lỗi vừa xảy ra với tàn dư của một sự cố cũ. */
 function formatRelativeTime(epochSeconds?: number): string | null {
   if (!epochSeconds) return null;
   const diffMs = Date.now() - epochSeconds * 1000;
   const minutes = Math.floor(diffMs / 60000);
-  if (minutes < 1) return "vừa xong";
-  if (minutes < 60) return `${minutes} phút trước`;
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} giờ trước`;
-  return `${Math.floor(hours / 24)} ngày trước`;
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
 }
 
 interface TelegramChannelCardProps {
@@ -91,22 +90,22 @@ export function TelegramChannelCard({
                 ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20"
                 : "bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700"
             }`}
-            title="Bấm để chọn Bật hoặc Tắt tạm dừng kênh"
+            title="Click to enable or pause this channel"
           >
             <span
               className={`w-2 h-2 rounded-full ${
                 isChannelActive ? "bg-emerald-400 animate-pulse" : "bg-slate-500"
               }`}
             ></span>
-            {isChannelActive ? "Đang hoạt động" : "Tạm dừng"}
+            {isChannelActive ? "Active" : "Paused"}
             <ChevronDown className={`w-3 h-3 transition-transform ${isStatusMenuOpen ? "rotate-180" : ""}`} />
           </button>
 
           {isStatusMenuOpen && (
             <div className="absolute right-0 top-full mt-1.5 w-44 rounded-xl border border-white/10 bg-[#12141a] py-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.7)] z-20 animate-in fade-in duration-100">
               {[
-                { value: true, label: "Đang hoạt động", dot: "bg-emerald-400" },
-                { value: false, label: "Tạm dừng", dot: "bg-slate-500" },
+                { value: true, label: "Active", dot: "bg-emerald-400" },
+                { value: false, label: "Paused", dot: "bg-slate-500" },
               ].map((option) => (
                 <button
                   key={String(option.value)}
@@ -126,24 +125,22 @@ export function TelegramChannelCard({
         </div>
       </div>
 
-      {/* TRẠNG THÁI WEBHOOK: thứ quyết định bot có nhận được tin nhắn hay không */}
+      {/* Webhook status */}
       <div className="rounded-xl border border-slate-800/80 bg-[#090a0d] p-3 space-y-1.5">
         {isCheckingConnection ? (
           <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
             <Loader2 className="w-3 h-3 animate-spin" />
-            <span>Đang kiểm tra kết nối...</span>
+            <span>Checking connection...</span>
           </p>
         ) : connection ? (
           <>
-            {/* Webhook trỏ đúng chỗ chưa nói lên tin nhắn vào được Inbox: pipeline
-                phía sau vẫn có thể gãy trong khi Telegram nhận đủ 200. */}
             {(() => {
               const hasInboundError = !!connection.lastInboundErrorMessage;
               const tone = !connection.connected
-                ? { dot: "bg-amber-400", text: "text-amber-400", label: "Webhook chưa kết nối" }
+                ? { dot: "bg-amber-400", text: "text-amber-400", label: "Webhook disconnected" }
                 : hasInboundError
-                  ? { dot: "bg-rose-400", text: "text-rose-400", label: "Kết nối được, nhưng xử lý tin nhắn lỗi" }
-                  : { dot: "bg-emerald-400", text: "text-emerald-400", label: "Webhook đã kết nối" };
+                  ? { dot: "bg-rose-400", text: "text-rose-400", label: "Connected, but message processing failed" }
+                  : { dot: "bg-emerald-400", text: "text-emerald-400", label: "Webhook connected" };
               return (
                 <p className="text-[11px] flex items-center gap-1.5 font-medium">
                   <span className={`w-1.5 h-1.5 rounded-full ${tone.dot}`}></span>
@@ -156,11 +153,9 @@ export function TelegramChannelCard({
               <p className="text-[11px] text-slate-500 leading-relaxed">{connection.message}</p>
             )}
 
-            {/* Lỗi của chính hệ thống - Telegram không thấy loại này nên phải nói rõ,
-                đây mới là thứ khiến tin nhắn của khách không tới Inbox. */}
             {connection.lastInboundErrorMessage && (
               <p className="text-[11px] text-rose-400 leading-relaxed">
-                Hệ thống xử lý lỗi
+                Processing error
                 {formatRelativeTime(connection.lastInboundErrorAt)
                   ? ` (${formatRelativeTime(connection.lastInboundErrorAt)})`
                   : ""}
@@ -168,30 +163,27 @@ export function TelegramChannelCard({
               </p>
             )}
 
-            {/* Telegram không tự xoá lỗi cũ khi gọi lại thành công, nên lỗi có trước
-                lần đăng ký webhook gần nhất chỉ là tàn dư - hiển thị mờ để khỏi báo
-                động nhầm. */}
             {connection.lastErrorMessage && (
               <p
                 className={`text-[11px] leading-relaxed ${connection.lastErrorStale ? "text-slate-600" : "text-rose-400/90"}`}
               >
-                Telegram báo lỗi
+                Telegram error
                 {formatRelativeTime(connection.lastErrorDate)
                   ? ` (${formatRelativeTime(connection.lastErrorDate)})`
                   : ""}
                 : {connection.lastErrorMessage}
-                {connection.lastErrorStale && " - lỗi cũ trước lần kết nối gần nhất, có thể bỏ qua."}
+                {connection.lastErrorStale && " — previous error before last reconnect, safe to ignore."}
               </p>
             )}
 
             {!!connection.pendingUpdateCount && connection.pendingUpdateCount > 0 && (
               <p className="text-[11px] text-slate-500">
-                {connection.pendingUpdateCount} tin nhắn đang chờ được gửi về.
+                {connection.pendingUpdateCount} pending update{connection.pendingUpdateCount > 1 ? "s" : ""} waiting to be delivered.
               </p>
             )}
           </>
         ) : (
-          <p className="text-[11px] text-slate-500">Chưa kiểm tra được trạng thái webhook.</p>
+          <p className="text-[11px] text-slate-500">Unable to verify webhook status.</p>
         )}
       </div>
 
@@ -202,7 +194,7 @@ export function TelegramChannelCard({
           className="flex-1 py-2 bg-slate-800/80 hover:bg-slate-700 text-xs font-medium rounded-xl transition text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <Settings className="w-3.5 h-3.5 text-slate-400" />
-          <span>Chỉnh sửa</span>
+          <span>Edit</span>
         </button>
 
         <button
@@ -212,19 +204,19 @@ export function TelegramChannelCard({
           className="flex-1 py-2 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 text-xs font-medium rounded-xl transition flex items-center justify-center gap-1.5 border border-sky-500/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           title={
             !isChannelActive
-              ? "Kênh đang tạm dừng - bật lại kênh trước khi kết nối lại webhook"
-              : "Đăng ký lại webhook với Telegram"
+              ? "Channel is paused — re-enable it before reconnecting the webhook"
+              : "Re-register webhook with Telegram"
           }
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isCheckingConnection ? "animate-spin" : ""}`} />
-          <span>Kết nối lại</span>
+          <span>Reconnect</span>
         </button>
 
         <button
           type="button"
           onClick={() => onDelete(channel.id)}
           className="px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-medium rounded-xl transition border border-rose-500/20 cursor-pointer"
-          title="Xóa kênh"
+          title="Delete channel"
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -232,14 +224,14 @@ export function TelegramChannelCard({
 
       <ConfirmModal
         isOpen={pendingStatus !== null}
-        title={pendingStatus ? "Bật lại kênh Telegram?" : "Tạm dừng kênh Telegram?"}
+        title={pendingStatus ? "Re-enable Telegram Channel?" : "Pause Telegram Channel?"}
         description={
           pendingStatus
-            ? "Bot sẽ gắn lại webhook và tiếp tục nhận tin nhắn khách gửi vào Inbox."
-            : "Bot sẽ gỡ webhook và ngừng nhận tin nhắn mới cho tới khi bạn bật lại. Tin nhắn khách gửi trong lúc tạm dừng sẽ không được ghi nhận."
+            ? "The bot will re-register its webhook and resume receiving customer messages in your Inbox."
+            : "The bot will unregister its webhook and stop receiving new messages until you re-enable it. Messages sent while paused will not be captured."
         }
-        confirmText={pendingStatus ? "Bật kênh" : "Tạm dừng"}
-        cancelText="Hủy bỏ"
+        confirmText={pendingStatus ? "Enable Channel" : "Pause Channel"}
+        cancelText="Cancel"
         variant={pendingStatus ? "info" : "warning"}
         onClose={() => setPendingStatus(null)}
         onConfirm={handleConfirmStatusChange}

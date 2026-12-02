@@ -11,6 +11,7 @@ export interface AutoReplyDrawerProps {
   onClose: () => void;
   tenantId: string;
   autoReplyEnabled?: boolean;
+  inline?: boolean;
 }
 
 export type ActiveRuleStatusFilter = "ALL" | "ENABLED" | "DISABLED";
@@ -39,6 +40,7 @@ export interface RuleListPanelProps {
   totalItems: number;
   hasNext: boolean;
   selectedId?: string;
+  compact?: boolean;
   togglingId?: string | null;
   onSearchChange: (q: string) => void;
   onStatusChange: (status: ActiveRuleStatusFilter) => void;

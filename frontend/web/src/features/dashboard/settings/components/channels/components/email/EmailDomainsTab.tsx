@@ -6,12 +6,15 @@ import { useAuthStore } from "@/stores/auth-store";
 import { ApiError } from "@/services/api";
 import { channelService, EmailChannelResponse } from "@/services/channel.service";
 import { toast } from "@/components/ui/toast";
-import { EmailHeroCard } from "./EmailHeroCard";
 import { StartEmailSetupCard } from "./StartEmailSetupCard";
 import { AddEmailModal } from "./AddEmailModal";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 
-export function EmailDomainsTab() {
+interface EmailDomainsTabProps {
+  connectRequestId?: number;
+}
+
+export function EmailDomainsTab({ connectRequestId = 0 }: EmailDomainsTabProps) {
   const user = useAuthStore((s) => s.user);
   const tenantId = user?.lastActiveTenantId ?? "";
 
@@ -56,6 +59,12 @@ export function EmailDomainsTab() {
       setIsLoading(false);
     }
   }, [tenantId]);
+
+  useEffect(() => {
+    if (connectRequestId > 0) {
+      openFreshModal();
+    }
+  }, [connectRequestId]);
 
   useEffect(() => {
     loadEmailChannels();
@@ -117,9 +126,7 @@ export function EmailDomainsTab() {
   };
 
   return (
-    <div className="py-2 space-y-2">
-      <EmailHeroCard onConnectClick={openFreshModal} />
-
+    <div className="space-y-4">
       <StartEmailSetupCard
         channels={channels}
         isLoading={isLoading}

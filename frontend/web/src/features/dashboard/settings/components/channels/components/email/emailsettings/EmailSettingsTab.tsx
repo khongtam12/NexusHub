@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Loader2 } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import { ApiError } from "@/services/api";
 import { toast } from "@/components/ui/toast";
@@ -9,7 +9,6 @@ import { WorkspaceEmailCard } from "./WorkspaceEmailCard";
 import { SettingSection } from "./SettingSection";
 import { SettingRow, LinkAction } from "./SettingRow";
 import { ToggleSwitch } from "./ToggleSwitch";
-import { AutoReplyDrawer } from "./auto-reply";
 import { channelSettingsService } from "@/services/channel-settings.service";
 import { ticketService, type TicketType } from "@/services/ticket.service";
 import Link from "next/link";
@@ -23,7 +22,6 @@ export function EmailSettingsTab() {
   const [settings, setSettings] = useState<Record<string, unknown>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
-  const [showAutoReplyModal, setShowAutoReplyModal] = useState(false);
   const [ticketTypes, setTicketTypes] = useState<TicketType[]>([]);
 
   const loadEmailSettings = useCallback(async () => {
@@ -90,14 +88,15 @@ export function EmailSettingsTab() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-24">
-        <Loader2 className="w-6 h-6 animate-spin text-[#F48A5B]" />
+      <div className="p-12 text-center text-xs text-slate-400 flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-6 h-6 animate-spin text-orange-500" />
+        <span>Loading email settings...</span>
       </div>
     );
   }
 
   return (
-    <div className="py-2 space-y-6 pb-12">
+    <div className="space-y-6 pb-8">
       {/* Workspace Email Address Card */}
       <WorkspaceEmailCard tenantId={tenantId} />
 
@@ -105,7 +104,7 @@ export function EmailSettingsTab() {
       <SettingSection title="Reply settings">
         <SettingRow
           title="Auto-replies"
-          description="Set up automatic replies to emails and set response time expectations. Learn more."
+          description="Set up automatic replies to emails and set response time expectations."
           control={
             <div className="flex flex-col items-start md:items-end gap-2.5">
               <ToggleSwitch
@@ -113,10 +112,16 @@ export function EmailSettingsTab() {
                 saving={savingKey === "autoReplyEnabled"}
                 onChange={handleToggleAutoReply}
               />
-              <LinkAction label="Configure auto reply" onClick={() => setShowAutoReplyModal(true)} />
+              <Link
+                href="/dashboard/settings?tab=email-rules"
+                className="flex items-center gap-1.5 text-xs font-semibold text-orange-400 hover:text-orange-300 transition"
+              >
+                <span>Configure auto-reply rules &amp; templates</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </Link>
               {autoReplyEnabled && (
-                <div className="mt-1 flex items-start gap-2 p-3 bg-[#232632] border border-[#3A3D4B] rounded-xl max-w-sm text-[12px] text-[#D0D1D6]">
-                  <span className="text-[#F48A5B] font-bold">ℹ</span>
+                <div className="mt-1 flex items-start gap-2 p-3 bg-[#090a0d] border border-slate-800 rounded-xl max-w-sm text-xs text-slate-300">
+                  <span className="text-orange-400 font-bold">ℹ</span>
                   <span>If you have any Workflows which use email as a channel, email reply will be automatically overridden.</span>
                 </div>
               )}
@@ -286,14 +291,6 @@ export function EmailSettingsTab() {
           }
         />
       </SettingSection>
-
-      {/* Configure Auto Reply Drawer */}
-      <AutoReplyDrawer
-        open={showAutoReplyModal}
-        onClose={() => setShowAutoReplyModal(false)}
-        tenantId={tenantId}
-        autoReplyEnabled={autoReplyEnabled}
-      />
     </div>
   );
 }
@@ -312,9 +309,9 @@ function DefaultTicketTypePicker({
   if (types.length === 0) {
     return (
       <p className="max-w-xs pt-1 text-xs text-amber-300 md:text-right">
-        Chưa có loại ticket nào đang bật, email sẽ chưa tự thành ticket.{" "}
+        No active ticket types yet, so emails will not automatically become tickets.{" "}
         <Link href="/dashboard/settings?tab=tickets" className="text-sky-400 underline">
-          Tạo loại ticket
+          Create ticket type
         </Link>
       </p>
     );
@@ -333,7 +330,7 @@ function DefaultTicketTypePicker({
           onChange={(e) => e.target.value && onChange(e.target.value)}
           className="bg-[#2A2D37] border border-[#3E4250] text-white text-xs rounded-lg px-3 py-1.5 focus:outline-none cursor-pointer disabled:opacity-60"
         >
-          {!selected && <option value="">Chọn loại ticket</option>}
+          {!selected && <option value="">Select ticket type</option>}
           {types.map((type) => (
             <option key={type.id} value={type.id}>
               {`${type.icon || "🎟️"} ${type.name}`}
@@ -342,7 +339,7 @@ function DefaultTicketTypePicker({
         </select>
       </div>
       {!selected && (
-        <span className="text-xs text-amber-300">Chưa chọn loại ticket (hoặc loại cũ đã bị tắt/xoá), email sẽ chưa tự thành ticket.</span>
+        <span className="text-xs text-amber-300">No ticket type selected (or the previous type was disabled/deleted), so emails will not automatically become tickets.</span>
       )}
     </div>
   );

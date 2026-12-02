@@ -9,9 +9,9 @@ interface SettingSectionProps {
 
 export function SettingSection({ title, children }: SettingSectionProps) {
   return (
-    <div className="mx-6 mb-8 space-y-3">
-      <h2 className="text-[17px] font-bold text-white tracking-tight">{title}</h2>
-      <div className="rounded-xl border border-[#353843] bg-[#1D1F28] divide-y divide-[#353843] overflow-hidden">
+    <div className="space-y-3">
+      <h3 className="text-sm font-semibold text-white tracking-tight">{title}</h3>
+      <div className="rounded-2xl border border-slate-800/80 bg-[#14151b] divide-y divide-slate-800/80 overflow-hidden">
         {children}
       </div>
     </div>

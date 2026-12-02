@@ -6,7 +6,10 @@ import { storageService } from "@/services/storage.service";
 import { toast } from "@/components/ui/toast";
 import { WidgetLivePreview } from "./WidgetLivePreview";
 import { useAuthStore } from "@/stores/auth-store";
-import { conversationService, TeamInboxItem } from "@/services/conversation.service";
+import {
+  conversationService,
+  TeamInboxItem,
+} from "@/services/conversation.service";
 
 interface WidgetModalFormProps {
   isOpen: boolean;
@@ -34,10 +37,22 @@ interface WidgetModalFormProps {
 
 export type PreChatFormMode = "OFF" | "OPTIONAL" | "REQUIRED";
 
-const PRE_CHAT_OPTIONS: { value: PreChatFormMode; label: string; hint: string }[] = [
-  { value: "OFF", label: "Tắt", hint: "Không hỏi thông tin khách." },
-  { value: "OPTIONAL", label: "Không bắt buộc", hint: "Hiện form tên và email, khách có thể bỏ qua." },
-  { value: "REQUIRED", label: "Bắt buộc", hint: "Khách phải nhập tên và email hợp lệ trước khi gửi tin đầu tiên." },
+const PRE_CHAT_OPTIONS: {
+  value: PreChatFormMode;
+  label: string;
+  hint: string;
+}[] = [
+  { value: "OFF", label: "Off", hint: "Do not ask for visitor information." },
+  {
+    value: "OPTIONAL",
+    label: "Optional",
+    hint: "Show name and email fields; visitors can skip them.",
+  },
+  {
+    value: "REQUIRED",
+    label: "Required",
+    hint: "Visitors must enter a valid name and email before sending their first message.",
+  },
 ];
 
 export function WidgetModalForm({
@@ -64,21 +79,33 @@ export function WidgetModalForm({
   const [logoUrl, setLogoUrl] = useState(initialLogoUrl);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [welcomeMessage, setWelcomeMessage] = useState(initialWelcomeMessage);
-  const [preChatForm, setPreChatForm] = useState<PreChatFormMode>(initialPreChatForm);
+  const [preChatForm, setPreChatForm] =
+    useState<PreChatFormMode>(initialPreChatForm);
   const [isSaving, setIsSaving] = useState(false);
   const [targetInboxId, setTargetInboxId] = useState(initialTargetInboxId);
   const [teamInboxes, setTeamInboxes] = useState<TeamInboxItem[]>([]);
-  const [errors, setErrors] = useState<{ displayName?: string; title?: string }>({});
+  const [errors, setErrors] = useState<{
+    displayName?: string;
+    title?: string;
+  }>({});
   useEffect(() => {
     if (tenantId && isOpen) {
-      conversationService.getInboxesByTenant(tenantId)
+      conversationService
+        .getInboxesByTenant(tenantId)
         .then((data) => setTeamInboxes(data))
-        .catch((err) => console.error("Lỗi lấy danh sách Team Inboxes:", err));
+        .catch((err) => console.error("Failed to load Team Inboxes:", err));
     }
   }, [tenantId, isOpen]);
   if (!isOpen) return null;
 
-  const presetColors = ["#f97316", "#3b82f6", "#10b981", "#8b5cf6", "#ec4899", "#6366f1"];
+  const presetColors = [
+    "#f97316",
+    "#3b82f6",
+    "#10b981",
+    "#8b5cf6",
+    "#ec4899",
+    "#6366f1",
+  ];
 
   const handleLogoFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -92,25 +119,32 @@ export function WidgetModalForm({
     const newErrors: { displayName?: string; title?: string } = {};
 
     if (!displayName.trim()) {
-      newErrors.displayName = "Vui lòng nhập tên kênh nội bộ!";
+      newErrors.displayName = "Please enter an internal channel name.";
     }
 
     if (!title.trim()) {
-      newErrors.title = "Vui lòng nhập tiêu đề khung chat!";
+      newErrors.title = "Please enter a chat window title.";
     }
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
-      toast.warning("Vui lòng bổ sung đầy đủ các thông tin bắt buộc!");
+      toast.warning("Please fill in all required fields.");
       return;
     }
 
     setErrors({});
+    setIsSaving(true);
 
     try {
       const cleanDomain = domain
         .split(",")
-        .map((d) => d.trim().replace(/^(https?:\/\/)?(www\.)?/, "").split("/")[0].toLowerCase())
+        .map((d) =>
+          d
+            .trim()
+            .replace(/^(https?:\/\/)?(www\.)?/, "")
+            .split("/")[0]
+            .toLowerCase(),
+        )
         .filter(Boolean)
         .join(", ");
 
@@ -119,7 +153,7 @@ export function WidgetModalForm({
       if (logoFile) {
         const url = await storageService.uploadImageAsset(logoFile, "widget");
         if (!url) {
-          throw new Error("Tải logo lên thất bại, vui lòng thử lại!");
+          throw new Error("Failed to upload logo. Please try again.");
         }
         finalLogoUrl = url;
       }
@@ -137,8 +171,8 @@ export function WidgetModalForm({
 
       onClose();
     } catch (err: any) {
-      console.error("Lỗi khi lưu kênh:", err);
-      toast.error(err.message || "Lưu kênh thất bại, vui lòng thử lại!");
+      console.error("Failed to save channel:", err);
+      toast.error(err.message || "Failed to save channel. Please try again.");
     } finally {
       setIsSaving(false);
     }
@@ -147,12 +181,16 @@ export function WidgetModalForm({
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto animate-in fade-in duration-200">
       <div className="bg-[#14151b] border border-slate-800 rounded-2xl max-w-4xl w-full grid grid-cols-1 md:grid-cols-2 overflow-hidden shadow-2xl">
-        {/* CỘT TRÁI: FORM NHẬP THÔNG TIN */}
+        {/* Left column: configuration form */}
         <div className="p-6 space-y-4 border-r border-slate-800">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <h3 className="font-bold text-sm text-white flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-orange-400" />
-              <span>{editingChannelId ? "Chỉnh Sửa Kênh Web Widget" : "Khởi Tạo Kênh Web Widget"}</span>
+              <span>
+                {editingChannelId
+                  ? "Edit Web Widget Channel"
+                  : "Create Web Widget Channel"}
+              </span>
             </h3>
             <button
               type="button"
@@ -165,20 +203,22 @@ export function WidgetModalForm({
 
           <div>
             <label className="text-xs text-slate-400 block mb-1 font-medium">
-              Tên Kênh Nội Bộ <span className="text-rose-500">*</span>
+              Internal Channel Name <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"
-              placeholder="VD: Website Bán Hàng Chi Nhánh 1"
+              placeholder="e.g. Main Storefront Widget"
               value={displayName}
               onChange={(e) => {
                 setDisplayName(e.target.value);
-                if (errors.displayName) setErrors((prev) => ({ ...prev, displayName: undefined }));
+                if (errors.displayName)
+                  setErrors((prev) => ({ ...prev, displayName: undefined }));
               }}
-              className={`w-full bg-[#090a0d] border rounded-xl p-2.5 text-xs text-white outline-none transition ${errors.displayName
-                ? "border-rose-500 focus:border-rose-500 ring-1 ring-rose-500/30 bg-rose-500/5"
-                : "border-slate-800 focus:border-orange-500"
-                }`}
+              className={`w-full bg-[#090a0d] border rounded-xl p-2.5 text-xs text-white outline-none transition ${
+                errors.displayName
+                  ? "border-rose-500 focus:border-rose-500 ring-1 ring-rose-500/30 bg-rose-500/5"
+                  : "border-slate-800 focus:border-orange-500"
+              }`}
             />
             {errors.displayName && (
               <p className="text-rose-400 text-[11px] mt-1.5 flex items-center gap-1 font-medium animate-in fade-in duration-150">
@@ -186,11 +226,11 @@ export function WidgetModalForm({
               </p>
             )}
           </div>
-          {/* Ô NHẬP DOMAIN WEBSITE (XÁC THỰC TENANT_DOMAIN) */}
+          {/* Allowed website domains */}
           <div>
             <label className="text-xs text-slate-400 block mb-1 flex items-center gap-1 font-medium">
               <Globe className="w-3.5 h-3.5 text-orange-400" />
-              <span>Domain Website Nhúng (Có thể nhập nhiều tên miền cách nhau bởi dấu phẩy)</span>
+              <span>Allowed Website Domains (comma-separated)</span>
             </label>
             <input
               type="text"
@@ -199,23 +239,27 @@ export function WidgetModalForm({
               onChange={(e) => setDomain(e.target.value)}
               className="w-full bg-[#090a0d] border border-slate-800 rounded-xl p-2.5 text-xs text-white outline-none focus:border-orange-500 font-mono"
             />
-            <p className="text-[11px] text-slate-500 mt-1">Tất cả tên miền sẽ tự động được lưu và xác thực vào bảng tenant_domain.</p>
+            <p className="text-[11px] text-slate-500 mt-1">
+              All listed domains will be saved and verified automatically.
+            </p>
           </div>
-          {/* DROPDOWN CHỌN HÒM THƯ PHÒNG BAN (TEAM_INBOX_CHANNEL_MAPPINGS) */}
+          {/* Target team inbox */}
           <div>
             <label className="text-xs text-slate-400 block mb-1 flex items-center gap-1">
               <Inbox className="w-3.5 h-3.5 text-orange-400" />
-              <span>Hòm Thư Phòng Ban Tiếp Nhận</span>
+              <span>Target Team Inbox</span>
             </label>
             <select
               value={targetInboxId}
               onChange={(e) => setTargetInboxId(e.target.value)}
               className="w-full bg-[#090a0d] border border-slate-800 rounded-xl p-2.5 text-xs text-white outline-none focus:border-orange-500"
             >
-              <option value="">-- Mặc định (General / Unassigned Inbox) --</option>
+              <option value="">
+                -- Default (General / Unassigned Inbox) --
+              </option>
               {(Array.isArray(teamInboxes) ? teamInboxes : []).map((inbox) => (
                 <option key={inbox.id} value={inbox.id}>
-                  {inbox.name} ({inbox.name || "Phòng ban"})
+                  {inbox.name}
                 </option>
               ))}
             </select>
@@ -223,19 +267,22 @@ export function WidgetModalForm({
 
           <div>
             <label className="text-xs text-slate-400 block mb-1 font-medium">
-              Tiêu Đề Khung Chat (Hiển thị khách thấy) <span className="text-rose-500">*</span>
+              Chat Window Title (Visible to visitors){" "}
+              <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"
               value={title}
               onChange={(e) => {
                 setTitle(e.target.value);
-                if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }));
+                if (errors.title)
+                  setErrors((prev) => ({ ...prev, title: undefined }));
               }}
-              className={`w-full bg-[#090a0d] border rounded-xl p-2.5 text-xs text-white outline-none transition ${errors.title
-                ? "border-rose-500 focus:border-rose-500 ring-1 ring-rose-500/30 bg-rose-500/5"
-                : "border-slate-800 focus:border-orange-500"
-                }`}
+              className={`w-full bg-[#090a0d] border rounded-xl p-2.5 text-xs text-white outline-none transition ${
+                errors.title
+                  ? "border-rose-500 focus:border-rose-500 ring-1 ring-rose-500/30 bg-rose-500/5"
+                  : "border-slate-800 focus:border-orange-500"
+              }`}
             />
             {errors.title && (
               <p className="text-rose-400 text-[11px] mt-1.5 flex items-center gap-1 font-medium animate-in fade-in duration-150">
@@ -244,15 +291,21 @@ export function WidgetModalForm({
             )}
           </div>
 
-          {/* CHỌN LOGO TỪ MÁY TÍNH */}
+          {/* Brand logo upload */}
           <div>
-            <label className="text-xs text-slate-400 block mb-1 font-medium">Logo Thương Hiệu (Tải từ máy)</label>
+            <label className="text-xs text-slate-400 block mb-1 font-medium">
+              Brand Logo
+            </label>
             <div className="flex items-center gap-3">
               <label className="flex-1 cursor-pointer bg-[#090a0d] border border-slate-800 hover:border-orange-500/80 rounded-xl p-2.5 text-xs text-slate-300 flex items-center justify-between transition">
                 <span className="truncate flex items-center gap-2">
                   <Upload className="w-3.5 h-3.5 text-orange-400 shrink-0" />
                   <span>
-                    {logoFile ? `Đã chọn: ${logoFile.name}` : logoUrl ? "Đã cập nhật logo" : "Chọn tệp logo từ máy..."}
+                    {logoFile
+                      ? `Selected: ${logoFile.name}`
+                      : logoUrl
+                        ? "Logo uploaded"
+                        : "Choose a logo file..."}
                   </span>
                 </span>
                 <input
@@ -278,7 +331,7 @@ export function WidgetModalForm({
                       setLogoFile(null);
                     }}
                     className="text-xs text-rose-400 hover:text-rose-300 p-1 cursor-pointer"
-                    title="Xóa logo"
+                    title="Remove logo"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -287,17 +340,22 @@ export function WidgetModalForm({
             </div>
           </div>
 
-          {/* BẢNG CHỌN MÀU (COLOR PICKER) */}
+          {/* Theme color picker */}
           <div>
-            <label className="text-xs text-slate-400 block mb-2 font-medium">Màu Sắc Chủ Đạo (Theme Color)</label>
+            <label className="text-xs text-slate-400 block mb-2 font-medium">
+              Theme Color
+            </label>
             <div className="flex items-center gap-2.5 mb-2">
               {presetColors.map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => setPrimaryColor(c)}
-                  className={`w-7 h-7 rounded-full transition transform hover:scale-110 cursor-pointer ${primaryColor === c ? "ring-2 ring-white scale-110 shadow-lg" : ""
-                    }`}
+                  className={`w-7 h-7 rounded-full transition transform hover:scale-110 cursor-pointer ${
+                    primaryColor === c
+                      ? "ring-2 ring-white scale-110 shadow-lg"
+                      : ""
+                  }`}
                   style={{ backgroundColor: c }}
                 />
               ))}
@@ -311,7 +369,9 @@ export function WidgetModalForm({
           </div>
 
           <div>
-            <label className="text-xs text-slate-400 block mb-1 font-medium font-medium">Lời Chào Mặc Định</label>
+            <label className="text-xs text-slate-400 block mb-1 font-medium">
+              Welcome Message
+            </label>
             <textarea
               rows={2}
               value={welcomeMessage}
@@ -321,13 +381,18 @@ export function WidgetModalForm({
           </div>
 
           <div>
-            <label htmlFor="widget-prechat-form" className="text-xs text-slate-400 block mb-1 font-medium">
-              Form Thông Tin Khách
+            <label
+              htmlFor="widget-prechat-form"
+              className="text-xs text-slate-400 block mb-1 font-medium"
+            >
+              Pre-Chat Form
             </label>
             <select
               id="widget-prechat-form"
               value={preChatForm}
-              onChange={(e) => setPreChatForm(e.target.value as PreChatFormMode)}
+              onChange={(e) =>
+                setPreChatForm(e.target.value as PreChatFormMode)
+              }
               className="w-full bg-[#090a0d] border border-slate-800 rounded-xl p-2.5 text-xs text-white outline-none focus:border-orange-500 transition cursor-pointer"
             >
               {PRE_CHAT_OPTIONS.map((option) => (
@@ -337,7 +402,10 @@ export function WidgetModalForm({
               ))}
             </select>
             <p className="text-[11px] text-slate-500 mt-1">
-              {PRE_CHAT_OPTIONS.find((option) => option.value === preChatForm)?.hint}
+              {
+                PRE_CHAT_OPTIONS.find((option) => option.value === preChatForm)
+                  ?.hint
+              }
             </p>
           </div>
 
@@ -347,7 +415,7 @@ export function WidgetModalForm({
               onClick={onClose}
               className="px-4 py-2 bg-slate-800 text-xs rounded-xl hover:bg-slate-700 text-slate-300 transition cursor-pointer"
             >
-              Hủy Bỏ
+              Cancel
             </button>
             <button
               type="button"
@@ -358,16 +426,18 @@ export function WidgetModalForm({
               {isSaving ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Đang lưu...</span>
+                  <span>Saving...</span>
                 </>
               ) : (
-                <span>{editingChannelId ? "Lưu Cập Nhật" : "Lưu & Tạo Kênh"}</span>
+                <span>
+                  {editingChannelId ? "Save Changes" : "Create Channel"}
+                </span>
               )}
             </button>
           </div>
         </div>
 
-        {/* CỘT PHẢI: LIVE PREVIEW */}
+        {/* Right column: live preview */}
         <WidgetLivePreview
           displayName={displayName}
           title={title}

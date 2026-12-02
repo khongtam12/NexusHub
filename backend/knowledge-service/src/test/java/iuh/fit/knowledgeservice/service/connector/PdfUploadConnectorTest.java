@@ -19,6 +19,76 @@ class PdfUploadConnectorTest {
     private static final String HEADER = "ACME Corp - Internal Document";
     private static final String FOOTER = "Confidential - do not distribute";
 
+    @Test
+    void extractPdfText_keepsTableHeadersAndRowsOnEachPage() throws IOException {
+        String[][] rows = {
+                {"Orbit plan comparison"},
+                {"Plan", "Monthly price (VND)", "Agent seats", "Storage"},
+                {"Team | Plus", "679,000", "18", "42 GB"},
+                {"Business", "1,079,000", "37", "96 GB"},
+                {"Scale", "1,429,000", "61", "160 GB"},
+                {"Figures are per workspace."},
+        };
+        String result = PdfUploadConnector.extractPdfText(buildPositionedPdf(rows, 2));
+        String table = "| Plan | Monthly price (VND) | Agent seats | Storage |\n"
+                + "| --- | --- | --- | --- |\n"
+                + "| Team \\| Plus | 679,000 | 18 | 42 GB |\n"
+                + "| Business | 1,079,000 | 37 | 96 GB |\n"
+                + "| Scale | 1,429,000 | 61 | 160 GB |";
+        assertTrue(result.contains("## PDF page 1\n\n" + table), result);
+        assertTrue(result.contains("## PDF page 2\n\n" + table), result);
+
+        String singlePage = PdfUploadConnector.extractPdfText(buildPositionedPdf(rows, 1));
+        assertTrue(singlePage.contains("Orbit plan comparison\n\n" + table + "\n\nFigures are per workspace."), singlePage);
+    }
+
+    @Test
+    void extractPdfText_doesNotTurnParallelProseIntoATable() throws IOException {
+        String[][] rows = {
+                {"Overview", "Implementation"},
+                {"This system uses teams.", "The startup loads settings."},
+                {"Workspaces are isolated.", "The scheduler runs later."},
+        };
+        String result = PdfUploadConnector.extractPdfText(buildPositionedPdf(rows, 1));
+        assertFalse(result.contains("| --- |"), result);
+        assertTrue(result.contains("This system uses teams. The startup loads settings."), result);
+        assertTrue(result.contains("Workspaces are isolated. The scheduler runs later."), result);
+    }
+
+    @Test
+    void extractPdfText_localSmokeFixtureWhenProvided() throws IOException {
+        String fixture = System.getProperty("pdf.table.smoke.fixture");
+        org.junit.jupiter.api.Assumptions.assumeTrue(fixture != null);
+        String result = PdfUploadConnector.extractPdfText(java.nio.file.Files.readAllBytes(java.nio.file.Path.of(fixture)));
+        assertTrue(result.contains("| Business | 1,079,000 | 37 | 96 GB |"), result);
+        assertTrue(result.contains("| Scale | 1,429,000 | 61 | 160 GB |"), result);
+    }
+
+    private static byte[] buildPositionedPdf(String[][] rows, int pageCount) throws IOException {
+        try (PDDocument doc = new PDDocument()) {
+            float[] columns = {50, 190, 335, 455};
+            for (int p = 0; p < pageCount; p++) {
+                PDPage page = new PDPage(PDRectangle.A4);
+                doc.addPage(page);
+                try (PDPageContentStream stream = new PDPageContentStream(doc, page)) {
+                    PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+                    for (int row = 0; row < rows.length; row++) {
+                        for (int col = 0; col < rows[row].length; col++) {
+                            stream.beginText();
+                            stream.setFont(font, 11);
+                            stream.newLineAtOffset(columns[col], 750 - row * 25);
+                            stream.showText(rows[row][col]);
+                            stream.endText();
+                        }
+                    }
+                }
+            }
+            var out = new ByteArrayOutputStream();
+            doc.save(out);
+            return out.toByteArray();
+        }
+    }
+
     private static byte[] buildThreePagePdf() throws IOException {
         try (PDDocument doc = new PDDocument()) {
             String[][] bodies = {

@@ -15,6 +15,7 @@ import {
   type TreeDataNode,
 } from "antd";
 import {
+  AppstoreOutlined,
   PlusOutlined,
   FolderOutlined,
   MoreOutlined,
@@ -36,7 +37,6 @@ import {
   knowledgeGapSuggestionService,
 } from "@/services/knowledge-gap-suggestion.service";
 
-
 function buildTree(folders: FolderResponse[]): TreeDataNode[] {
   const byParent = new Map<string, FolderResponse[]>();
   for (const f of folders) {
@@ -44,7 +44,8 @@ function buildTree(folders: FolderResponse[]): TreeDataNode[] {
     if (!byParent.has(key)) byParent.set(key, []);
     byParent.get(key)!.push(f);
   }
-  const sortRows = (rows: FolderResponse[]) => [...rows].sort((a, b) => a.sortOrder - b.sortOrder);
+  const sortRows = (rows: FolderResponse[]) =>
+    [...rows].sort((a, b) => a.sortOrder - b.sortOrder);
 
   function toNode(f: FolderResponse): TreeDataNode {
     const children = sortRows(byParent.get(f.id) ?? []).map(toNode);
@@ -58,7 +59,10 @@ function buildTree(folders: FolderResponse[]): TreeDataNode[] {
   return sortRows(byParent.get("__root__") ?? []).map(toNode);
 }
 
-function collectSubtreeIds(folders: FolderResponse[], rootId: string): Set<string> {
+function collectSubtreeIds(
+  folders: FolderResponse[],
+  rootId: string,
+): Set<string> {
   const byParent = new Map<string, FolderResponse[]>();
   for (const f of folders) {
     const key = f.parentId ?? "__root__";
@@ -85,7 +89,10 @@ interface MoveTreeNode {
   children?: MoveTreeNode[];
 }
 
-function buildMoveTreeOptions(folders: FolderResponse[], excludeIds: Set<string>): MoveTreeNode[] {
+function buildMoveTreeOptions(
+  folders: FolderResponse[],
+  excludeIds: Set<string>,
+): MoveTreeNode[] {
   const filtered = folders.filter((f) => !excludeIds.has(f.id));
   const byParent = new Map<string, FolderResponse[]>();
   for (const f of filtered) {
@@ -93,7 +100,8 @@ function buildMoveTreeOptions(folders: FolderResponse[], excludeIds: Set<string>
     if (!byParent.has(key)) byParent.set(key, []);
     byParent.get(key)!.push(f);
   }
-  const sortRows = (rows: FolderResponse[]) => [...rows].sort((a, b) => a.sortOrder - b.sortOrder);
+  const sortRows = (rows: FolderResponse[]) =>
+    [...rows].sort((a, b) => a.sortOrder - b.sortOrder);
 
   function toOption(f: FolderResponse): MoveTreeNode {
     const children = sortRows(byParent.get(f.id) ?? []).map(toOption);
@@ -127,7 +135,8 @@ export function KnowledgeNavSidebar() {
     hasPermission("knowledge:manage_content") ||
     hasPermission("knowledge:draft_articles") ||
     hasPermission("knowledge:publish_articles");
-  const canViewSources = canViewContent || hasPermission("knowledge:manage_sources");
+  const canViewSources =
+    canViewContent || hasPermission("knowledge:manage_sources");
   const canViewAnalytics = hasPermission("knowledge:view_analytics");
   const canViewGapSuggestions = hasPermission("knowledge:manage_content");
   const canViewInsights = canViewAnalytics || canViewGapSuggestions;
@@ -149,7 +158,8 @@ export function KnowledgeNavSidebar() {
         .catch((err) => console.error("Failed to count gap suggestions", err));
     load();
     window.addEventListener(GAP_SUGGESTIONS_CHANGED_EVENT, load);
-    return () => window.removeEventListener(GAP_SUGGESTIONS_CHANGED_EVENT, load);
+    return () =>
+      window.removeEventListener(GAP_SUGGESTIONS_CHANGED_EVENT, load);
   }, [canViewGapSuggestions]);
 
   const treeData = useMemo(() => buildTree(folders), [folders]);
@@ -163,14 +173,21 @@ export function KnowledgeNavSidebar() {
 
   const moveTreeData = useMemo(
     () => buildMoveTreeOptions(folders, moveExcludeIds),
-    [folders, moveExcludeIds]
+    [folders, moveExcludeIds],
   );
 
-  const sourcesActive = pathname.startsWith("/dashboard/knowledge/sources");
-  const articlesActive = pathname === "/dashboard/knowledge/contents" && !activeFolderId;
+  const overviewActive = pathname === "/dashboard/knowledge/sources";
+  const externalSourcesActive = pathname.startsWith(
+    "/dashboard/knowledge/sources/manage",
+  );
+  const articlesActive =
+    pathname === "/dashboard/knowledge/contents" && !activeFolderId;
   const analyticsActive = pathname === "/dashboard/knowledge/analytics";
-  const gapSuggestionsActive = pathname === "/dashboard/knowledge/gap-suggestions";
-  const helpCenterActive = pathname.startsWith("/dashboard/knowledge/help-center");
+  const gapSuggestionsActive =
+    pathname === "/dashboard/knowledge/gap-suggestions";
+  const helpCenterActive = pathname.startsWith(
+    "/dashboard/knowledge/help-center",
+  );
 
   const contentHref = (folderId: string | null) =>
     folderId
@@ -178,8 +195,14 @@ export function KnowledgeNavSidebar() {
       : "/dashboard/knowledge/contents";
 
   const openModal = (state: FolderModalState) => {
-    setNameInput(state.mode === "rename" && state.folder ? state.folder.name : "");
-    setMoveTargetId(state.mode === "move" && state.folder ? state.folder.parentId ?? null : null);
+    setNameInput(
+      state.mode === "rename" && state.folder ? state.folder.name : "",
+    );
+    setMoveTargetId(
+      state.mode === "move" && state.folder
+        ? (state.folder.parentId ?? null)
+        : null,
+    );
     setModalState(state);
   };
 
@@ -192,20 +215,30 @@ export function KnowledgeNavSidebar() {
   const submitModal = async () => {
     if (!modalState) return;
     const trimmedName = nameInput.trim();
-    if ((modalState.mode === "create" || modalState.mode === "rename") && !trimmedName) {
+    if (
+      (modalState.mode === "create" || modalState.mode === "rename") &&
+      !trimmedName
+    ) {
       toast.error("Please enter a folder name");
       return;
     }
     setIsSaving(true);
     try {
       if (modalState.mode === "create") {
-        await knowledgeFolderService.createFolder({ parentId: modalState.parentId ?? null, name: trimmedName });
+        await knowledgeFolderService.createFolder({
+          parentId: modalState.parentId ?? null,
+          name: trimmedName,
+        });
         toast.success("Folder created");
       } else if (modalState.mode === "rename" && modalState.folder) {
-        await knowledgeFolderService.updateFolder(modalState.folder.id, { name: trimmedName });
+        await knowledgeFolderService.updateFolder(modalState.folder.id, {
+          name: trimmedName,
+        });
         toast.success("Folder renamed");
       } else if (modalState.mode === "move" && modalState.folder) {
-        await knowledgeFolderService.moveFolder(modalState.folder.id, { newParentId: moveTargetId });
+        await knowledgeFolderService.moveFolder(modalState.folder.id, {
+          newParentId: moveTargetId,
+        });
         toast.success("Folder moved");
       }
       closeModal();
@@ -226,13 +259,18 @@ export function KnowledgeNavSidebar() {
       okButtonProps: { danger: true },
       onOk: async () => {
         try {
-          const result = await knowledgeFolderService.deleteFolder(folder.id, true);
+          const result = await knowledgeFolderService.deleteFolder(
+            folder.id,
+            true,
+          );
           toast.success(
-            `Deleted ${result.deletedFolderCount} folder(s) and ${result.deletedContentCount} content item(s)`
+            `Deleted ${result.deletedFolderCount} folder(s) and ${result.deletedContentCount} content item(s)`,
           );
           loadFolders();
         } catch (err) {
-          toast.error(err instanceof ApiError ? err.message : "Cascade delete failed");
+          toast.error(
+            err instanceof ApiError ? err.message : "Cascade delete failed",
+          );
         }
       },
     });
@@ -242,55 +280,105 @@ export function KnowledgeNavSidebar() {
   const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null);
   const [isOverRootDrop, setIsOverRootDrop] = useState(false);
 
-  const canDropFolderInto = (sourceId: string | null, targetParentId: string | null): boolean => {
+  const canDropFolderInto = (
+    sourceId: string | null,
+    targetParentId: string | null,
+  ): boolean => {
     if (!canManageFolders || !sourceId) return false;
     const sourceFolder = folders.find((f) => f.id === sourceId);
     if (!sourceFolder) return false;
     if ((sourceFolder.parentId ?? null) === targetParentId) return false;
-    if (targetParentId && collectSubtreeIds(folders, sourceId).has(targetParentId)) return false;
+    if (
+      targetParentId &&
+      collectSubtreeIds(folders, sourceId).has(targetParentId)
+    )
+      return false;
     return true;
   };
 
-  const moveFolderToParent = async (folderId: string, newParentId: string | null) => {
+  const moveFolderToParent = async (
+    folderId: string,
+    newParentId: string | null,
+  ) => {
     if (!canDropFolderInto(folderId, newParentId)) return;
     try {
       await knowledgeFolderService.moveFolder(folderId, { newParentId });
       toast.success(newParentId ? "Folder moved" : "Moved folder to root");
       loadFolders();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to move folder");
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to move folder",
+      );
     }
   };
 
   const menuFor = (folder: FolderResponse): MenuProps["items"] => [
-    { key: "create-sub", label: "New sub-folder", onClick: () => openModal({ mode: "create", parentId: folder.id }) },
-    { key: "rename", label: "Rename", onClick: () => openModal({ mode: "rename", folder }) },
-    { key: "move", label: "Move", onClick: () => openModal({ mode: "move", folder }) },
+    {
+      key: "create-sub",
+      label: "New sub-folder",
+      onClick: () => openModal({ mode: "create", parentId: folder.id }),
+    },
+    {
+      key: "rename",
+      label: "Rename",
+      onClick: () => openModal({ mode: "rename", folder }),
+    },
+    {
+      key: "move",
+      label: "Move",
+      onClick: () => openModal({ mode: "move", folder }),
+    },
     { type: "divider" },
-    { key: "delete", label: "Delete", danger: true, onClick: () => handleDelete(folder) },
+    {
+      key: "delete",
+      label: "Delete",
+      danger: true,
+      onClick: () => handleDelete(folder),
+    },
   ];
 
   return (
     <div className="w-60 shrink-0 overflow-y-auto border-r border-white/5 bg-[#0c0d11] p-3">
       {canViewSources && (
-        <Link
-          href="/dashboard/knowledge/sources"
-          className={`mb-4 flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium ${
-            sourcesActive ? "bg-white/10 text-orange-300" : "text-slate-300 hover:bg-white/5 hover:text-white"
-          }`}
-        >
-          <CloudSyncOutlined className="text-[14px]" />
-          Sources
-        </Link>
+        <div className="mb-4 space-y-1">
+          <Link
+            href="/dashboard/knowledge/sources"
+            className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium ${
+              overviewActive
+                ? "bg-white/10 text-orange-300"
+                : "text-slate-300 hover:bg-white/5 hover:text-white"
+            }`}
+          >
+            <AppstoreOutlined className="text-[14px]" />
+            Overview
+          </Link>
+          {hasPermission("knowledge:manage_sources") && (
+            <Link
+              href="/dashboard/knowledge/sources/manage"
+              className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium ${
+                externalSourcesActive
+                  ? "bg-white/10 text-orange-300"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <CloudSyncOutlined className="text-[14px]" />
+              External sources
+            </Link>
+          )}
+        </div>
       )}
 
       {canViewContent && (
         <div className="mb-4">
-          <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Content</div>
+          <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Content
+          </div>
 
           <div
             className={`mb-2 flex items-center gap-1 rounded-lg px-1 py-1 transition ${
-              isOverRootDrop ? "bg-orange-500/15 ring-1 ring-dashed ring-orange-400/70" : ""
+              isOverRootDrop
+                ? "bg-orange-500/15 ring-1 ring-dashed ring-orange-400/70"
+                : ""
             }`}
             onDragOver={(e) => {
               if (!canDropFolderInto(draggingFolderId, null)) return;
@@ -300,7 +388,8 @@ export function KnowledgeNavSidebar() {
             }}
             onDragLeave={() => setIsOverRootDrop(false)}
             onDrop={(e) => {
-              const folderId = draggingFolderId || e.dataTransfer.getData("text/plain");
+              const folderId =
+                draggingFolderId || e.dataTransfer.getData("text/plain");
               if (!canDropFolderInto(folderId, null)) return;
               e.preventDefault();
               setDraggingFolderId(null);
@@ -311,12 +400,14 @@ export function KnowledgeNavSidebar() {
           >
             <Link
               href="/dashboard/knowledge/contents"
-              className={`flex flex-1 items-center gap-2 text-xs font-bold uppercase tracking-wider ${
-                articlesActive ? "text-orange-300" : "text-slate-300 hover:text-white"
+              className={`flex flex-1 items-center gap-2 rounded-md px-1 py-0.5 text-xs font-semibold ${
+                articlesActive
+                  ? "text-orange-300"
+                  : "text-slate-300 hover:text-white"
               }`}
             >
               <FolderOutlined className="text-[13px]" />
-              Articles
+              All content
             </Link>
             {canManageFolders && (
               <button
@@ -331,7 +422,12 @@ export function KnowledgeNavSidebar() {
           </div>
 
           {isLoading ? (
-            <Skeleton active paragraph={{ rows: 4 }} title={false} className="px-1" />
+            <Skeleton
+              active
+              paragraph={{ rows: 4 }}
+              title={false}
+              className="px-1"
+            />
           ) : (
             <Tree
               treeData={treeData}
@@ -364,20 +460,25 @@ export function KnowledgeNavSidebar() {
                     }}
                     onDragOver={(e) => {
                       if (!canDropFolderInto(draggingFolderId, nodeKey)) {
-                        if (dragOverFolderId === nodeKey) setDragOverFolderId(null);
+                        if (dragOverFolderId === nodeKey)
+                          setDragOverFolderId(null);
                         return;
                       }
                       e.preventDefault();
                       e.stopPropagation();
                       e.dataTransfer.dropEffect = "move";
-                      if (dragOverFolderId !== nodeKey) setDragOverFolderId(nodeKey);
+                      if (dragOverFolderId !== nodeKey)
+                        setDragOverFolderId(nodeKey);
                     }}
                     onDragLeave={(e) => {
                       e.stopPropagation();
-                      if (dragOverFolderId === nodeKey) setDragOverFolderId(null);
+                      if (dragOverFolderId === nodeKey)
+                        setDragOverFolderId(null);
                     }}
                     onDrop={(e) => {
-                      const folderId = draggingFolderId || e.dataTransfer.getData("text/plain");
+                      const folderId =
+                        draggingFolderId ||
+                        e.dataTransfer.getData("text/plain");
                       if (!canDropFolderInto(folderId, nodeKey)) return;
                       e.preventDefault();
                       e.stopPropagation();
@@ -394,7 +495,9 @@ export function KnowledgeNavSidebar() {
                           : ""
                     }`}
                   >
-                    <FolderOutlined className={`shrink-0 text-[13px] ${isSelected ? "text-orange-300" : "text-slate-400"}`} />
+                    <FolderOutlined
+                      className={`shrink-0 text-[13px] ${isSelected ? "text-orange-300" : "text-slate-400"}`}
+                    />
                     <span
                       className={`min-w-0 flex-1 truncate text-sm ${isSelected ? "font-medium text-orange-300" : "text-slate-200"}`}
                       title={name}
@@ -402,7 +505,10 @@ export function KnowledgeNavSidebar() {
                       {name}
                     </span>
                     {canManageFolders && folder && (
-                      <Dropdown menu={{ items: menuFor(folder) }} trigger={["click"]}>
+                      <Dropdown
+                        menu={{ items: menuFor(folder) }}
+                        trigger={["click"]}
+                      >
                         <button
                           type="button"
                           onClick={(e) => e.stopPropagation()}
@@ -425,12 +531,16 @@ export function KnowledgeNavSidebar() {
 
       {canViewInsights && (
         <div className="mb-4">
-          <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Insights</div>
+          <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Insights
+          </div>
           {canViewAnalytics && (
             <Link
               href="/dashboard/knowledge/analytics"
               className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium ${
-                analyticsActive ? "bg-white/10 text-orange-300" : "text-slate-300 hover:bg-white/5 hover:text-white"
+                analyticsActive
+                  ? "bg-white/10 text-orange-300"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
               }`}
             >
               <BarChartOutlined className="text-[14px]" />
@@ -441,7 +551,9 @@ export function KnowledgeNavSidebar() {
             <Link
               href="/dashboard/knowledge/gap-suggestions"
               className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium ${
-                gapSuggestionsActive ? "bg-white/10 text-orange-300" : "text-slate-300 hover:bg-white/5 hover:text-white"
+                gapSuggestionsActive
+                  ? "bg-white/10 text-orange-300"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
               }`}
             >
               <BulbOutlined className="text-[14px]" />
@@ -460,7 +572,9 @@ export function KnowledgeNavSidebar() {
         <Link
           href="/dashboard/knowledge/help-center"
           className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium ${
-            helpCenterActive ? "bg-white/10 text-orange-300" : "text-slate-300 hover:bg-white/5 hover:text-white"
+            helpCenterActive
+              ? "bg-white/10 text-orange-300"
+              : "text-slate-300 hover:bg-white/5 hover:text-white"
           }`}
         >
           <ReadOutlined className="text-[14px]" />
@@ -489,8 +603,15 @@ export function KnowledgeNavSidebar() {
             style={{ width: "100%" }}
             value={moveTargetId ?? MOVE_ROOT_VALUE}
             treeDefaultExpandAll
-            onChange={(value) => setMoveTargetId(value === MOVE_ROOT_VALUE ? null : (value as string))}
-            treeData={[{ value: MOVE_ROOT_VALUE, title: "Root (no parent)" }, ...moveTreeData]}
+            onChange={(value) =>
+              setMoveTargetId(
+                value === MOVE_ROOT_VALUE ? null : (value as string),
+              )
+            }
+            treeData={[
+              { value: MOVE_ROOT_VALUE, title: "Root (no parent)" },
+              ...moveTreeData,
+            ]}
           />
         ) : (
           <Input

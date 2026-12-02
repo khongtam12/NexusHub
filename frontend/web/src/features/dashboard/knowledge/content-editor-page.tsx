@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { getCommands } from "@uiw/react-md-editor/commands";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -19,13 +19,18 @@ import { createVideoMarkdownComponents } from "@/components/knowledge/video-embe
 import { PrivateArticleVideo } from "./components/private-article-video";
 import { rehypeExtractVideoFence } from "@/lib/rehype-video-fence";
 import { ContentMetadataPanel } from "./components/content-metadata-panel";
+import { KnowledgeAuthorityField } from "./components/knowledge-authority-field";
 import { ContentTagsPanel } from "./components/content-tags-panel";
 import { ContentTranslationsPanel } from "./components/content-translations-panel";
 import { ContentVersionsPanel } from "./components/content-versions-panel";
 import { PdfOriginalPreview } from "./components/pdf-original-preview";
+import { FaqDraftDialog } from "./components/faq-draft-dialog";
+import { MarkdownTableDialog } from "./components/markdown-table-dialog";
+import { applyTable, locateTable, type TableTarget } from "./lib/markdown-table";
 import { createSignedMarkdownImageRenderer } from "@/components/knowledge/signed-markdown-images";
 import { createAttachmentCommand, createImageCommand, createVideoUploadCommand, videoLinkCommand } from "./components/editor-commands";
 import { PendingUploadRegistry, type UploadProgress } from "./lib/pending-uploads";
+import { appendFaqPairs, hasOpenFaqFence } from "./lib/faq-draft";
 import { getKnowledgeReturnLabel, getSafeDashboardReturnPath } from "@/lib/knowledge-navigation";
 import { parseKnowledgeAttachmentReference } from "@/lib/knowledge-attachment-reference";
 import type { ComponentPropsWithoutRef } from "react";
@@ -70,6 +75,8 @@ function EditorFields({
   onBodyChange,
   uploadRegistry,
   contentId,
+  isFaq,
+  locale,
 }: {
   title: string;
   body: string;
@@ -78,11 +85,31 @@ function EditorFields({
   onBodyChange: (value: string) => void;
   uploadRegistry: PendingUploadRegistry;
   contentId: string;
+  isFaq: boolean;
+  locale: string;
 }) {
   const [mode, setMode] = useState<"edit" | "preview">("edit");
+  const [faqDialogOpen, setFaqDialogOpen] = useState(false);
+  const [tableTarget, setTableTarget] = useState<TableTarget | null>(null);
+  const [tableDialogOpen, setTableDialogOpen] = useState(false);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const restoreSelection = useRef<TableTarget["selection"] | null>(null);
   const editorCommands = useMemo(
     () => [
-      ...getCommands(),
+      ...getCommands().map((command) => command.name !== "table" ? command : {
+        ...command,
+        buttonProps: { ...command.buttonProps, title: "Add or edit table", "aria-label": "Add or edit table" },
+        execute: ({ text, selection }: Parameters<NonNullable<typeof command.execute>>[0]) => {
+          const target = locateTable(text, selection);
+          if (!target) {
+            toast.error("Move the cursor outside the code block to insert a table.");
+            return;
+          }
+          restoreSelection.current = selection;
+          setTableTarget(target);
+          setTableDialogOpen(true);
+        },
+      }),
       createAttachmentCommand(uploadRegistry),
       createImageCommand(uploadRegistry),
       createVideoUploadCommand(uploadRegistry),
@@ -118,7 +145,63 @@ function EditorFields({
           ]}
         />
       </div>
-      <div className="min-h-0 flex-1" data-color-mode="dark">
+      {isFaq && editable && mode === "edit" && (
+        <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-orange-500/20 border-l-2 border-l-orange-400 bg-orange-500/[0.04] px-3.5 py-2.5">
+          <p className="max-w-prose text-xs text-slate-300">
+            Keep each question with its answer so Fin AI and Copilot can find the right information.
+          </p>
+          <Button
+            size="small"
+            className="!border-orange-500/40 !bg-orange-500/15 !text-orange-300 hover:!bg-orange-500/25 hover:!text-orange-200 !font-medium"
+            onClick={() => {
+              if (hasOpenFaqFence(body)) {
+                toast.error("Close the open code block before adding FAQ pairs.");
+                return;
+              }
+              setFaqDialogOpen(true);
+            }}
+          >
+            + Write FAQ pairs
+          </Button>
+        </div>
+      )}
+      {isFaq && editable && faqDialogOpen && (
+        <FaqDraftDialog onClose={() => setFaqDialogOpen(false)} onInsert={(pairs) => {
+          if (hasOpenFaqFence(body)) {
+            toast.error("Close the open code block before adding FAQ pairs.");
+            return;
+          }
+          onBodyChange(appendFaqPairs(body, pairs, locale));
+          setFaqDialogOpen(false);
+        }} />
+      )}
+      {tableTarget && (
+        <MarkdownTableDialog initial={tableTarget.table} open={tableDialogOpen && editable && mode === "edit"}
+          onClose={() => setTableDialogOpen(false)}
+          afterClose={() => {
+            const editor = editorRef.current?.querySelector<HTMLTextAreaElement>("textarea");
+            const selection = restoreSelection.current;
+            if (editor && !editor.disabled && mode === "edit" && selection) {
+              editor.focus();
+              editor.setSelectionRange(selection.start, selection.end);
+            }
+            restoreSelection.current = null;
+            setTableTarget(null);
+            setTableDialogOpen(false);
+          }}
+          onApply={(table) => {
+            if (!editable || mode !== "edit" || body.replace(/\r\n?/gu, "\n") !== tableTarget.source) {
+              toast.error("The article changed. Reopen the table editor to try again.");
+              setTableDialogOpen(false);
+              return;
+            }
+            const next = applyTable(tableTarget, table);
+            restoreSelection.current = { start: next.caret, end: next.caret };
+            onBodyChange(next.body);
+            setTableDialogOpen(false);
+          }} />
+      )}
+      <div ref={editorRef} className="min-h-0 flex-1" data-color-mode="dark">
         <MDEditor
           value={body}
           onChange={(v) => onBodyChange(v || "")}
@@ -151,6 +234,7 @@ export function ContentEditorPage() {
   const [body, setBody] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
+  const [isUpdatingAuthority, setIsUpdatingAuthority] = useState(false);
   const [pdfViewTab, setPdfViewTab] = useState<"original" | "extracted">("original");
   const [uploadRegistry] = useState(() => new PendingUploadRegistry());
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
@@ -352,7 +436,7 @@ export function ContentEditorPage() {
           )}
           {isTransitioning && !uploadProgress && <Spin size="small" />}
           {editableFields && (
-            <Button onClick={saveDraft} loading={isSaving} disabled={!isDirty}>
+            <Button onClick={saveDraft} loading={isSaving} disabled={!isDirty || isUpdatingAuthority || isTransitioning}>
               Save draft
             </Button>
           )}
@@ -361,18 +445,18 @@ export function ContentEditorPage() {
               type="primary"
               icon={<CheckOutlined />}
               onClick={publish}
-              disabled={isTransitioning || (content.status === "PUBLISHED" && !isDirty)}
+              disabled={isSaving || isUpdatingAuthority || isTransitioning || (content.status === "PUBLISHED" && !isDirty)}
             >
               {content.status === "PUBLISHED" ? "Republish" : "Publish"}
             </Button>
           )}
           {canPublish && !isArchived && (
-            <Button icon={<InboxOutlined />} onClick={archive} disabled={isTransitioning}>
+            <Button icon={<InboxOutlined />} onClick={archive} disabled={isSaving || isUpdatingAuthority || isTransitioning}>
               Archive
             </Button>
           )}
           {canDelete && (
-            <Button danger icon={<DeleteOutlined />} onClick={remove} disabled={isTransitioning}>
+            <Button danger icon={<DeleteOutlined />} onClick={remove} disabled={isSaving || isUpdatingAuthority || isTransitioning}>
               Delete
             </Button>
           )}
@@ -381,6 +465,18 @@ export function ContentEditorPage() {
 
       <div className="flex flex-1 overflow-hidden">
         <div className="flex h-full min-w-0 flex-1 flex-col p-6">
+          <div className="mb-4 shrink-0 border-b border-white/8 pb-3">
+            <KnowledgeAuthorityField value={content.authorityLevel}
+              disabled={!editableFields || isSaving || isTransitioning || isUpdatingAuthority}
+              onChange={async (authorityLevel) => {
+                setIsUpdatingAuthority(true);
+                try {
+                  await patch({ authorityLevel });
+                } finally {
+                  setIsUpdatingAuthority(false);
+                }
+              }} />
+          </div>
           {isPdfImport ? (
             <>
               <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
@@ -397,6 +493,18 @@ export function ContentEditorPage() {
                   ]}
                 />
               </div>
+              <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-l-2 border-sky-400/55 bg-white/[0.03] px-3 py-2 text-sm text-slate-300">
+                <p className="max-w-prose">
+                  {pdfViewTab === "original"
+                    ? "Compare the original PDF with the extracted content before using this article in Fin or Copilot."
+                    : editableFields
+                      ? "Fin and Copilot index the published text when enabled. Check tables and scanned pages against the original. You can edit the text here without uploading the PDF again."
+                      : "Fin and Copilot index this text when the article is published and enabled for them. Use the original PDF to verify it."}
+                </p>
+                <Button size="small" onClick={() => setPdfViewTab(pdfViewTab === "original" ? "extracted" : "original")}>
+                  {pdfViewTab === "original" ? "Review extracted content" : "View original PDF"}
+                </Button>
+              </div>
               {pdfViewTab === "original" ? (
                 <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-white/8 bg-white/[0.02]">
                   <PdfOriginalPreview
@@ -412,7 +520,9 @@ export function ContentEditorPage() {
                   contentId={content.id}
                   title={title}
                   body={body}
-                  editable={editableFields}
+                  editable={editableFields && !isSaving && !isTransitioning}
+                  isFaq={content.authorityLevel === "FAQ"}
+                  locale={content.locale}
                   onTitleChange={setTitle}
                   onBodyChange={setBody}
                   uploadRegistry={uploadRegistry}
@@ -425,7 +535,9 @@ export function ContentEditorPage() {
               contentId={content.id}
               title={title}
               body={body}
-              editable={editableFields}
+              editable={editableFields && !isSaving && !isTransitioning}
+              isFaq={content.authorityLevel === "FAQ"}
+              locale={content.locale}
               onTitleChange={setTitle}
               onBodyChange={setBody}
               uploadRegistry={uploadRegistry}

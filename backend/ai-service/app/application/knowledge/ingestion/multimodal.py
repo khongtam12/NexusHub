@@ -24,20 +24,15 @@ class ImageContext:
 class _HtmlImageParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.alt_texts: list[str] = []
-        self.image_urls: set[str] = set()
-        self.image_count = 0
+        self.images: list[tuple[str, str]] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag.lower() != "img":
             return
-        self.image_count += 1
         attributes = dict(attrs)
-        if attributes.get("src"):
-            self.image_urls.add(attributes["src"])
-        alt = (attributes.get("alt") or attributes.get("title") or "").strip()
-        if alt:
-            self.alt_texts.append(alt)
+        url = (attributes.get("src") or "").strip()
+        alt = (attributes.get("alt") or "").strip() or (attributes.get("title") or "").strip()
+        self.images.append((url, alt))
 
 
 def _is_image_attachment(attachment: dict[str, Any]) -> bool:
@@ -63,34 +58,53 @@ def _attachment_text(attachment: dict[str, Any]) -> str:
 
 
 def image_context_from_content(source_html: str, attachments: Iterable[dict[str, Any]] = ()) -> ImageContext:
-    """Collect image descriptions without downloading or inferring binary image data."""
     parser = _HtmlImageParser()
     parser.feed(source_html)
     parser.close()
-    markdown_images = list(_MARKDOWN_IMAGE_RE.finditer(source_html))
-    markdown_alt = [match.group(1).strip() for match in markdown_images if match.group(1).strip()]
-
-    descriptions = [*parser.alt_texts, *markdown_alt]
-    known_image_urls = {*parser.image_urls, *(match.group(2).strip() for match in markdown_images)}
-    image_count = parser.image_count + len(markdown_images)
+    attachment_images: list[tuple[str, str, str]] = []
+    ids_by_url: dict[str, set[str]] = {}
     for attachment in attachments:
         if not _is_image_attachment(attachment):
             continue
-        attachment_url = str(attachment.get("url") or "").strip()
-        if not attachment_url or attachment_url not in known_image_urls:
-            image_count += 1
-        known_image_urls.add(attachment_url)
-        text = _attachment_text(attachment)
-        if text:
-            descriptions.append(text)
+        url = str(attachment.get("url") or "").strip()
+        asset_id = str(attachment.get("id") or attachment.get("assetId") or "").strip()
+        attachment_images.append((asset_id, url, _attachment_text(attachment)))
+        if asset_id and url:
+            ids_by_url.setdefault(url, set()).add(asset_id)
 
-    unique_descriptions = list(dict.fromkeys(description for description in descriptions if description))
-    missing_text_count = max(0, image_count - len(unique_descriptions))
-    if not unique_descriptions:
+    described_images: dict[tuple[str, str], bool] = {}
+    descriptions: dict[str, None] = {}
+
+    def record(url: str, description: str, asset_id: str = "") -> None:
+        if not asset_id and url:
+            matching_ids = ids_by_url.get(url)
+            # Do not merge distinct assets when a URL is ambiguous.
+            if matching_ids and len(matching_ids) == 1:
+                asset_id = next(iter(matching_ids))
+        if asset_id:
+            key = ("asset", asset_id)
+        elif url:
+            key = ("url", url)
+        else:
+            key = ("occurrence", str(len(described_images)))
+        described_images[key] = described_images.get(key, False) or bool(description)
+        if description:
+            descriptions.setdefault(description, None)
+
+    for url, description in parser.images:
+        record(url, description)
+    for match in _MARKDOWN_IMAGE_RE.finditer(source_html):
+        record(match.group(2).strip(), match.group(1).strip())
+    for asset_id, url, description in attachment_images:
+        record(url, description, asset_id)
+
+    image_count = len(described_images)
+    missing_text_count = sum(not described for described in described_images.values())
+    if not descriptions:
         return ImageContext(text="", image_count=image_count, missing_text_count=missing_text_count)
 
     sections = ["## Image context"]
-    sections.extend(f"- Image description: {description}" for description in unique_descriptions)
+    sections.extend(f"- Image description: {description}" for description in descriptions)
     return ImageContext(text="\n".join(sections), image_count=image_count, missing_text_count=missing_text_count)
 
 
