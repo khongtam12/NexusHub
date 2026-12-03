@@ -25,23 +25,37 @@ class KnowledgePreviewImagesTest {
     private final KnowledgeContentRepository contents = mock(KnowledgeContentRepository.class);
     private final ContentMediaRepository media = mock(ContentMediaRepository.class);
     private final StorageServiceClient storage = mock(StorageServiceClient.class);
+    private static final String IMAGE_KEY = "knowledge/tenant/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png";
     private final KnowledgePreviewImages preview = new KnowledgePreviewImages(contents, media, storage, "test-token");
 
     @Test
     void signsOnlyLinkedAssetsUsingTheirDatabaseStorageKeys() {
         var content = KnowledgeContent.builder().build();
-        var asset = MediaAsset.builder().id(LINKED).tenantId("tenant").contentType("image/png").s3Key("managed-key").build();
+        var asset = MediaAsset.builder().id(LINKED).tenantId("tenant").contentType("image/png").s3Key(IMAGE_KEY).build();
         var ids = List.of(LINKED, UNLINKED);
         var expected = new KnowledgeImageRead("https://bucket.test/image.png", Instant.now());
         when(contents.findByIdAndTenantId("content", "tenant")).thenReturn(Optional.of(content));
         when(media.findByContentIdAndAsset_TenantIdAndAsset_IdIn("content", "tenant", ids))
                 .thenReturn(List.of(ContentMedia.builder().asset(asset).build()));
-        when(storage.createKnowledgeImageReads("test-token", new KnowledgeImageReadRequest("tenant", List.of("managed-key"))))
-                .thenReturn(Map.of("managed-key", expected));
+        when(storage.createKnowledgeImageReads("test-token", new KnowledgeImageReadRequest("tenant", List.of(IMAGE_KEY))))
+                .thenReturn(Map.of(IMAGE_KEY, expected));
 
         assertEquals(Map.of(LINKED, expected), preview.readUrls("tenant", "content", ids));
         assertTrue(preview.readUrls("tenant", "content", List.of(UNLINKED)).isEmpty());
         verify(storage, times(1)).createKnowledgeImageReads(anyString(), any());
+    }
+
+    @Test
+    void neverSignsAttachmentKeysEvenWhenTheyAreImages() {
+        var content = KnowledgeContent.builder().build();
+        var attachment = MediaAsset.builder().id(LINKED).tenantId("tenant").contentType("image/png")
+                .s3Key("knowledge-attachments/v2/tenant/content/" + "b".repeat(64)).build();
+        when(contents.findByIdAndTenantId("content", "tenant")).thenReturn(Optional.of(content));
+        when(media.findByContentIdAndAsset_TenantIdAndAsset_IdIn("content", "tenant", List.of(LINKED)))
+                .thenReturn(List.of(ContentMedia.builder().asset(attachment).build()));
+
+        assertTrue(preview.readUrls("tenant", "content", List.of(LINKED)).isEmpty());
+        verifyNoInteractions(storage);
     }
 
     @Test

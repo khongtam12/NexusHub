@@ -48,7 +48,12 @@ public class KnowledgeArticleAttachments {
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Attachment exceeds 5 MiB");
         }
         String fileName = safeName(file.getOriginalFilename());
+        if (FileTypeSniffer.isBlocked(fileName)) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                    "This file type cannot be attached because it could run code when opened");
+        }
         byte[] bytes = file.getBytes();
+        String contentType = FileTypeSniffer.detect(fileName, bytes);
         // Domain separate the digest from images, and preserve file names per article.
         String digest = MediaMirrorService.sha256Hex(("article-attachment:" + contentId + "\n" + fileName + "\n"
                 + MediaMirrorService.sha256Hex(bytes)).getBytes(StandardCharsets.UTF_8));
@@ -60,7 +65,7 @@ public class KnowledgeArticleAttachments {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not store attachment");
             }
             return assets.save(MediaAsset.builder().tenantId(tenantId).sha256(digest).s3Key(key)
-                    .publicUrl("").byteSize(bytes.length).contentType("application/octet-stream").build());
+                    .publicUrl("").byteSize(bytes.length).contentType(contentType).build());
         });
         if (!key.equals(asset.getS3Key())) throw notFound();
         if (!links.existsByContentIdAndAsset_Id(contentId, asset.getId())) {
