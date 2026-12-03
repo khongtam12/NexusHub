@@ -14,8 +14,32 @@ export interface PublicContentSummary {
   snippet?: string | null;
 }
 
+export type PublicFileKind = "pdf" | "doc" | "sheet" | "slide" | "image" | "text" | "archive" | "other";
+
+/** A file a Help Center reader can open or download. Links are signed on demand, never embedded here. */
+export interface PublicFileInfo {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes?: number | null;
+  kind: PublicFileKind;
+  /** Whether the browser may open it in place; everything else is download-only. */
+  previewable: boolean;
+}
+
+export type PublicFileMode = "view" | "download";
+
+export interface PublicFileUrl {
+  url: string;
+  expiresAt: string;
+}
+
 export interface PublicContentDetail extends PublicContentSummary {
   body: string;
+  /** Set when the article was created from an uploaded file; Help Center shows the file instead of body. */
+  originalFile?: PublicFileInfo | null;
+  /** Files attached in the published version, matched to the attachment links in body by id. */
+  attachments?: PublicFileInfo[] | null;
 }
 
 export interface PublicHelpCenterSettings {
@@ -39,6 +63,23 @@ class KnowledgePublicService {
       `${publicApiBaseUrl}/knowledge/public/${encodeURIComponent(tenantId)}/contents/${encodeURIComponent(id)}/image-urls`,
       { assetIds },
       { withCredentials: false },
+    );
+    return response.data;
+  }
+
+  async getAttachmentFileUrl(tenantId: string, id: string, assetId: string, mode: PublicFileMode) {
+    const response = await axios.get<PublicFileUrl>(
+      `${publicApiBaseUrl}/knowledge/public/${encodeURIComponent(tenantId)}/contents/${encodeURIComponent(id)}` +
+        `/attachments/${encodeURIComponent(assetId)}/file-url`,
+      { params: { mode }, withCredentials: false },
+    );
+    return response.data;
+  }
+
+  async getOriginalFileUrl(tenantId: string, id: string, mode: PublicFileMode, signal?: AbortSignal) {
+    const response = await axios.get<PublicFileUrl>(
+      `${publicApiBaseUrl}/knowledge/public/${encodeURIComponent(tenantId)}/contents/${encodeURIComponent(id)}/original-file-url`,
+      { params: { mode }, withCredentials: false, signal },
     );
     return response.data;
   }
