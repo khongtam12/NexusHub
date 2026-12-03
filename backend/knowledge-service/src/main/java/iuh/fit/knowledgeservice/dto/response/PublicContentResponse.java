@@ -3,6 +3,7 @@ package iuh.fit.knowledgeservice.dto.response;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Getter
 @Setter
@@ -21,4 +22,8 @@ public class PublicContentResponse {
     private String authorName;
     private String authorAvatarUrl;
     private String snippet;
+    /** The original upload when the article was created from a file; Help Center shows it instead of body. */
+    private PublicFileInfo originalFile;
+    /** Files attached in the published version, keyed for the attachment links in {@code body}. */
+    private List<PublicFileInfo> attachments;
 }
