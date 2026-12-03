@@ -306,6 +306,8 @@ public class KnowledgeContentService {
         }
         content.setStatus(ContentStatus.PUBLISHED);
         content.setPublishedAt(LocalDateTime.now());
+        // Publishing is the reviewer's decision that a crawled page is worth keeping.
+        content.setQualityFlag(null);
         KnowledgeContent saved = contentRepository.save(content);
 
         saveVersionSnapshot(saved, VersionTrigger.PUBLISH, userId);

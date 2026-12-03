@@ -3,10 +3,12 @@ package iuh.fit.knowledgeservice.service.connector;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
+import iuh.fit.knowledgeservice.model.QualityReason;
 import iuh.fit.knowledgeservice.service.HtmlContentExtractor;
 import iuh.fit.knowledgeservice.service.SourceContentUpserter;
 import iuh.fit.knowledgeservice.service.SourceSyncRunService;
 import iuh.fit.knowledgeservice.service.crawl.CrawlConfig;
+import iuh.fit.knowledgeservice.service.crawl.PageQualityEvaluator;
 import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
 import iuh.fit.knowledgeservice.service.crawl.UrlNormalizer;
 import iuh.fit.knowledgeservice.service.crawl.WebCrawler;
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -33,12 +36,17 @@ public class WebsiteCrawlConnector implements SourceConnector {
 
     private static final int PROGRESS_FLUSH_EVERY = 5;
 
+    static final String SKIP_NOT_HTML = "NOT_HTML";
+    static final String SKIP_ROBOTS = "ROBOTS_DISALLOWED";
+    static final String SKIP_FILTERED = "FILTERED";
+
     private final SourceSyncRunService runService;
     private final SourceContentUpserter upserter;
     private final WebCrawler webCrawler;
     private final SafeHttpFetcher fetcher;
     private final MediaMirrorService mediaMirrorService;
     private final MediaLimits mediaLimits;
+    private final PageQualityEvaluator qualityEvaluator;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -53,32 +61,47 @@ public class WebsiteCrawlConnector implements SourceConnector {
         WebCrawler.DiscoveryResult discovery = webCrawler.discover(config);
 
         counters.found = discovery.pages().size();
-        counters.skipped += discovery.skippedByRobots() + discovery.skippedByFilter();
+        counters.skip(SKIP_ROBOTS, discovery.skippedByRobots());
+        counters.skip(SKIP_FILTERED, discovery.skippedByFilter());
         runService.saveProgress(runId, counters);
 
         String seedUrl = UrlNormalizer.normalize(config.getUrl()).orElse(config.getUrl());
         Set<String> seenRefs = new LinkedHashSet<>();
+        Set<String> seenBodyHashes = new HashSet<>();
         String firstPageError = null;
 
         for (WebCrawler.DiscoveredPage page : discovery.pages()) {
             try {
                 byte[] html = page.html();
+                String finalUrl = page.finalUrl();
                 if (html == null) {
                     SafeHttpFetcher.FetchResult result = fetcher.fetch(page.url());
                     if (!result.isHtml()) {
-                        counters.skipped++;
+                        counters.skip(SKIP_NOT_HTML);
                         continue;
                     }
                     html = result.getBody();
+                    if (result.getFinalUrl() != null) {
+                        finalUrl = result.getFinalUrl();
+                    }
                 }
                 Document doc = Jsoup.parse(new String(html, StandardCharsets.UTF_8), page.url());
+                // Read before extract(): it strips the forms, scripts and noscript tags these signals come from.
+                PageQualityEvaluator.PageSignals signals = PageQualityEvaluator.readSignals(doc);
                 HtmlContentExtractor.ExtractResult extracted = HtmlContentExtractor.extract(doc);
                 counters.videosSkipped += extracted.selfHostedVideoCount();
                 String rawBody = withOgVideoFallback(extracted.markdown(), doc, config);
-                if (rawBody.isBlank()) {
-                    counters.skipped++;
+
+                PageQualityEvaluator.Result quality =
+                        qualityEvaluator.evaluate(signals, page.url(), finalUrl, rawBody, seenBodyHashes);
+                if (quality.verdict() == PageQualityEvaluator.Verdict.REJECT) {
+                    log.info("Bỏ qua trang {} ({}, {} từ)", page.url(), quality.reason(), quality.wordCount());
+                    counters.skip(quality.reason().name());
                     continue;
                 }
+                QualityReason qualityFlag = quality.verdict() == PageQualityEvaluator.Verdict.SUSPECT
+                        ? quality.reason() : null;
+
                 String title = !doc.title().isBlank() ? doc.title() : page.url();
                 String rawHash = SourceContentUpserter.sha256(rawBody);
 
@@ -91,7 +114,10 @@ public class WebsiteCrawlConnector implements SourceConnector {
                             mirrorImages(tenantId, source, rawBody, extracted.imageUrls(), counters);
                     applyOutcome(counters,
                             upserter.upsertPage(tenantId, userId, source, page.url(), title, mirrorResult.body(),
-                                    page.url().equals(seedUrl), rawHash));
+                                    page.url().equals(seedUrl), rawHash, qualityFlag));
+                    if (qualityFlag != null) {
+                        counters.flagged++;
+                    }
                     linkMirroredAssets(tenantId, source, page.url(), mirrorResult.assetIds());
                 }
             } catch (InterruptedException e) {

@@ -130,8 +130,10 @@ public class PageQualityEvaluator {
                 && !seenBodyHashes.add(SourceContentUpserter.sha256(normalizeForHash(body, plainText)))) {
             return Result.reject(QualityReason.DUPLICATE, words);
         }
-        if (words == 0 && VIDEO_FENCE.matcher(body).find()) {
-            return Result.suspect(QualityReason.VIDEO_ONLY, words);
+        if (words == 0) {
+            return VIDEO_FENCE.matcher(body).find()
+                    ? Result.suspect(QualityReason.VIDEO_ONLY, words)
+                    : Result.reject(QualityReason.THIN_CONTENT, words);
         }
         if (words < rejectWords) {
             return Result.reject(QualityReason.THIN_CONTENT, words);
