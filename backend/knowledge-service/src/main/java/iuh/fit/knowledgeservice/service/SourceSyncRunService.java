@@ -90,6 +90,15 @@ public class SourceSyncRunService {
 
     @Transactional
     public void finish(String runId, RunCounters counters, SourceSyncRunStatus status, String lastError) {
+        finish(runId, counters, status, lastError, null);
+    }
+
+    /**
+     * @param reason user-facing explanation replacing the generic failure message, or {@code null}
+     */
+    @Transactional
+    public void finish(String runId, RunCounters counters, SourceSyncRunStatus status, String lastError,
+            SyncFailureReason reason) {
         runRepository.findById(runId).ifPresent(run -> {
             counters.applyTo(run);
             run.setStatus(status);
@@ -104,6 +113,10 @@ public class SourceSyncRunService {
                         ? "Some content could not be synchronized. Review the source and try again."
                         : "The source could not be synchronized. Check its configuration and try again.");
                 run.setInternalDiagnostic(limit(lastError, 8000));
+            }
+            if (reason != null) {
+                run.setPublicErrorCode(reason.code());
+                run.setLastError(reason.message());
             }
             runRepository.save(run);
         });
