@@ -14,6 +14,7 @@ import {
   type SourceSyncRunStatus,
 } from "@/services/knowledge-source.service";
 import { useTeammateNames } from "../hooks/use-teammate-names";
+import { describeSkipReasons, syncErrorMessage } from "../lib/crawl-quality";
 
 interface SourceSyncRunsPanelProps {
   sourceId: string;
@@ -52,6 +53,9 @@ function progressSummary(run: SourceSyncRunResponse): string {
   if (run.pagesCreated > 0) details.push(`${run.pagesCreated} added`);
   if (run.pagesUpdated > 0) details.push(`${run.pagesUpdated} updated`);
   if (run.pagesUnchanged > 0) details.push(`${run.pagesUnchanged} unchanged`);
+  if (run.pagesFlagged > 0) details.push(`${run.pagesFlagged} need review`);
+  const skipped = describeSkipReasons(run.skipReasons);
+  if (skipped) details.push(`skipped: ${skipped}`);
   if (run.pagesFailed > 0) details.push(`${run.pagesFailed} failed`);
   if (run.pagesMissing > 0) details.push(`${run.pagesMissing} no longer found`);
   if (run.imagesMirrored > 0) details.push(`${run.imagesMirrored} images copied`);
@@ -142,7 +146,8 @@ export function SourceSyncRunsPanel({
       width: 120,
       render: (_, run) => {
         const tag = <Tag color={STATUS_COLORS[run.status]}>{STATUS_LABELS[run.status]}</Tag>;
-        return run.lastError ? <Tooltip title={run.lastError}>{tag}</Tooltip> : tag;
+        const message = syncErrorMessage(run.publicErrorCode, run.lastError);
+        return message ? <Tooltip title={message}>{tag}</Tooltip> : tag;
       },
     },
     {
