@@ -81,6 +81,13 @@ public class SourceSyncRun {
     @Builder.Default
     private int videosSkipped = 0;
 
+    @Column(name = "pages_flagged", nullable = false, columnDefinition = "integer not null default 0")
+    @Builder.Default
+    private int pagesFlagged = 0;
+
+    @Column(name = "skip_reasons", columnDefinition = "TEXT")
+    private String skipReasons;
+
     @Column(name = "started_at")
     private LocalDateTime startedAt;
 
