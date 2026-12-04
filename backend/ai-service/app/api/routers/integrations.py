@@ -20,6 +20,7 @@ from app.api.contracts.integrations import (
     UpdateToolRequest,
 )
 from app.api.dependencies import require_tenant_id
+from app.application.conversations import tenant_tools
 from app.application.integrations import service as integration_service
 from app.domain.external_tool_guard import ClarifyToolParamsError, ExternalToolGuardError
 from app.domain.integrations import TenantIntegration, TenantTool, ToolIdentityPolicy
@@ -427,12 +428,25 @@ async def test_tool(
             user_text=None,
             enforce_mention_check=False,
         )
+        formatted_reply = outcome.formatted_text
+        if tool.identity_policy == ToolIdentityPolicy.PUBLIC_READ:
+            question_hint = (
+                str(body.params.get("query") or body.params.get("q") or "").strip()
+                or ", ".join(f"{k}={v}" for k, v in (body.params or {}).items() if v is not None)
+                or tool.name
+            )
+            formatted_reply = await tenant_tools._summarize_public_reply(
+                question=question_hint,
+                tool_description=tool.description,
+                raw_payload=outcome.raw_preview,
+                fallback_text=outcome.formatted_text,
+            )
         return TestToolResponse(
             ok=True,
             status_code=outcome.status_code,
             elapsed_ms=outcome.elapsed_ms,
             ownership_verified=outcome.ownership_verified,
-            formatted_reply=outcome.formatted_text,
+            formatted_reply=formatted_reply,
             raw_preview=outcome.raw_preview,
         )
     except ClarifyToolParamsError as exc:

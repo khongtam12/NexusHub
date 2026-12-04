@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "antd";
 import { ConfirmationModal } from "./components/shared/confirmation-modal";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
@@ -148,6 +148,18 @@ function WorkspaceAgentPage({
       cancelled = true;
     };
   }, [activeWorkspaceId, canViewAgent, canAccessKnowledge, canViewKnowledgeAnalytics]);
+
+  const refreshPreflight = useCallback(() => {
+    if (!activeWorkspaceId || !canViewAgent) return;
+    finAiReleaseService
+      .preflight()
+      .then((nextPreflight) => {
+        setPreflight(nextPreflight);
+      })
+      .catch(() => {
+        // Silent: sidebar timeline falls back gracefully when preflight is unavailable
+      });
+  }, [activeWorkspaceId, canViewAgent]);
 
   useEffect(() => {
     if (!activeWorkspaceId || !canViewAgent) return;
@@ -562,6 +574,7 @@ function WorkspaceAgentPage({
               gapCount={gapCount}
               gapRows={gapRows}
               dataLoadFailed={dataLoadFailed}
+              onSetupChanged={refreshPreflight}
             />
           )}
 
@@ -569,17 +582,22 @@ function WorkspaceAgentPage({
             <InstructionsView
               onOpenTestLab={openInstructionTest}
               onDirtyChange={setInstructionsDirty}
+              onSetupChanged={refreshPreflight}
             />
           )}
 
           {activeTab === "policies" && (
-            <PolicyView onOpenTestLab={() => selectTab("test")} />
+            <PolicyView
+              onOpenTestLab={() => selectTab("test")}
+              onSetupChanged={refreshPreflight}
+            />
           )}
 
           {activeTab === "handoff" && (
             <HandoffView
               workspaceId={activeWorkspaceId}
               channels={releaseChannels}
+              onSetupChanged={refreshPreflight}
             />
           )}
 

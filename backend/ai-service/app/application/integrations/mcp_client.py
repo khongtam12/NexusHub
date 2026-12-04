@@ -26,6 +26,45 @@ _SCALAR_TYPES = frozenset({"string", "integer", "number", "boolean"})
 _PROTOCOL_VERSION = "2025-03-26"
 
 
+def _parse_rpc_payload(response: Any, rpc_id: int) -> Any:
+    ctype = (getattr(response, "content_type", "") or "").lower()
+    if "text/event-stream" not in ctype:
+        return response.json()
+
+    text = response.body.decode("utf-8", errors="replace")
+    events: list[dict[str, Any]] = []
+    data_lines: list[str] = []
+
+    def _flush() -> None:
+        if not data_lines:
+            return
+        raw = "\n".join(data_lines).strip()
+        data_lines.clear()
+        if not raw or raw == "[DONE]":
+            return
+        try:
+            obj = json.loads(raw)
+        except ValueError:
+            return
+        if isinstance(obj, dict):
+            events.append(obj)
+
+    for line in text.splitlines():
+        if line.startswith("data:"):
+            data_lines.append(line[5:].lstrip())
+        elif not line.strip():
+            _flush()
+    _flush()
+
+    for ev in events:
+        if ev.get("id") == rpc_id and ("result" in ev or "error" in ev):
+            return ev
+    for ev in events:
+        if "result" in ev or "error" in ev:
+            return ev
+    raise ExternalHttpError("MCP_INVALID_RESPONSE", "MCP SSE stream did not contain a JSON-RPC response")
+
+
 async def _rpc_call(
     endpoint: str,
     method: str,
@@ -40,7 +79,7 @@ async def _rpc_call(
 ) -> tuple[dict[str, Any], str | None]:
     req_headers = {
         "Content-Type": "application/json",
-        "Accept": "application/json",
+        "Accept": "application/json, text/event-stream",
         **(headers or {}),
     }
     if session_id:
@@ -65,7 +104,7 @@ async def _rpc_call(
             "MCP_HTTP_ERROR",
             f"MCP server returned HTTP {response.status_code}",
         )
-    payload = response.json()
+    payload = _parse_rpc_payload(response, rpc_id)
     if not isinstance(payload, dict):
         raise ExternalHttpError("MCP_INVALID_RESPONSE", "MCP response must be a JSON object")
     if "error" in payload and payload["error"] is not None:

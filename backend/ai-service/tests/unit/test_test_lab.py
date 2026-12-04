@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -40,6 +41,80 @@ from app.domain.evaluation.test_lab import (
 )
 from app.domain.policy import PolicyStage
 from app.domain.pipeline.contracts import PolicyAction
+
+
+async def test_verify_b_parallel_across_runs_keeps_order_and_sources(monkeypatch):
+    from app.application import test_lab as runner
+    from app.domain.pipeline.contracts import DraftSentence, RetrievedChunk, VerifyBOutput
+
+    chunks = [RetrievedChunk(chunk_id=uuid4(), document_id=uuid4(), content=f"source {i}",
+                             rerank_score=1.0, authority_level="FAQ", effective_from="2026-01-01")
+              for i in range(8)]
+    sentences = [DraftSentence(text=str(i), cited_chunk_ids=[chunk.chunk_id]) for i, chunk in enumerate(chunks)]
+    reached_limit, release, later_finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    active = peak = 0
+
+    async def verify(data):
+        nonlocal active, peak
+        assert data.source_text == f"source {data.claim}"
+        active += 1
+        peak = max(peak, active)
+        if active == 4:
+            reached_limit.set()
+        try:
+            if data.claim == "0":
+                await later_finished.wait()
+            await release.wait()
+            if data.claim == "1":
+                later_finished.set()
+            return VerifyBOutput(verdict="SUPPORTED", reason=data.claim)
+        finally:
+            active -= 1
+
+    monkeypatch.setattr(runner.verification, "verify_b", verify)
+
+    async def exercise():
+        first = asyncio.create_task(runner._verify_draft_sentences(sentences[:4], chunks))
+        second = asyncio.create_task(runner._verify_draft_sentences(sentences[4:], chunks))
+        try:
+            await reached_limit.wait()
+            # Give the second run's workers a chance to reach the same limiter.
+            await asyncio.sleep(0)
+            release.set()
+            return await asyncio.gather(first, second)
+        finally:
+            for task in (first, second):
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(first, second, return_exceptions=True)
+
+    first, second = await asyncio.wait_for(exercise(), timeout=2)
+    assert peak == 4
+    assert [result.reason for result in first + second] == [str(i) for i in range(8)]
+
+
+async def test_verify_b_failure_cancels_sibling_call(monkeypatch):
+    from app.application import test_lab as runner
+    from app.domain.pipeline.contracts import DraftSentence
+
+    sibling_started, sibling_stopped = asyncio.Event(), asyncio.Event()
+
+    async def verify(data):
+        if data.claim == "fails":
+            await sibling_started.wait()
+            raise RuntimeError("verifier unavailable")
+        sibling_started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            sibling_stopped.set()
+
+    monkeypatch.setattr(runner.verification, "verify_b", verify)
+    with pytest.raises(RuntimeError, match="verifier unavailable"):
+        await asyncio.wait_for(runner._verify_draft_sentences(
+            [DraftSentence(text="fails"), DraftSentence(text="waits")], [],
+        ), timeout=2)
+    assert sibling_stopped.is_set()
 
 TENANT = UUID("00000000-0000-0000-0000-000000000001")
 

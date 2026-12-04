@@ -11,6 +11,7 @@ from collections.abc import Callable
 from time import perf_counter
 from typing import Literal, TypeVar
 from uuid import UUID
+from weakref import WeakValueDictionary
 from app.application.pipeline.router_validation import InvalidModelOutput, validate_plan, validate_spans
 from app.domain.pipeline.guardrail_pre import redact_pii
 
@@ -178,30 +179,65 @@ def _slot_completeness(params: dict, schema: dict) -> float:
 
 
 _EXAMPLE_VECTORS: OrderedDict[tuple[str, UUID, str, str], list[float]] = OrderedDict()
+_EXAMPLE_EMBED_CONCURRENCY = 4
+_EXAMPLE_EMBED_LIMITERS: WeakValueDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = WeakValueDictionary()
+
+
+def _example_embed_limiter() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    limiter = _EXAMPLE_EMBED_LIMITERS.get(loop)
+    if limiter is None:
+        limiter = asyncio.Semaphore(_EXAMPLE_EMBED_CONCURRENCY)
+        _EXAMPLE_EMBED_LIMITERS[loop] = limiter
+    return limiter
 
 
 async def _example_similarity(text_vec: list[float], examples: list[str], bot_version_id: UUID, tool_code: str) -> float:
     if not examples:
         return 0.0
-    scores = []
-    misses = 0
+    deps = get_pipeline_dependencies()
     started = perf_counter()
-    for example in examples:
-        deps = get_pipeline_dependencies()
-        key = (deps.embedding_profile_id, bot_version_id, tool_code, example)
+    keys = [(deps.embedding_profile_id, bot_version_id, tool_code, example)
+            for example in dict.fromkeys(examples)]
+    missing = []
+    scores = []
+    for key in keys:
         example_vec = _EXAMPLE_VECTORS.get(key)
         if example_vec is None:
-            misses += 1
-            example_vec = await deps.llm.embed_text(example, EmbeddingTask.DOCUMENT)
-            _EXAMPLE_VECTORS[key] = example_vec
-            if len(_EXAMPLE_VECTORS) > 1024:
-                _EXAMPLE_VECTORS.popitem(last=False)
+            missing.append(key)
         else:
             _EXAMPLE_VECTORS.move_to_end(key)
-        scores.append(_cosine(text_vec, example_vec))
+            scores.append(_cosine(text_vec, example_vec))
+
+    limiter = _example_embed_limiter()
+
+    async def _embed(key: tuple[str, UUID, str, str]) -> float:
+        async with limiter:
+            # A concurrent request may have filled this key while we waited.
+            vector = _EXAMPLE_VECTORS.get(key)
+            if vector is None:
+                vector = await deps.llm.embed_text(key[-1], EmbeddingTask.DOCUMENT)
+            _EXAMPLE_VECTORS[key] = vector
+            _EXAMPLE_VECTORS.move_to_end(key)
+            if len(_EXAMPLE_VECTORS) > 1024:
+                _EXAMPLE_VECTORS.popitem(last=False)
+        return _cosine(text_vec, vector)
+
+    for start in range(0, len(missing), _EXAMPLE_EMBED_CONCURRENCY):
+        batch = [asyncio.create_task(_embed(key))
+                 for key in missing[start:start + _EXAMPLE_EMBED_CONCURRENCY]]
+        try:
+            scores.extend(await asyncio.gather(*batch))
+        finally:
+            pending = [task for task in batch if not task.done()]
+            if pending:
+                for task in pending:
+                    task.cancel()
+                await asyncio.gather(*pending, return_exceptions=True)
+
     logger.debug("example similarity tool=%s count=%d cache_misses=%d latency_ms=%.1f",
-                 tool_code, len(scores), misses, (perf_counter() - started) * 1000)
-    return max(scores)
+                 tool_code, len(scores), len(missing), (perf_counter() - started) * 1000)
+    return max(scores) if scores else 0.0
 
 
 async def route(data: RouterInput) -> RouteResult:

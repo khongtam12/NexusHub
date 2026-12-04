@@ -41,6 +41,7 @@ interface KnowledgeViewProps {
   gapCount: number;
   gapRows: Array<{ topic: string; impact: string; queries: number }>;
   dataLoadFailed?: boolean;
+  onSetupChanged?: () => void;
 }
 
 function formatRelativeTime(value?: string | null) {
@@ -100,6 +101,7 @@ export function KnowledgeView({
   gapCount,
   gapRows,
   dataLoadFailed,
+  onSetupChanged,
 }: KnowledgeViewProps) {
   const router = useRouter();
   const { can, canAccessRoute } = usePermissions();
@@ -286,6 +288,7 @@ export function KnowledgeView({
       setRollbackTarget(null);
       setRollbackReason("");
       await loadGenerations();
+      onSetupChanged?.();
     } catch {
       toast.error("Could not activate this snapshot. Please try again.");
     } finally {
@@ -310,6 +313,7 @@ export function KnowledgeView({
         );
       }
       await loadGenerations();
+      onSetupChanged?.();
     } catch {
       toast.error("Could not sync help content right now. Try again or check source status.");
     } finally {

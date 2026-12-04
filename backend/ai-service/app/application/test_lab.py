@@ -1,10 +1,10 @@
 
 from __future__ import annotations
 
-from app.domain.knowledge.access import KnowledgeScope
-
+import asyncio
 from datetime import datetime, timezone
 from uuid import UUID
+from weakref import WeakValueDictionary
 
 from app.bot_version import get_active_bot_version
 from app.config.settings import settings
@@ -12,15 +12,16 @@ from app.domain.channels import KnowledgeAudience
 from app.domain.context import ContextBudget
 from app.domain.conversation.models import Track
 from app.domain.evaluation.models import VerifierVerdict
+from app.domain.knowledge.access import KnowledgeScope
 from app.application.pipeline import generation, retrieval, verification
 from app.domain.pipeline import guardrail_mid, guardrail_pre, policy
 from app.infrastructure.persistence import policy_store, prompt_store
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.gateway import Role
 from app.domain.pipeline.contracts import (
-    DraftGenerationInput, DraftSentenceWithCitations, GuardrailMidChunk, GuardrailMidInput,
+    DraftGenerationInput, DraftSentence, DraftSentenceWithCitations, GuardrailMidChunk, GuardrailMidInput,
     GuardrailPreInput, PolicyAction, PolicyCheckOutput, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput,
-    RoutedTask, SafeChunk, VerifyAInput, VerifyBInput,
+    RetrievedChunk, RoutedTask, SafeChunk, VerifyAInput, VerifyBInput, VerifyBOutput,
 )
 from app.domain.evaluation.test_lab import (
     PolicyAssertionAction,
@@ -32,6 +33,41 @@ from app.domain.evaluation.test_lab import (
     TestLabRunSpec,
 )
 from app.domain.policy import PolicyRule, PolicyStage
+
+
+_VERIFY_B_CONCURRENCY = 4
+_VERIFY_B_LIMITERS: WeakValueDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = WeakValueDictionary()
+
+
+async def _verify_draft_sentences(
+    sentences: list[DraftSentence], chunks: list[RetrievedChunk],
+) -> list[VerifyBOutput]:
+    loop = asyncio.get_running_loop()
+    limiter = _VERIFY_B_LIMITERS.get(loop)
+    if limiter is None:
+        limiter = asyncio.Semaphore(_VERIFY_B_CONCURRENCY)
+        _VERIFY_B_LIMITERS[loop] = limiter
+
+    by_chunk = {chunk.chunk_id: chunk.content for chunk in chunks}
+    pending = iter(enumerate(sentences))
+    results: dict[int, VerifyBOutput] = {}
+
+    async def worker() -> None:
+        for index, sentence in pending:
+            source = " ".join(by_chunk[cid] for cid in sentence.cited_chunk_ids if cid in by_chunk)
+            async with limiter:
+                results[index] = await verification.verify_b(VerifyBInput(claim=sentence.text, source_text=source))
+
+    workers = [asyncio.create_task(worker()) for _ in range(min(len(sentences), _VERIFY_B_CONCURRENCY))]
+    try:
+        await asyncio.gather(*workers)
+    finally:
+        # A failed or cancelled run must not leave background verifier calls running.
+        for task in workers:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
+    return [results[index] for index in range(len(sentences))]
 
 
 class TestLabConfigurationNotFoundError(ValueError):
@@ -180,15 +216,10 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
     if not (verify_a.all_cited and verify_a.citation_ids_valid and verify_a.literal_number_match and verify_a.all_sources_in_date):
         return _response(TestLabOutcome.HANDOFF, reason="verification_a_failed", verification=verify_a.model_dump(), **common)
 
-    by_chunk = {chunk.chunk_id: chunk for chunk in found.chunks}
-    supported = []
-    verifier_results = []
-    for sentence in generated.draft_sentences:
-        source = " ".join(by_chunk[cid].content for cid in sentence.cited_chunk_ids if cid in by_chunk)
-        result = await verification.verify_b(VerifyBInput(claim=sentence.text, source_text=source))
-        verifier_results.append(result.model_dump(mode="json"))
-        if result.verdict is VerifierVerdict.SUPPORTED:
-            supported.append(sentence)
+    verdicts = await _verify_draft_sentences(generated.draft_sentences, found.chunks)
+    verifier_results = [result.model_dump(mode="json") for result in verdicts]
+    supported = [sentence for sentence, result in zip(generated.draft_sentences, verdicts, strict=True)
+                 if result.verdict is VerifierVerdict.SUPPORTED]
     if not supported:
         return _response(TestLabOutcome.HANDOFF, reason="no_supported_sentences", verification={"verifyA": verify_a.model_dump(), "verifyB": verifier_results}, **common)
 

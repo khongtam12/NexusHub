@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from app.application.ports.pipeline import EmbeddingTask, get_pipeline_dependencies
 from app.application.knowledge.indexer import SEARCH_INDEX_NAME, VECTOR_COLLECTION_NAME
+from app.config.settings import settings
 from app.domain.pipeline.contracts import RetrievalInput, RetrievalOutput, RetrievedChunk
 from app.domain.knowledge.models import MediaReference
 from app.domain.knowledge.access import KnowledgeScope
@@ -181,52 +182,101 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
     if not data.visibility_allowed:
         return RetrievalOutput(chunks=[], reformulate_count=0, knowledge_generation_id=data.knowledge_generation_id)
     dependencies = get_pipeline_dependencies()
-    generation = None
-    if dependencies.knowledge_generations is not None:
-        generation = (
-            await dependencies.knowledge_generations.get_generation(
-                str(data.tenant_id), dependencies.embedding_profile_id,
-                str(data.knowledge_generation_id),
-            )
-            if data.knowledge_generation_id is not None
-            else await dependencies.knowledge_generations.get_active(
-                str(data.tenant_id), dependencies.embedding_profile_id
-            )
-        )
-        if data.knowledge_generation_id is not None and generation is None:
-            raise ValueError("Pinned knowledge generation is not available")
-    document_versions = generation.document_versions if generation is not None else None
     retrieval_queries = build_retrieval_queries(data.query, data.max_reformulate)
-    query_vectors = await asyncio.gather(
-        *(dependencies.llm.embed_text(query, EmbeddingTask.QUERY) for query in retrieval_queries)
-    )
+
+    async def _load_generation():
+        store = dependencies.knowledge_generations
+        if data.knowledge_generation_id is not None:
+            generation = None if store is None else await store.get_generation(
+                str(data.tenant_id), dependencies.embedding_profile_id, str(data.knowledge_generation_id)
+            )
+            if generation is None:
+                raise ValueError("Pinned knowledge generation is not available")
+            return generation
+        if store is None:
+            return None
+        return await store.get_active(str(data.tenant_id), dependencies.embedding_profile_id)
+
     owner_id = str(data.owner_id) if data.owner_id else None
+    visibility_values = [value.value for value in data.visibility_allowed]
+    now_iso = data.now_ts.isoformat()
 
-    async def search_one(query: str, query_vector: list[float]) -> tuple[list[dict], list[dict]]:
-        vector_results, bm25_results = await asyncio.gather(
-            dependencies.vector_search.search(
-                VECTOR_COLLECTION_NAME, query_vector, tenant_id=str(data.tenant_id),
-                visibility_allowed=[value.value for value in data.visibility_allowed],
-                now_ts=data.now_ts.isoformat(), owner_id=owner_id,
-                limit=CANDIDATE_LIMIT, audience=data.audience,
-                embedding_profile_id=dependencies.embedding_profile_id,
-                document_versions=document_versions,
-            ),
-            dependencies.lexical_search.search(
-                SEARCH_INDEX_NAME, query, tenant_id=str(data.tenant_id),
-                visibility_allowed=[value.value for value in data.visibility_allowed],
-                now_ts=data.now_ts.isoformat(), owner_id=owner_id,
-                limit=CANDIDATE_LIMIT, audience=data.audience,
-                document_versions=document_versions,
-            ),
+    async def _vector_path(embedding: asyncio.Task) -> list[dict]:
+        generation = await generation_task
+        query_vector = await embedding
+        return await dependencies.vector_search.search(
+            VECTOR_COLLECTION_NAME, query_vector, tenant_id=str(data.tenant_id),
+            visibility_allowed=visibility_values,
+            now_ts=now_iso, owner_id=owner_id,
+            limit=CANDIDATE_LIMIT, audience=data.audience,
+            embedding_profile_id=dependencies.embedding_profile_id,
+            document_versions=generation.document_versions if generation is not None else None,
         )
-        return vector_results, bm25_results
 
-    search_results = await asyncio.gather(
-        *(search_one(query, vector) for query, vector in zip(retrieval_queries, query_vectors, strict=True))
-    )
+    async def _lexical_path(query: str) -> list[dict]:
+        generation = await generation_task
+        return await dependencies.lexical_search.search(
+            SEARCH_INDEX_NAME, query, tenant_id=str(data.tenant_id),
+            visibility_allowed=visibility_values,
+            now_ts=now_iso, owner_id=owner_id,
+            limit=CANDIDATE_LIMIT, audience=data.audience,
+            document_versions=generation.document_versions if generation is not None else None,
+        )
 
-    candidates = _rrf_fuse(*(ranked for pair in search_results for ranked in pair))[:RERANK_CANDIDATES]
+    mode = (settings.retrieval_mode or "hybrid_rerank").strip().lower()
+    if mode not in {"hybrid_rerank", "bm25_only", "vector_only"}:
+        logger.warning("Unknown RETRIEVAL_MODE=%r; falling back to hybrid_rerank", mode)
+        mode = "hybrid_rerank"
+
+    # Resolve one shared snapshot while embeddings are already in flight.
+    # BM25 only waits for the snapshot, not for the embedding provider.
+    generation_task = asyncio.create_task(_load_generation())
+    embeddings: list[asyncio.Task[list[float]]] = []
+    searches: list[asyncio.Task[list[dict]]] = []
+    if mode in {"hybrid_rerank", "vector_only"}:
+        embeddings = [
+            asyncio.create_task(dependencies.llm.embed_text(query, EmbeddingTask.QUERY))
+            for query in retrieval_queries
+        ]
+    if mode == "hybrid_rerank":
+        searches = [
+            asyncio.create_task(path)
+            for query, embedding in zip(retrieval_queries, embeddings, strict=True)
+            for path in (_vector_path(embedding), _lexical_path(query))
+        ]
+    elif mode == "vector_only":
+        searches = [asyncio.create_task(_vector_path(embedding)) for embedding in embeddings]
+    else:  # bm25_only
+        searches = [asyncio.create_task(_lexical_path(query)) for query in retrieval_queries]
+
+    tasks = [generation_task, *embeddings, *searches]
+    try:
+        # Include embeddings so a provider error surfaces even while Mongo is pending.
+        await asyncio.gather(*tasks)
+    finally:
+        pending = [task for task in tasks if not task.done()]
+        if pending:
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+    generation = generation_task.result()
+    document_versions = generation.document_versions if generation is not None else None
+
+    if mode == "hybrid_rerank":
+        candidates = _rrf_fuse(*(search.result() for search in searches))[:RERANK_CANDIDATES]
+    else:
+        # Single-engine ablation modes: preserve native score order without cross-engine RRF
+        seen_ids: set[str] = set()
+        candidates = []
+        for search in searches:
+            for item in search.result():
+                item_id = item["id"]
+                if item_id not in seen_ids:
+                    seen_ids.add(item_id)
+                    candidates.append(item)
+        candidates.sort(key=lambda c: float(c.get("score") or 0.0), reverse=True)
+        candidates = candidates[:RERANK_CANDIDATES]
+
     if not candidates:
         # Both the original and any permitted rewrite have already been
         # searched. Do not call a reranker with an empty document list or
@@ -236,7 +286,16 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
             reformulate_count=len(retrieval_queries) - 1,
             knowledge_generation_id=generation.id if generation else None,
         )
-    scores = await dependencies.llm.score_pairs(data.query, [c["content"] for c in candidates])
+
+    if mode == "hybrid_rerank":
+        scores = await dependencies.llm.score_pairs(data.query, [c["content"] for c in candidates])
+    elif mode == "vector_only":
+        scores = [max(0.0, min(1.0, float(c.get("score") or 0.0))) for c in candidates]
+    else:  # bm25_only — smooth monotonic normalization to [0, 1)
+        scores = [
+            (raw / (raw + 4.0)) if (raw := max(0.0, float(c.get("score") or 0.0))) > 0.0 else 0.0
+            for c in candidates
+        ]
 
     reranked = _rank_candidates(candidates, scores)
     top = _select_diverse_candidates(reranked, RESULT_LIMIT)

@@ -33,9 +33,10 @@ export function usePermissions(userState?: UserPermissionState) {
     const userRole = (user?.tenantRole || legacyRole || "MEMBER").toUpperCase();
     const scope = user?.conversationAccess;
 
-    const { permissionSet, copilotAccess } = useMemo(() => {
+    const { permissionSet, copilotAccess, disabledModules } = useMemo(() => {
         const rawPermissions = user?.permissions || [];
         const resultKeys = new Set<string>();
+        const offModules = new Set<string>();
         let resolvedCopilotAccess: string | null = null;
 
         rawPermissions.forEach((item: string) => {
@@ -48,12 +49,15 @@ export function usePermissions(userState?: UserPermissionState) {
                         const moduleDetail = detail as PermissionDetail;
                         const access = moduleDetail?.access;
                         const granted = moduleDetail?.granted;
+                        const normalizedAccess = typeof access === "string" ? access.toUpperCase() : "";
 
-                        if (moduleKey === "copilot" && typeof access === "string") {
-                            resolvedCopilotAccess = access.toUpperCase();
+                        if (moduleKey === "copilot" && normalizedAccess) {
+                            resolvedCopilotAccess = normalizedAccess;
                         }
 
-                        if (access === "ALL" || access === "FULL") {
+                        if (normalizedAccess === "NONE" || normalizedAccess === "OFF") {
+                            offModules.add(moduleKey);
+                        } else if (normalizedAccess === "ALL" || normalizedAccess === "FULL") {
                             resultKeys.add(`${moduleKey}:*`);
                         } else if (Array.isArray(granted) && granted.length > 0) {
                             granted.forEach((gKey) => {
@@ -71,7 +75,7 @@ export function usePermissions(userState?: UserPermissionState) {
             }
         });
 
-        return { permissionSet: resultKeys, copilotAccess: resolvedCopilotAccess };
+        return { permissionSet: resultKeys, copilotAccess: resolvedCopilotAccess, disabledModules: offModules };
     }, [user?.permissions]);
 
     const isSuperAdmin = userRole === "OWNER" || userRole === "SYS_OWNER" || userRole === "SYS_ADMIN";
@@ -89,6 +93,13 @@ export function usePermissions(userState?: UserPermissionState) {
     };
 
     const hasPermission = (permissionKey: string): boolean => {
+        if (!isSuperAdmin) {
+            const [prefix] = permissionKey.split(":");
+            const moduleKey = prefix ? (PREFIX_TO_MODULE[prefix] ?? prefix) : "";
+            if (moduleKey && disabledModules.has(moduleKey)) {
+                return false;
+            }
+        }
         if (permissionKey === "inbox:view_all_conversations") {
             return scope === "ALL_CONVERSATIONS";
         }
