@@ -77,6 +77,9 @@ class Settings(BaseSettings):
 
     qdrant_url: str = "http://qdrant:6333"
     opensearch_url: str = "http://opensearch:9200"
+    retrieval_mode: str = Field(
+        default="hybrid_rerank", validation_alias="RETRIEVAL_MODE"
+    )
 
     rabbitmq_host: str = "rabbitmq"
     rabbitmq_port: int = 5672
@@ -199,6 +202,13 @@ class Settings(BaseSettings):
     )
     verifier_fallback_api_key: str = Field(
         default="", validation_alias="VERIFIER_FALLBACK_API_KEY"
+    )
+    verify_b_gemini_decisions_enabled: bool = Field(
+        default=False, validation_alias="VERIFY_B_GEMINI_DECISIONS_ENABLED"
+    )
+    verify_b_gemini_decisions_min_confidence: float = Field(
+        default=0.9, ge=0.5, le=1.0,
+        validation_alias="VERIFY_B_GEMINI_DECISIONS_MIN_CONFIDENCE",
     )
 
     judge_enabled: bool = Field(default=False, validation_alias="JUDGE_ENABLED")

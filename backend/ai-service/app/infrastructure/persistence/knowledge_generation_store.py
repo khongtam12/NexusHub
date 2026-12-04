@@ -21,7 +21,6 @@ _generations = _database.get_collection("knowledge_index_generations")
 _active_pointers = _database.get_collection("active_knowledge_indexes")
 _activation_audit = _database.get_collection("knowledge_generation_activation_audit")
 
-
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -109,25 +108,26 @@ async def get_active(
     *,
     fallback_any_profile: bool = False,
 ) -> KnowledgeIndexGeneration | None:
+    # Activation and rollback can be performed by another process.
     pointer = await _active_pointers.find_one({
         "tenant_id": str(tenant_id),
         "embedding_profile_id": embedding_profile_id,
     })
     if pointer:
         return await get_generation(tenant_id, embedding_profile_id, UUID(pointer["generation_id"]))
-    if not fallback_any_profile:
-        return None
-    fallback = await _active_pointers.find_one(
-        {"tenant_id": str(tenant_id)},
-        sort=[("updated_at", DESCENDING)],
-    )
-    if not fallback:
-        return None
-    return await get_generation(
-        tenant_id,
-        str(fallback["embedding_profile_id"]),
-        UUID(fallback["generation_id"]),
-    )
+    if fallback_any_profile:
+        fallback = await _active_pointers.find_one(
+            {"tenant_id": str(tenant_id)},
+            sort=[("updated_at", DESCENDING)],
+        )
+        if fallback:
+            return await get_generation(
+                tenant_id,
+                str(fallback["embedding_profile_id"]),
+                UUID(fallback["generation_id"]),
+            )
+
+    return None
 
 
 async def get_active_for_tenant(

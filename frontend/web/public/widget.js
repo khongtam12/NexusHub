@@ -268,8 +268,7 @@
             }
           } else if (senderType) {
             appendMessageUI(msgData, 'AGENT');
-            const indicator = document.getElementById('nh-ai-typing-indicator');
-            if (indicator) indicator.remove();
+            hideTypingIndicator();
           }
         }
         if (payload.type === 'message.reaction_updated' && payload.data) {
@@ -302,32 +301,38 @@
     };
   }
 
-  function handleAIProcessEvent(eventData) {
+  function showTypingIndicator(stepText) {
     const msgList = document.getElementById('nh-msg-list');
     if (!msgList) return;
 
     let indicator = document.getElementById('nh-ai-typing-indicator');
+    if (!indicator) {
+      indicator = document.createElement('div');
+      indicator.id = 'nh-ai-typing-indicator';
+      indicator.className = 'nh-ai-typing';
+      indicator.innerHTML = '<span class="nh-ai-typing-icon">🤖</span><span class="nh-ai-typing-text"></span>';
+    }
+    const textElem = indicator.querySelector('.nh-ai-typing-text');
+    if (textElem) {
+      textElem.textContent = stepText;
+    }
+    msgList.appendChild(indicator);
+    msgList.scrollTop = msgList.scrollHeight;
+  }
 
+  function hideTypingIndicator() {
+    const indicator = document.getElementById('nh-ai-typing-indicator');
+    if (indicator) {
+      indicator.remove();
+    }
+  }
+
+  function handleAIProcessEvent(eventData) {
     if (eventData.type === 'agent.started' || eventData.type === 'agent.processing.step') {
       const stepText = eventData.step || (eventData.type === 'agent.started' ? 'AI đang phân tích yêu cầu...' : 'AI đang xử lý...');
-
-      if (!indicator) {
-        indicator = document.createElement('div');
-        indicator.id = 'nh-ai-typing-indicator';
-        indicator.className = 'nh-ai-typing';
-        indicator.innerHTML = `<span class="nh-ai-typing-icon">🤖</span><span class="nh-ai-typing-text">${stepText}</span>`;
-        msgList.appendChild(indicator);
-      } else {
-        const textElem = indicator.querySelector('.nh-ai-typing-text');
-        if (textElem) {
-          textElem.textContent = stepText;
-        }
-      }
-      msgList.scrollTop = msgList.scrollHeight;
+      showTypingIndicator(stepText);
     } else if (eventData.type === 'agent.completed' || eventData.type === 'agent.failed') {
-      if (indicator) {
-        indicator.remove();
-      }
+      hideTypingIndicator();
     }
   }
 
@@ -1197,6 +1202,7 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
       inputField.value = '';
       replyingTo = null;
       replyContainer.style.display = 'none';
+      showTypingIndicator('AI đang suy nghĩ...');
       try {
         await ensureVisitorSession();
         if (generation !== epoch) return;
@@ -1226,8 +1232,11 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
             }
           }
           if (data.conversationId) initWebSocket(data.conversationId);
+        } else {
+          hideTypingIndicator();
         }
       } catch (err) {
+        hideTypingIndicator();
         console.error('Lỗi gửi tin nhắn:', err);
       }
     };

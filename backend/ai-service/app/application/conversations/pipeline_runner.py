@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import AsyncExitStack
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -55,6 +56,15 @@ _process_info_task = process_info_task
 _ask_clarification = ask_clarification
 _handoff = handoff
 
+
+async def _dispose_coverage(task: asyncio.Task) -> None:
+    if not task.done():
+        task.cancel()
+    # Drain the task even if it already failed. Early exits have their own
+    # outcome; the normal answer path still awaits and checks coverage.
+    await asyncio.gather(task, return_exceptions=True)
+
+
 async def run_pipeline(
     turn_id: UUID,
     tenant_id: UUID,
@@ -69,10 +79,29 @@ async def run_pipeline(
     order_grant: tuple[str, str] | None = None,
     inbound_message_id: str | None = None,
 ) -> None:
+    async with AsyncExitStack() as cleanup:
+        await _run_pipeline(
+            turn_id, tenant_id, bot_version, conversation_id, contact_id, turn_raw_text,
+            deployment=deployment, recent_messages=recent_messages, read_verified=read_verified,
+            order_grant=order_grant, inbound_message_id=inbound_message_id, cleanup=cleanup,
+        )
 
 
-    await asyncio.sleep(0.8)
-
+async def _run_pipeline(
+    turn_id: UUID,
+    tenant_id: UUID,
+    bot_version: BotVersionConfig,
+    conversation_id: str,
+    contact_id: str,
+    turn_raw_text: str,
+    *,
+    deployment: RuntimeDeploymentContext,
+    recent_messages: list[ConversationMessage] | None,
+    read_verified: bool,
+    order_grant: tuple[str, str] | None,
+    inbound_message_id: str | None,
+    cleanup: AsyncExitStack,
+) -> None:
     gp_input = GuardrailPreInput(
         turn_raw_text=ticket_confirmation.redact_codes(turn_raw_text), contact_id=contact_id, tenant_id=tenant_id, rate_limit_counters={}
     )
@@ -203,14 +232,16 @@ async def run_pipeline(
         for text in texts
     ]
     tool_param_schemas = {code: data["param_schema"] for code, data in tools.items()}
-    persisted_open_tasks = await conversation_state_store.list_open_tasks(
-        tenant_id, conversation_id
-    )
-    stored_entity_refs = (
-        await tenant_tools.load_entity_refs(tenant_id, conversation_id)
-        if active_tenant_tools
-        else []
-    )
+    if active_tenant_tools:
+        persisted_open_tasks, stored_entity_refs = await asyncio.gather(
+            conversation_state_store.list_open_tasks(tenant_id, conversation_id),
+            tenant_tools.load_entity_refs(tenant_id, conversation_id),
+        )
+    else:
+        persisted_open_tasks = await conversation_state_store.list_open_tasks(
+            tenant_id, conversation_id
+        )
+        stored_entity_refs = []
     open_task_inputs: list[OpenTask] = []
     for task in persisted_open_tasks:
         tool_code = task.tool_code or task.task_code
@@ -262,25 +293,27 @@ async def run_pipeline(
         provider_used=router_provider.value,
         model_used=router_model,
     )
-    coverage = await _traced(
-        lambda: router.check_coverage(gp_output.redacted_text, route_result.tasks),
-        turn_id=turn_id,
-        tenant_id=tenant_id,
-        bot_version_id=bot_version.id,
-        span_type=SpanType.COVERAGE_CHECK,
-        input_obj={
-            "redacted_text": gp_output.redacted_text,
-            "tasks": [t.model_dump(mode="json") for t in route_result.tasks],
-        },
-        provider_used=router_provider.value,
-        model_used=router_model,
+   
+    coverage_task = asyncio.create_task(
+        _traced(
+            lambda: router.check_coverage(gp_output.redacted_text, route_result.tasks),
+            turn_id=turn_id,
+            tenant_id=tenant_id,
+            bot_version_id=bot_version.id,
+            span_type=SpanType.COVERAGE_CHECK,
+            input_obj={
+                "redacted_text": gp_output.redacted_text,
+                "tasks": [t.model_dump(mode="json") for t in route_result.tasks],
+            },
+            provider_used=router_provider.value,
+            model_used=router_model,
+        )
     )
+    cleanup.push_async_callback(_dispose_coverage, coverage_task)
     await conversation_state_store.update_turn(
         turn_id,
         tenant_id,
         TurnPatch(
-            coverage_status=coverage.status,
-            uncovered_spans=coverage.uncovered_spans,
             sentiment=route_result.signals.sentiment,
             urgency=route_result.signals.urgency,
         ),
@@ -380,6 +413,7 @@ async def run_pipeline(
                     turn_id,
                     bot_version,
                     tenant_id,
+                    conversation_id=conversation_id,
                     recent_messages=recent_messages or [],
                 )
 
@@ -654,6 +688,16 @@ async def run_pipeline(
             deployment=deployment,
         )
         return
+
+    coverage = await coverage_task
+    await conversation_state_store.update_turn(
+        turn_id,
+        tenant_id,
+        TurnPatch(
+            coverage_status=coverage.status,
+            uncovered_spans=coverage.uncovered_spans,
+        ),
+    )
 
     assembler_input = AssemblerInput(
         tasks=task_results,

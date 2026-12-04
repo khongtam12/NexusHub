@@ -40,6 +40,7 @@ import { PolicySimulator } from "./policy-simulator";
 
 interface PolicyViewProps {
   onOpenTestLab?: () => void;
+  onSetupChanged?: () => void;
 }
 
 type ActionFilter = "ALL" | PolicyAction;
@@ -50,8 +51,7 @@ const ACTION_ICONS = {
   REDACT: ShieldCheck,
 } satisfies Record<PolicyAction, typeof ArrowRightLeft>;
 
-export function PolicyView(props: PolicyViewProps) {
-  void props;
+export function PolicyView({ onSetupChanged }: PolicyViewProps) {
   const { can } = usePermissions();
   const canReleaseAgent = can(PERMISSIONS.automation.releaseAgent);
   const [versions, setVersions] = useState<PolicyVersion[]>([]);
@@ -298,6 +298,7 @@ export function PolicyView(props: PolicyViewProps) {
       const refreshed = await finAiTestLabService.listPolicyVersions();
       setVersions(refreshed);
       choose(result);
+      onSetupChanged?.();
       toast.success(`Policy version ${result.version} is now active.`);
     } catch {
       toast.error(

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { SettingsSidebar } from "./components/settings-sidebar";
+import { SettingsReturnBar } from "./components/settings-return-bar";
 
 export function SettingsLayout({ children }: { children: ReactNode }) {
   return (
@@ -16,6 +17,9 @@ export function SettingsLayout({ children }: { children: ReactNode }) {
 
         {/* Right panel: settings content slot */}
         <div className="flex h-full flex-1 flex-col overflow-y-auto bg-[#090a0d]">
+          <Suspense fallback={null}>
+            <SettingsReturnBar />
+          </Suspense>
           {children}
         </div>
       </div>

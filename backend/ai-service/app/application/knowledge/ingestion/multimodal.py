@@ -115,40 +115,172 @@ def append_image_context(normalized_text: str, image_context: ImageContext) -> s
 
 
 _PDF_PAGE_RE = re.compile(r"^PDF page\s+(\d+)$", re.IGNORECASE)
+_MD_HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
+
+
+def _normalize_section_key(section_path: Iterable[str]) -> tuple[str, ...]:
+    return tuple(item.strip().casefold() for item in section_path if item and item.strip())
+
+
+class _SectionImageParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._stack: list[tuple[int, str]] = []
+        self._heading_level: int | None = None
+        self._heading_parts: list[str] = []
+        self.images_by_section: dict[tuple[str, ...], list[str]] = {}
+
+    def _current_key(self) -> tuple[str, ...]:
+        return tuple(title.casefold() for _, title in self._stack)
+
+    def _push_heading(self, level: int, title: str) -> None:
+        cleaned = title.strip()
+        if not cleaned:
+            return
+        while self._stack and self._stack[-1][0] >= level:
+            self._stack.pop()
+        self._stack.append((level, cleaned))
+
+    def _record_url(self, url: str) -> None:
+        cleaned = url.strip()
+        if not cleaned:
+            return
+        key = self._current_key()
+        bucket = self.images_by_section.setdefault(key, [])
+        if cleaned not in bucket:
+            bucket.append(cleaned)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        lower = tag.lower()
+        if lower in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+            self._heading_level = int(lower[1])
+            self._heading_parts = []
+        elif lower == "img":
+            attributes = dict(attrs)
+            src = (attributes.get("src") or "").strip()
+            if src:
+                self._record_url(src)
+
+    def handle_endtag(self, tag: str) -> None:
+        lower = tag.lower()
+        if lower in {"h1", "h2", "h3", "h4", "h5", "h6"} and self._heading_level is not None:
+            self._push_heading(self._heading_level, "".join(self._heading_parts))
+            self._heading_level = None
+            self._heading_parts = []
+
+    def handle_data(self, data: str) -> None:
+        if self._heading_level is not None:
+            self._heading_parts.append(data)
+            return
+        for line in data.splitlines():
+            stripped = line.strip()
+            if heading := _MD_HEADING_RE.match(stripped):
+                self._push_heading(len(heading.group(1)), heading.group(2))
+            for match in _MARKDOWN_IMAGE_RE.finditer(line):
+                self._record_url(match.group(2))
+
+
+def section_image_urls_from_content(source: str) -> dict[tuple[str, ...], list[str]]:
+    if not source:
+        return {}
+    parser = _SectionImageParser()
+    parser.feed(source)
+    parser.close()
+    return parser.images_by_section
+
+
+def _build_media_reference(
+    attachment: dict[str, Any], *, page_number: int | None = None
+) -> MediaReference | None:
+    if not _is_image_attachment(attachment):
+        return None
+    asset_id = str(attachment.get("id") or attachment.get("assetId") or "").strip()
+    url = str(attachment.get("url") or "").strip()
+    content_type = str(attachment.get("contentType") or attachment.get("mimeType") or "").strip()
+    if not (asset_id and url and content_type):
+        return None
+    return MediaReference(
+        asset_id=asset_id,
+        url=url,
+        content_type=content_type,
+        label=str(attachment.get("fileName") or attachment.get("caption") or "").strip() or None,
+        page_number=page_number,
+        source_locator=str(attachment.get("sourceLocator") or "").strip() or None,
+        confidence=0.90,
+    )
+
+
+def _url_matches_attachment(candidate_url: str, attachment_url: str, asset_id: str) -> bool:
+    if not candidate_url:
+        return False
+    if attachment_url and (candidate_url == attachment_url or candidate_url.endswith(attachment_url)):
+        return True
+    return bool(asset_id and f"/{asset_id}" in candidate_url)
 
 
 def media_references_for_section(
-    section_path: Iterable[str], attachments: Iterable[dict[str, Any]]
+    section_path: Iterable[str],
+    attachments: Iterable[dict[str, Any]],
+    *,
+    chunk_content: str = "",
+    section_image_urls: dict[tuple[str, ...], list[str]] | None = None,
 ) -> list[MediaReference]:
+    section_items = list(section_path)
+    attachment_list = list(attachments)
+    if not attachment_list:
+        return []
 
     page_number = next(
-        (int(match.group(1)) for item in reversed(list(section_path))
+        (int(match.group(1)) for item in reversed(section_items)
          if (match := _PDF_PAGE_RE.match(item.strip()))),
         None,
     )
-    if page_number is None:
+    if page_number is not None:
+        references: list[MediaReference] = []
+        for attachment in attachment_list:
+            try:
+                attachment_page = int(attachment.get("pageNumber"))
+            except (TypeError, ValueError):
+                continue
+            if attachment_page != page_number:
+                continue
+            ref = _build_media_reference(attachment, page_number=page_number)
+            if ref is not None:
+                references.append(ref)
+        return references
+
+    section_key = _normalize_section_key(section_items)
+    if section_key and section_key[-1] == "image context":
         return []
 
-    references: list[MediaReference] = []
-    for attachment in attachments:
-        try:
-            attachment_page = int(attachment.get("pageNumber"))
-        except (TypeError, ValueError):
+    candidate_urls: list[str] = []
+    if chunk_content:
+        for match in _MARKDOWN_IMAGE_RE.finditer(chunk_content):
+            url = match.group(2).strip()
+            if url and url not in candidate_urls:
+                candidate_urls.append(url)
+    if section_image_urls and section_key:
+        for url in section_image_urls.get(section_key, ()):
+            if url not in candidate_urls:
+                candidate_urls.append(url)
+
+    references = []
+    seen_asset_ids: set[str] = set()
+    for attachment in attachment_list:
+        if attachment.get("pageNumber") is not None:
             continue
-        if not _is_image_attachment(attachment) or attachment_page != page_number:
+        asset_id = str(attachment.get("id") or attachment.get("assetId") or "").strip()
+        attachment_url = str(attachment.get("url") or "").strip()
+        if not asset_id or asset_id in seen_asset_ids:
             continue
-        asset_id = str(attachment.get("id") or "").strip()
-        url = str(attachment.get("url") or "").strip()
-        content_type = str(attachment.get("contentType") or attachment.get("mimeType") or "").strip()
-        if not (asset_id and url and content_type):
+        matched = (
+            (bool(chunk_content) and bool(attachment_url) and attachment_url in chunk_content)
+            or any(_url_matches_attachment(url, attachment_url, asset_id) for url in candidate_urls)
+        )
+        if not matched:
             continue
-        references.append(MediaReference(
-            asset_id=asset_id,
-            url=url,
-            content_type=content_type,
-            label=str(attachment.get("fileName") or attachment.get("caption") or "").strip() or None,
-            page_number=page_number,
-            source_locator=str(attachment.get("sourceLocator") or "").strip() or None,
-            confidence=0.90,
-        ))
+        ref = _build_media_reference(attachment, page_number=None)
+        if ref is not None:
+            seen_asset_ids.add(asset_id)
+            references.append(ref)
     return references

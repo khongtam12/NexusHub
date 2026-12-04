@@ -24,11 +24,12 @@ import { PersonaStudio } from "./persona-studio";
 interface InstructionsViewProps {
   onOpenTestLab?: (promptVersionId?: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onSetupChanged?: () => void;
 }
 interface EditorSnapshot { persona: string; instructions: string; note: string; }
 const snapshot = (persona: string, instructions: string, note: string): EditorSnapshot => ({ persona, instructions, note });
 
-export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsViewProps) {
+export function InstructionsView({ onOpenTestLab, onDirtyChange, onSetupChanged }: InstructionsViewProps) {
   const tenantId = useActiveWorkspace();
   const { can } = usePermissions();
   const canReleaseAgent = can(PERMISSIONS.automation.releaseAgent);
@@ -185,6 +186,7 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
       setVersions(refreshed);
       applyVersion(version);
       setPublishConfirmationOpen(false);
+      onSetupChanged?.();
       toast.success(`v${version.version} is now live for new customer replies.`);
     } catch (error) {
       const data = error instanceof ApiError ? error.data as { detail?: { message?: string } } : undefined;

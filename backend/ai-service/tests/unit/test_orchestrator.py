@@ -713,7 +713,7 @@ async def test_partial_support_keeps_verified_sentences_with_caveat(monkeypatch)
     assert sent["direction"] == "OUTBOUND"
     assert "490.000đ" in sent["content"]
     assert "Hoàn tiền trong 7 ngày" not in sent["content"]
-    assert "chưa xác nhận được toàn bộ chi tiết" in sent["content"]
+    assert "tìm hiểu kỹ hơn" in sent["content"]
 
 
 async def test_multi_intent_info_plus_policy_blocked_action_forces_handoff(monkeypatch):
