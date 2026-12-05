@@ -81,25 +81,35 @@ public class SourceSyncRunner {
     private void finishOk(String runId, SourceSyncRunService.RunCounters counters, KnowledgeSource source,
             String firstPageError) {
         SourceSyncRunStatus status = classify(counters);
-        if (status == SourceSyncRunStatus.FAILED && firstPageError == null) {
-            firstPageError = "Không lấy được trang nào từ nguồn (kiểm tra URL, robots.txt và khả năng truy cập)";
+        SyncFailureReason reason = null;
+        if (status == SourceSyncRunStatus.FAILED) {
+            reason = SyncFailureReason.fromSkips(counters.skipReasons, counters.failed).orElse(null);
+            if (firstPageError == null) {
+                firstPageError = reason != null
+                        ? "Mọi trang đều bị bỏ qua: " + counters.skipReasons
+                        : "Không lấy được trang nào từ nguồn (kiểm tra URL, robots.txt và khả năng truy cập)";
+            }
         }
-        runService.finish(runId, counters, status, firstPageError);
+        runService.finish(runId, counters, status, firstPageError, reason);
         markSource(source, status == SourceSyncRunStatus.FAILED ? SourceSyncStatus.BROKEN : SourceSyncStatus.ACTIVE,
-                firstPageError);
+                firstPageError, reason);
     }
 
-    private static SourceSyncRunStatus classify(SourceSyncRunService.RunCounters counters) {
-        if (counters.found > 0 && counters.failed == counters.found) {
-            return SourceSyncRunStatus.FAILED;
-        }
-        if (counters.found == 0 && counters.skipped == 0) {
+    /** A run that kept no page at all (every page skipped, failed, or none found) has failed. */
+    static SourceSyncRunStatus classify(SourceSyncRunService.RunCounters counters) {
+        int kept = counters.created + counters.updated + counters.unchanged + counters.changedButSkipped;
+        if (kept == 0) {
             return SourceSyncRunStatus.FAILED;
         }
         return counters.failed > 0 ? SourceSyncRunStatus.PARTIAL : SourceSyncRunStatus.SUCCEEDED;
     }
 
     private void markSource(KnowledgeSource source, SourceSyncStatus status, String error) {
+        markSource(source, status, error, null);
+    }
+
+    private void markSource(KnowledgeSource source, SourceSyncStatus status, String error,
+            SyncFailureReason reason) {
         try {
             KnowledgeSource fresh = sourceRepository
                     .findByIdAndTenantId(source.getId(), source.getTenantId())
@@ -118,6 +128,10 @@ public class SourceSyncRunner {
                         ? "The source could not be synchronized. Check its configuration and try again."
                         : "Some content could not be synchronized. Review the source and try again.");
                 fresh.setInternalDiagnostic(error.length() > 8000 ? error.substring(0, 8000) : error);
+            }
+            if (reason != null) {
+                fresh.setPublicErrorCode(reason.code());
+                fresh.setLastError(reason.message());
             }
             if (status == SourceSyncStatus.ACTIVE) {
                 fresh.setLastSyncedAt(java.time.LocalDateTime.now());

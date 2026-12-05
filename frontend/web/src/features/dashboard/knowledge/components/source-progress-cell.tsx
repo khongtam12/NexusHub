@@ -46,7 +46,8 @@ export function SourceProgressCell({ sourceId, runId, onDone }: SourceProgressCe
   }
 
   const done = run.pagesCreated + run.pagesUpdated + run.pagesUnchanged + run.pagesSkipped + run.pagesFailed;
-  const percent = run.pagesFound > 0 ? Math.round((done / run.pagesFound) * 100) : 0;
+  // Pages skipped during discovery (robots.txt, URL rules) are counted in pagesSkipped but not in pagesFound.
+  const percent = run.pagesFound > 0 ? Math.min(100, Math.round((done / run.pagesFound) * 100)) : 0;
 
   return (
     <div className="min-w-[140px]">

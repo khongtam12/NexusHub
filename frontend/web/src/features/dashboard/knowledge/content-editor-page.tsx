@@ -31,6 +31,7 @@ import { createSignedMarkdownImageRenderer } from "@/components/knowledge/signed
 import { createAttachmentCommand, createImageCommand, createVideoUploadCommand, videoLinkCommand } from "./components/editor-commands";
 import { PendingUploadRegistry, type UploadProgress } from "./lib/pending-uploads";
 import { appendFaqPairs, hasOpenFaqFence } from "./lib/faq-draft";
+import { QUALITY_REASONS } from "./lib/crawl-quality";
 import { getKnowledgeReturnLabel, getSafeDashboardReturnPath } from "@/lib/knowledge-navigation";
 import { parseKnowledgeAttachmentReference } from "@/lib/knowledge-attachment-reference";
 import type { ComponentPropsWithoutRef } from "react";
@@ -283,6 +284,7 @@ export function ContentEditorPage() {
   }
 
   const isArchived = content.status === "ARCHIVED";
+  const qualityReason = content.qualityFlag ? QUALITY_REASONS[content.qualityFlag] : null;
   const editableFields = canDraft && !isArchived;
   const isDirty = title !== content.title || body !== content.body;
   const isPdfImport = content.source === "IMPORT" && content.connectorKind === "PDF_UPLOAD";
@@ -477,6 +479,28 @@ export function ContentEditorPage() {
                 }
               }} />
           </div>
+          {qualityReason && !isArchived && (
+            <div
+              role="status"
+              className="mb-3 shrink-0 rounded-lg border border-amber-500/20 border-l-2 border-l-amber-400 bg-amber-500/[0.05] px-3.5 py-2.5 text-sm"
+            >
+              <p className="font-medium text-amber-200">Check this page before publishing: {qualityReason.label.toLowerCase()}</p>
+              <p className="mt-1 max-w-prose text-slate-300">
+                {qualityReason.description} It stays out of Fin and Copilot until it is published.
+                {canPublish && " Publish it if the content is useful, or archive it to keep it out."}
+              </p>
+              {content.externalRef && /^https?:\/\//i.test(content.externalRef) && (
+                <a
+                  href={content.externalRef}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1.5 inline-block text-xs text-sky-300 hover:text-sky-200"
+                >
+                  Open the original page
+                </a>
+              )}
+            </div>
+          )}
           {isPdfImport ? (
             <>
               <div className="mb-3 flex shrink-0 items-center justify-between gap-2">

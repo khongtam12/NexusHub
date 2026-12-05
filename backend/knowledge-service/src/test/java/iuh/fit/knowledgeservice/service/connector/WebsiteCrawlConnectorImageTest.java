@@ -4,6 +4,7 @@ import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
 import iuh.fit.knowledgeservice.service.SourceContentUpserter;
 import iuh.fit.knowledgeservice.service.SourceSyncRunService;
+import iuh.fit.knowledgeservice.service.crawl.PageQualityEvaluator;
 import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
 import iuh.fit.knowledgeservice.service.crawl.WebCrawler;
 import iuh.fit.knowledgeservice.service.media.MediaLimits;
@@ -49,7 +50,8 @@ class WebsiteCrawlConnectorImageTest {
 
     private WebsiteCrawlConnector connector(int maxImagesPerCrawlPage) {
         MediaLimits limits = new MediaLimits(5L * 1024 * 1024, maxImagesPerCrawlPage, 100, List.of("image/png"));
-        return new WebsiteCrawlConnector(runService, upserter, webCrawler, fetcher, mediaMirrorService, limits);
+        return new WebsiteCrawlConnector(runService, upserter, webCrawler, fetcher, mediaMirrorService, limits,
+                new PageQualityEvaluator(0, 0, 1.0));
     }
 
     private static KnowledgeSource source() {
@@ -83,7 +85,7 @@ class WebsiteCrawlConnectorImageTest {
         connector(30).sync("run-1", "t1", "user-1", source(), new SourceSyncRunService.RunCounters());
 
         verifyNoInteractions(mediaMirrorService);
-        verify(upserter, never()).upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any());
+        verify(upserter, never()).upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any());
     }
 
     @Test
@@ -127,14 +129,14 @@ class WebsiteCrawlConnectorImageTest {
         when(mediaMirrorService.mirror(eq("t1"), eq("src-1"), eq("https://blog.example.com/img/pic2.png")))
                 .thenThrow(new IOException("timeout"));
         when(upserter.upsertPage(anyString(), anyString(), any(), anyString(), anyString(), anyString(), anyBoolean(),
-                anyString())).thenReturn(SourceContentUpserter.PageOutcome.CREATED);
+                anyString(), any())).thenReturn(SourceContentUpserter.PageOutcome.CREATED);
 
         SourceSyncRunService.RunCounters counters = new SourceSyncRunService.RunCounters();
         connector(30).sync("run-1", "t1", "user-1", source(), counters);
 
         ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
         verify(upserter).upsertPage(eq("t1"), eq("user-1"), any(), eq(SEED_URL), anyString(), bodyCaptor.capture(),
-                eq(true), anyString());
+                eq(true), anyString(), any());
         String body = bodyCaptor.getValue();
         assertTrue(body.contains("https://s3/pic1.png"), "ảnh mirror thành công phải dùng URL S3:\n" + body);
         assertTrue(body.contains("https://blog.example.com/img/pic2.png"),
@@ -151,7 +153,7 @@ class WebsiteCrawlConnectorImageTest {
                 .thenReturn(new MirroredMedia("asset-1", "https://s3/pic1.png"));
         when(mediaMirrorService.mirror(eq("t1"), eq("src-1"), eq("https://blog.example.com/img/pic2.png")))
                 .thenReturn(new MirroredMedia("asset-2", "https://s3/pic2.png"));
-        when(upserter.upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(upserter.upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(SourceContentUpserter.PageOutcome.CREATED);
         when(upserter.findContentId("t1", "src-1", SEED_URL)).thenReturn(java.util.Optional.of("content-1"));
 
@@ -164,7 +166,7 @@ class WebsiteCrawlConnectorImageTest {
     void mirrorProducesNoAssets_doesNotCallFindContentIdOrLinkAssets() throws Exception {
         mockSinglePageDiscovery(htmlWithImages(0));
         when(upserter.isUnchanged(anyString(), anyString(), anyString(), anyString())).thenReturn(false);
-        when(upserter.upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(upserter.upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(SourceContentUpserter.PageOutcome.CREATED);
 
         connector(30).sync("run-1", "t1", "user-1", source(), new SourceSyncRunService.RunCounters());

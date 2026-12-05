@@ -55,8 +55,12 @@ public class KnowledgePreviewImages {
     }
 
     Map<String, KnowledgeImageRead> signImages(String tenantId, List<MediaAsset> selected) {
+        // Attachments now record their real type, so an attached PNG is image/png too. Only keys in the
+        // image namespace may be signed here; storage-service rejects the whole batch otherwise.
+        String imagePrefix = "knowledge/" + tenantId + "/";
         var assets = selected.stream().filter(asset -> tenantId.equals(asset.getTenantId())
-                && asset.getContentType() != null && IMAGE_TYPES.contains(asset.getContentType())).toList();
+                && asset.getContentType() != null && IMAGE_TYPES.contains(asset.getContentType())
+                && asset.getS3Key() != null && asset.getS3Key().startsWith(imagePrefix)).toList();
         if (assets.isEmpty()) return Map.of();
         if (internalToken == null || internalToken.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Image storage is not configured");

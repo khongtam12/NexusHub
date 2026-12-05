@@ -14,6 +14,7 @@ export interface SourceResponse {
   syncStatus: SourceSyncStatus;
   lastSyncedAt?: string | null;
   lastError?: string | null;
+  publicErrorCode?: string | null;
   createdAt: string;
   folderId?: string | null;
   lastContentId?: string | null;
@@ -94,9 +95,12 @@ export interface SourceSyncRunResponse {
   imagesMirrored: number;
   imagesSkipped: number;
   videosSkipped: number;
+  pagesFlagged: number;
+  skipReasons?: Record<string, number> | null;
   startedAt?: string | null;
   finishedAt?: string | null;
   lastError?: string | null;
+  publicErrorCode?: string | null;
   triggeredBy: string;
   createdAt: string;
 }

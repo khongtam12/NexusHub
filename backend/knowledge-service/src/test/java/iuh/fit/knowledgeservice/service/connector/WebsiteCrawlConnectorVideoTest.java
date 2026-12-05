@@ -4,6 +4,7 @@ import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
 import iuh.fit.knowledgeservice.service.SourceContentUpserter;
 import iuh.fit.knowledgeservice.service.SourceSyncRunService;
+import iuh.fit.knowledgeservice.service.crawl.PageQualityEvaluator;
 import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
 import iuh.fit.knowledgeservice.service.crawl.WebCrawler;
 import iuh.fit.knowledgeservice.service.media.MediaLimits;
@@ -45,7 +46,8 @@ class WebsiteCrawlConnectorVideoTest {
 
     private WebsiteCrawlConnector connector() {
         MediaLimits limits = new MediaLimits(5L * 1024 * 1024, 30, 100, List.of("image/png"));
-        return new WebsiteCrawlConnector(runService, upserter, webCrawler, fetcher, mediaMirrorService, limits);
+        return new WebsiteCrawlConnector(runService, upserter, webCrawler, fetcher, mediaMirrorService, limits,
+                new PageQualityEvaluator(0, 0, 1.0));
     }
 
     private static KnowledgeSource source(String mode) {
@@ -81,13 +83,13 @@ class WebsiteCrawlConnectorVideoTest {
         when(fetcher.fetch(SEED_URL)).thenReturn(new SafeHttpFetcher.FetchResult(
                 htmlWithOgVideoOnly().getBytes(StandardCharsets.UTF_8), "text/html", SEED_URL));
         when(upserter.isUnchanged(anyString(), anyString(), anyString(), anyString())).thenReturn(false);
-        when(upserter.upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(upserter.upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(SourceContentUpserter.PageOutcome.CREATED);
 
         connector().sync("run-1", "t1", "u1", source("SINGLE_PAGE"), new SourceSyncRunService.RunCounters());
 
         ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(upserter).upsertPage(any(), any(), any(), any(), any(), bodyCaptor.capture(), anyBoolean(), any());
+        verify(upserter).upsertPage(any(), any(), any(), any(), any(), bodyCaptor.capture(), anyBoolean(), any(), any());
         assertTrue(bodyCaptor.getValue().contains("```video\nyoutube:dQw4w9WgXcQ\n```"),
                 "SINGLE_PAGE không có video nào trong body thì phải dùng og:video làm dự phòng:\n"
                         + bodyCaptor.getValue());
@@ -100,13 +102,13 @@ class WebsiteCrawlConnectorVideoTest {
         when(fetcher.fetch(SEED_URL)).thenReturn(new SafeHttpFetcher.FetchResult(
                 htmlWithOgVideoAndExistingIframe().getBytes(StandardCharsets.UTF_8), "text/html", SEED_URL));
         when(upserter.isUnchanged(anyString(), anyString(), anyString(), anyString())).thenReturn(false);
-        when(upserter.upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(upserter.upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(SourceContentUpserter.PageOutcome.CREATED);
 
         connector().sync("run-1", "t1", "u1", source("SINGLE_PAGE"), new SourceSyncRunService.RunCounters());
 
         ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(upserter).upsertPage(any(), any(), any(), any(), any(), bodyCaptor.capture(), anyBoolean(), any());
+        verify(upserter).upsertPage(any(), any(), any(), any(), any(), bodyCaptor.capture(), anyBoolean(), any(), any());
         String body = bodyCaptor.getValue();
         long fenceCount = Pattern.compile("```video").matcher(body).results().count();
         assertEquals(1, fenceCount, "body đã có video thật thì og:video không được thêm nữa:\n" + body);
@@ -120,13 +122,13 @@ class WebsiteCrawlConnectorVideoTest {
         when(webCrawler.discover(any())).thenReturn(
                 new WebCrawler.DiscoveryResult(List.of(new WebCrawler.DiscoveredPage(SEED_URL, html)), 0, 0));
         when(upserter.isUnchanged(anyString(), anyString(), anyString(), anyString())).thenReturn(false);
-        when(upserter.upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(upserter.upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(SourceContentUpserter.PageOutcome.CREATED);
 
         connector().sync("run-1", "t1", "u1", source("CRAWL"), new SourceSyncRunService.RunCounters());
 
         ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
-        verify(upserter).upsertPage(any(), any(), any(), any(), any(), bodyCaptor.capture(), anyBoolean(), any());
+        verify(upserter).upsertPage(any(), any(), any(), any(), any(), bodyCaptor.capture(), anyBoolean(), any(), any());
         assertFalse(bodyCaptor.getValue().contains("```video"),
                 "mode CRAWL không được dùng og:video dự phòng:\n" + bodyCaptor.getValue());
     }
@@ -138,7 +140,7 @@ class WebsiteCrawlConnectorVideoTest {
         when(fetcher.fetch(SEED_URL)).thenReturn(new SafeHttpFetcher.FetchResult(
                 htmlWithSelfHostedVideo().getBytes(StandardCharsets.UTF_8), "text/html", SEED_URL));
         when(upserter.isUnchanged(anyString(), anyString(), anyString(), anyString())).thenReturn(false);
-        when(upserter.upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+        when(upserter.upsertPage(any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(SourceContentUpserter.PageOutcome.CREATED);
 
         SourceSyncRunService.RunCounters counters = new SourceSyncRunService.RunCounters();

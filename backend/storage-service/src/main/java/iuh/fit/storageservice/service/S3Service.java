@@ -82,12 +82,32 @@ private  String bucketName ;
                 .contentType("application/octet-stream").build(), RequestBody.fromBytes(bytes));
     }
 
+    /**
+     * Knowledge files a browser may open in place. Mirrors knowledge-service's {@code FileTypeSniffer}
+     * but is enforced here too: whatever the caller asks, any other type is served as a download.
+     */
+    static final java.util.Set<String> KNOWLEDGE_INLINE_TYPES = java.util.Set.of(
+            "application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp", "text/plain; charset=utf-8");
+
     public PrivateChatRead createKnowledgeAttachmentRead(String tenantId, String contentId, String key, String fileName) {
+        return createKnowledgeAttachmentRead(tenantId, contentId, key, fileName, null, null);
+    }
+
+    /**
+     * @param contentType the type knowledge-service detected from the file bytes, or {@code null}
+     * @param disposition {@code inline} to open in the browser, {@code attachment} or {@code null} to
+     *                    download; {@code inline} is honoured only for {@link #KNOWLEDGE_INLINE_TYPES}
+     */
+    public PrivateChatRead createKnowledgeAttachmentRead(String tenantId, String contentId, String key, String fileName,
+            String contentType, String disposition) {
         ClientUploadKey.requireKnowledgeAttachmentKey(tenantId, contentId, key);
+        boolean inline = wantsKnowledgeInline(disposition) && contentType != null
+                && KNOWLEDGE_INLINE_TYPES.contains(contentType);
+        String responseType = inline ? contentType : "application/octet-stream";
         var request = GetObjectRequest.builder().bucket(bucketName).key(key)
-                .responseContentType("application/octet-stream")
-                .responseContentDisposition(ChatAttachmentPolicy.contentDisposition("attachment",
-                        "application/octet-stream", fileName))
+                .responseContentType(responseType)
+                .responseContentDisposition(ChatAttachmentPolicy.dispositionHeader(
+                        inline ? "inline" : "attachment", fileName))
                 .responseCacheControl("private, no-store").build();
         var signed = s3Presigner.presignGetObject(GetObjectPresignRequest.builder()
                 .getObjectRequest(request).signatureDuration(Duration.ofMinutes(5)).build());
@@ -149,14 +169,34 @@ private  String bucketName ;
     }
 
     public KnowledgePdfRead createKnowledgePdfRead(String tenantId, String key) {
+        return createKnowledgePdfRead(tenantId, key, null, null);
+    }
+
+    /**
+     * @param disposition {@code inline} (default) to open in the browser or {@code attachment} to download
+     * @param fileName    name offered to the browser, or {@code null}
+     */
+    public KnowledgePdfRead createKnowledgePdfRead(String tenantId, String key, String disposition, String fileName) {
         ClientUploadKey.requireKnowledgePdfKey(tenantId, key);
+        boolean inline = disposition == null || wantsKnowledgeInline(disposition);
         var object = GetObjectRequest.builder().bucket(bucketName).key(key)
                 .responseContentType("application/pdf")
-                .responseContentDisposition("inline")
+                .responseContentDisposition(ChatAttachmentPolicy.dispositionHeader(
+                        inline ? "inline" : "attachment", fileName))
                 .responseCacheControl("private, no-store").build();
         var signed = s3Presigner.presignGetObject(GetObjectPresignRequest.builder()
                 .signatureDuration(KNOWLEDGE_PDF_URL_TTL).getObjectRequest(object).build());
         return new KnowledgePdfRead(signed.url().toString(), signed.expiration());
+    }
+
+    private static boolean wantsKnowledgeInline(String disposition) {
+        if (disposition == null || "attachment".equalsIgnoreCase(disposition)) {
+            return false;
+        }
+        if ("inline".equalsIgnoreCase(disposition)) {
+            return true;
+        }
+        throw new IllegalArgumentException("Unsupported content disposition");
     }
 
     public PrivateChatUpload createPrivateChatUpload(String tenantId, String fileName, String contentType) {

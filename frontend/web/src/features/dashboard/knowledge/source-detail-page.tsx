@@ -10,6 +10,7 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { knowledgeContentService, type ContentSummaryResponse } from "@/services/knowledge-content.service";
 import { knowledgeSourceService, type ConnectorKind, type SourceResponse } from "@/services/knowledge-source.service";
 import { SourceSyncRunsPanel } from "./components/source-sync-runs-panel";
+import { QUALITY_REASONS, syncErrorMessage } from "./lib/crawl-quality";
 
 const CONNECTOR_LABELS: Record<ConnectorKind, string> = {
   PDF_UPLOAD: "PDF",
@@ -104,7 +105,20 @@ export function SourceDetailPage() {
       title: "Review",
       key: "reviewStatus",
       width: 130,
-      render: (_, c) => (c.reviewStatus === "PENDING_REVIEW" ? <Tag color="orange">Needs review</Tag> : c.reviewStatus),
+      render: (_, c) => {
+        if (c.reviewStatus !== "PENDING_REVIEW") return c.reviewStatus;
+        const reason = c.qualityFlag ? QUALITY_REASONS[c.qualityFlag] : null;
+        return (
+          <span className="flex flex-wrap gap-1">
+            <Tag color="orange">Needs review</Tag>
+            {reason && (
+              <Tooltip title={reason.description}>
+                <Tag color="volcano">{reason.label}</Tag>
+              </Tooltip>
+            )}
+          </span>
+        );
+      },
     },
     {
       title: "Site status",
@@ -164,8 +178,8 @@ export function SourceDetailPage() {
         <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => router.push("/dashboard/knowledge/sources/manage")} />
         <h1 className="text-lg font-semibold text-white">{source.name}</h1>
         <Tag>{CONNECTOR_LABELS[source.connectorKind]}</Tag>
-        {source.syncStatus === "BROKEN" && source.lastError ? (
-          <Tooltip title={source.lastError}>
+        {source.syncStatus === "BROKEN" && syncErrorMessage(source.publicErrorCode, source.lastError) ? (
+          <Tooltip title={syncErrorMessage(source.publicErrorCode, source.lastError)}>
             <Tag color="red">{SOURCE_STATUS_LABELS[source.syncStatus]}</Tag>
           </Tooltip>
         ) : (

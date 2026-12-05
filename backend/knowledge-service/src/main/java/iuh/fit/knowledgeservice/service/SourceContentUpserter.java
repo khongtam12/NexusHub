@@ -40,6 +40,19 @@ public class SourceContentUpserter {
     @Transactional
     public PageOutcome upsertPage(String tenantId, String userId, KnowledgeSource source,
             String externalRef, String title, String body, boolean isSeedUrl, String hash) {
+        return upsertPage(tenantId, userId, source, externalRef, title, body, isSeedUrl, hash, null);
+    }
+
+    /**
+     * @param qualityFlag why the page looks low quality, or {@code null}. A flagged page never reaches the
+     *                    AI on its own: it is created as a draft awaiting review even when the source
+     *                    auto-publishes, and it does not overwrite content that is already published.
+     */
+    @Transactional
+    public PageOutcome upsertPage(String tenantId, String userId, KnowledgeSource source,
+            String externalRef, String title, String body, boolean isSeedUrl, String hash,
+            QualityReason qualityFlag) {
+        boolean autoPublish = source.isAutoPublish() && qualityFlag == null;
         Optional<KnowledgeContent> found =
                 contentRepository.findByTenantIdAndSourceIdAndExternalRef(tenantId, source.getId(), externalRef);
 
@@ -55,7 +68,7 @@ public class SourceContentUpserter {
         }
 
         if (found.isEmpty()) {
-            if (source.isAutoPublish()) {
+            if (autoPublish) {
                 contentService.createAutoPublished(tenantId, userId, source, externalRef, hash, title, body);
                 return PageOutcome.CREATED;
             }
@@ -72,6 +85,7 @@ public class SourceContentUpserter {
                     .externalRef(externalRef)
                     .externalHash(hash)
                     .reviewStatus(ReviewStatus.PENDING_REVIEW)
+                    .qualityFlag(qualityFlag)
                     .authorId(userId)
                     .build();
             contentRepository.save(content);
@@ -100,9 +114,10 @@ public class SourceContentUpserter {
         }
 
         if (content.getStatus() != ContentStatus.DRAFT) {
-            if (source.isAutoPublish()) {
+            if (autoPublish) {
                 content.setExternalHash(hash);
                 content.setPendingHash(null);
+                content.setQualityFlag(null);
                 if (backfilled) {
                     content.setExternalRef(externalRef);
                 }
@@ -120,6 +135,7 @@ public class SourceContentUpserter {
         content.setBody(body);
         content.setExternalRef(externalRef);
         content.setExternalHash(hash);
+        content.setQualityFlag(qualityFlag);
         contentRepository.save(content);
         return PageOutcome.UPDATED;
     }

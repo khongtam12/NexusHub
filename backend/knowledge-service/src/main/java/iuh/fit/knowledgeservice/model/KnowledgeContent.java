@@ -99,6 +99,10 @@ public class KnowledgeContent {
     @Column(name = "pending_hash", length = 64)
     private String pendingHash;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "quality_flag", length = 32)
+    private QualityReason qualityFlag;
+
     @Column(name = "owner_id")
     private String ownerId;
 

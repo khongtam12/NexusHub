@@ -7,6 +7,14 @@ export type ContentStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
 export type ContentVisibility = "PUBLIC" | "INTERNAL" | "AGENT_ONLY";
 export type AuthorityLevel = "OFFICIAL_POLICY" | "PRODUCT_DOC" | "FAQ" | "AGENT_TRANSCRIPT" | "EXTERNAL_CONTRIBUTED";
 export type ReviewStatus = "NONE" | "PENDING_REVIEW" | "APPROVED";
+export type QualityReason =
+  | "LOGIN_REQUIRED"
+  | "JS_REQUIRED"
+  | "BOT_CHALLENGE"
+  | "THIN_CONTENT"
+  | "LINK_HEAVY"
+  | "DUPLICATE"
+  | "VIDEO_ONLY";
 export type ContentSource = "MANUAL" | "AGENT_ANSWER_PROMOTED" | "IMPORT";
 
 export interface ContentResponse {
@@ -32,6 +40,7 @@ export interface ContentResponse {
   connectorKind?: ConnectorKind | null;
   externalRef?: string | null;
   hasPendingChange: boolean;
+  qualityFlag?: QualityReason | null;
   ownerId?: string | null;
   effectiveFrom: string;
   effectiveTo?: string | null;
