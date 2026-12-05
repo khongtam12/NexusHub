@@ -115,6 +115,14 @@ public final class ChatAttachmentPolicy {
             throw new IllegalArgumentException("Unsupported content disposition");
         }
         String kind = wantsInline && INLINE_TYPES.contains(responseContentType) ? "inline" : "attachment";
+        return dispositionHeader(kind, fileName);
+    }
+
+    /**
+     * A {@code Content-Disposition} value for an already-decided {@code kind} ({@code inline} or
+     * {@code attachment}), with the file name in both an ASCII fallback and RFC 5987 encoded form.
+     */
+    public static String dispositionHeader(String kind, String fileName) {
         if (fileName == null || fileName.isBlank()) {
             return kind;
         }

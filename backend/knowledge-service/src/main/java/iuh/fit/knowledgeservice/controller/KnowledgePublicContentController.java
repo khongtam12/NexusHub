@@ -7,6 +7,8 @@ import iuh.fit.knowledgeservice.dto.response.PublicHelpCenterSettingsResponse;
 import iuh.fit.knowledgeservice.service.HelpCenterEngagementService;
 import iuh.fit.knowledgeservice.service.KnowledgePublicContentService;
 import iuh.fit.knowledgeservice.service.PublicRequestRateLimiter;
+import iuh.fit.knowledgeservice.dto.response.KnowledgePdfReadResponse;
+import iuh.fit.knowledgeservice.service.media.PublicArticleFiles;
 import iuh.fit.knowledgeservice.service.media.PublicArticleImages;
 import iuh.fit.knowledgeservice.client.StorageServiceClient.KnowledgeImageRead;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,15 +28,18 @@ public class KnowledgePublicContentController {
     private final HelpCenterEngagementService engagementService;
     private final PublicRequestRateLimiter rateLimiter;
     private final PublicArticleImages articleImages;
+    private final PublicArticleFiles articleFiles;
     private final int trustedProxyHops;
 
     public KnowledgePublicContentController(KnowledgePublicContentService publicContentService,
             HelpCenterEngagementService engagementService, PublicRequestRateLimiter rateLimiter, PublicArticleImages articleImages,
+            PublicArticleFiles articleFiles,
             @Value("${knowledge.help-center.trusted-proxy-hops:1}") int trustedProxyHops) {
         this.publicContentService = publicContentService;
         this.engagementService = engagementService;
         this.rateLimiter = rateLimiter;
         this.articleImages = articleImages;
+        this.articleFiles = articleFiles;
         this.trustedProxyHops = trustedProxyHops;
     }
 
@@ -50,7 +55,35 @@ public class KnowledgePublicContentController {
     @GetMapping("/contents/{id}")
     public ResponseEntity<PublicContentResponse> getPublicContent(@PathVariable String tenantId,
             @PathVariable String id) {
-        return ResponseEntity.ok(publicContentService.getPublicContent(tenantId, id));
+        PublicContentResponse content = publicContentService.getPublicContent(tenantId, id);
+        PublicArticleFiles.PublicFiles files = articleFiles.describe(tenantId, id);
+        content.setOriginalFile(files.originalFile());
+        content.setAttachments(files.attachments());
+        return ResponseEntity.ok(content);
+    }
+
+    @GetMapping("/contents/{id}/attachments/{assetId}/file-url")
+    public ResponseEntity<KnowledgePdfReadResponse> getAttachmentFileUrl(@PathVariable String tenantId,
+            @PathVariable String id, @PathVariable String assetId,
+            @RequestParam(name = "mode", required = false) String mode, HttpServletRequest request) {
+        if (!rateLimiter.tryAcquire(PublicRequestRateLimiter.Action.ARTICLE_FILES,
+                ClientIp.of(request, trustedProxyHops))) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(articleFiles.attachmentUrl(tenantId, id, assetId, PublicArticleFiles.Mode.parse(mode)));
+    }
+
+    @GetMapping("/contents/{id}/original-file-url")
+    public ResponseEntity<KnowledgePdfReadResponse> getOriginalFileUrl(@PathVariable String tenantId,
+            @PathVariable String id, @RequestParam(name = "mode", required = false) String mode,
+            HttpServletRequest request) {
+        if (!rateLimiter.tryAcquire(PublicRequestRateLimiter.Action.ARTICLE_FILES,
+                ClientIp.of(request, trustedProxyHops))) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(articleFiles.originalFileUrl(tenantId, id, PublicArticleFiles.Mode.parse(mode)));
     }
 
     public record ArticleImagesRequest(List<String> assetIds) {}

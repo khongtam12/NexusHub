@@ -29,7 +29,16 @@ public interface StorageServiceClient {
     KnowledgePdfReadResponse readKnowledgeVideo(@RequestHeader("X-Internal-Service-Token") String token,
             @RequestBody KnowledgeVideoRequest request);
 
-    record KnowledgeAttachmentReadRequest(String tenantId, String contentId, String key, String fileName) {}
+    /**
+     * @param contentType type detected from the file bytes; storage-service opens inline only safe types
+     * @param disposition {@code inline} to open in the browser, {@code attachment} or {@code null} to download
+     */
+    record KnowledgeAttachmentReadRequest(String tenantId, String contentId, String key, String fileName,
+            String contentType, String disposition) {
+        public KnowledgeAttachmentReadRequest(String tenantId, String contentId, String key, String fileName) {
+            this(tenantId, contentId, key, fileName, null, null);
+        }
+    }
 
     @PostMapping(value = "/api/v1/storage/internal/knowledge-attachments", consumes = "application/octet-stream")
     void storeKnowledgeAttachment(@RequestHeader("X-Internal-Service-Token") String token,
@@ -55,7 +64,11 @@ public interface StorageServiceClient {
     java.util.Map<String, KnowledgeImageRead> createKnowledgeImageReads(
             @RequestHeader("X-Internal-Service-Token") String token, @RequestBody KnowledgeImageReadRequest request);
 
-    record KnowledgePdfReadRequest(String tenantId, String key) {
+    /** {@code disposition} defaults to {@code inline}; {@code fileName} is offered to the browser when set. */
+    record KnowledgePdfReadRequest(String tenantId, String key, String disposition, String fileName) {
+        public KnowledgePdfReadRequest(String tenantId, String key) {
+            this(tenantId, key, null, null);
+        }
     }
 
     @PostMapping("/api/v1/storage/internal/knowledge-pdf/read-url")

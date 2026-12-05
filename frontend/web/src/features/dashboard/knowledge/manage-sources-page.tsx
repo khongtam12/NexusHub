@@ -34,6 +34,7 @@ import { GithubConnectionPanel } from "./components/github-connection-panel";
 import { GithubRepoPickerModal } from "./components/github-repo-picker-modal";
 import { GithubEntryChoiceModal } from "./components/github-entry-choice-modal";
 import { useGithubSourceEntry } from "./hooks/use-github-source-entry";
+import { describeSkipReasons, syncErrorMessage } from "./lib/crawl-quality";
 
 const CONNECTOR_LABELS: Record<ConnectorKind, string> = {
   PDF_UPLOAD: "PDF",
@@ -214,7 +215,12 @@ export function ManageSourcesPage() {
       delete next[source.id];
       return next;
     });
-    const summary = `${run.pagesCreated} new, ${run.pagesUpdated} updated, ${run.pagesUnchanged} unchanged`;
+    const skipped = describeSkipReasons(run.skipReasons);
+    const summary = [
+      `${run.pagesCreated} new, ${run.pagesUpdated} updated, ${run.pagesUnchanged} unchanged`,
+      run.pagesFlagged > 0 ? `${run.pagesFlagged} need review` : null,
+      skipped ? `skipped ${skipped}` : null,
+    ].filter(Boolean).join(", ");
     if (run.status === "SUCCEEDED") {
       toast.success(`Synced "${source.name}": ${summary}`);
     } else if (run.status === "PARTIAL") {
@@ -222,7 +228,7 @@ export function ManageSourcesPage() {
         `Synced "${source.name}": ${summary}, ${run.pagesFailed} failed`,
       );
     } else if (run.status === "FAILED") {
-      toast.error(run.lastError || "Sync failed");
+      toast.error(syncErrorMessage(run.publicErrorCode, run.lastError) ?? "Sync failed");
     }
     loadSources();
   };
@@ -275,8 +281,9 @@ export function ManageSourcesPage() {
             {STATUS_LABELS[source.syncStatus]}
           </Tag>
         );
-        return source.syncStatus === "BROKEN" && source.lastError ? (
-          <Tooltip title={source.lastError}>{tag}</Tooltip>
+        const message = syncErrorMessage(source.publicErrorCode, source.lastError);
+        return source.syncStatus === "BROKEN" && message ? (
+          <Tooltip title={message}>{tag}</Tooltip>
         ) : (
           tag
         );

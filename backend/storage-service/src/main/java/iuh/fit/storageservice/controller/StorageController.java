@@ -309,13 +309,24 @@ public class StorageController {
         }
     }
 
-    public record KnowledgePdfReadRequest(String tenantId, String key) {
+    /** {@code disposition} and {@code fileName} are optional; omitted they keep the inline viewer behaviour. */
+    public record KnowledgePdfReadRequest(String tenantId, String key, String disposition, String fileName) {
+        public KnowledgePdfReadRequest(String tenantId, String key) {
+            this(tenantId, key, null, null);
+        }
+
     }
 
     public record KnowledgeImageReadRequest(String tenantId, java.util.List<String> keys) {
     }
 
-    public record KnowledgeAttachmentReadRequest(String tenantId, String contentId, String key, String fileName) {}
+    /** {@code contentType} and {@code disposition} are optional; omitted the file is always downloaded. */
+    public record KnowledgeAttachmentReadRequest(String tenantId, String contentId, String key, String fileName,
+            String contentType, String disposition) {
+        public KnowledgeAttachmentReadRequest(String tenantId, String contentId, String key, String fileName) {
+            this(tenantId, contentId, key, fileName, null, null);
+        }
+    }
 
     public record KnowledgeVideoRequest(String tenantId, String contentId, String key, long size) {}
 
@@ -366,8 +377,13 @@ public class StorageController {
             @RequestHeader(value = "X-Internal-Service-Token", required = false) String token,
             @RequestBody KnowledgeAttachmentReadRequest request) {
         if (!validSigningToken(token)) return ResponseEntity.status(401).build();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(s3Service.createKnowledgeAttachmentRead(
-                request.tenantId(), request.contentId(), request.key(), request.fileName()));
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(s3Service.createKnowledgeAttachmentRead(
+                    request.tenantId(), request.contentId(), request.key(), request.fileName(),
+                    request.contentType(), request.disposition()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
     }
 
     @DeleteMapping("/internal/knowledge-attachments")
@@ -401,7 +417,8 @@ public class StorageController {
         }
         try {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .body(s3Service.createKnowledgePdfRead(request.tenantId(), request.key()));
+                    .body(s3Service.createKnowledgePdfRead(request.tenantId(), request.key(),
+                            request.disposition(), request.fileName()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
         }

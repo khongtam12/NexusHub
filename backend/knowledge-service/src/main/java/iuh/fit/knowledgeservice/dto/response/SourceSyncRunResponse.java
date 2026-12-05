@@ -4,6 +4,7 @@ import iuh.fit.knowledgeservice.model.SourceSyncRunStatus;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -26,6 +27,8 @@ public class SourceSyncRunResponse {
     private int imagesMirrored;
     private int imagesSkipped;
     private int videosSkipped;
+    private int pagesFlagged;
+    private Map<String, Integer> skipReasons;
     private LocalDateTime startedAt;
     private LocalDateTime finishedAt;
     private String lastError;

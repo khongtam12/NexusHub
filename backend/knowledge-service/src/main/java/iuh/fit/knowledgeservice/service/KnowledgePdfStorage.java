@@ -63,12 +63,22 @@ public class KnowledgePdfStorage {
     }
 
     public KnowledgePdfReadResponse createReadUrl(String tenantId, String config) {
+        return createReadUrl(tenantId, config, null, null);
+    }
+
+    /**
+     * @param disposition {@code inline} (default when {@code null}) or {@code attachment}
+     * @param fileName    name offered to the browser, or {@code null}
+     */
+    public KnowledgePdfReadResponse createReadUrl(String tenantId, String config, String disposition,
+            String fileName) {
         String key = requireOwnedKey(tenantId, config);
         if (token == null || token.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "PDF storage authentication is not configured");
         }
         try {
-            return client.createKnowledgePdfRead(token, new StorageServiceClient.KnowledgePdfReadRequest(tenantId, key));
+            return client.createKnowledgePdfRead(token, new StorageServiceClient.KnowledgePdfReadRequest(
+                    tenantId, key, disposition, fileName));
         } catch (FeignException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not prepare PDF preview");
         }

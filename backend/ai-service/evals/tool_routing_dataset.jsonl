@@ -1,0 +1,34 @@
+{"id": "tool-read-01", "question": "Kiểm tra giúp mình tiến độ phiếu hỗ trợ mình đã gửi nhé.", "expected_track": "READ", "expected_tool": "get_current_conversation_ticket_status"}
+{"id": "tool-read-02", "question": "Yêu cầu hỗ trợ của mình hiện đang ở trạng thái nào rồi?", "expected_track": "READ", "expected_tool": "get_current_conversation_ticket_status"}
+{"id": "tool-read-03", "question": "Ticket mình mở hôm qua đã được nhân viên xử lý chưa?", "expected_track": "READ", "expected_tool": "get_current_conversation_ticket_status"}
+{"id": "tool-read-04", "question": "Cho mình xem tình trạng xử lý yêu cầu hỗ trợ hiện tại.", "expected_track": "READ", "expected_tool": "get_current_conversation_ticket_status"}
+{"id": "tool-action-01", "question": "Đơn hàng của mình giao bị lỗi nghiêm trọng, nhờ tạo giúp một yêu cầu hỗ trợ cho nhân viên xử lý.", "expected_track": "ACTION", "expected_tool": "create_current_conversation_ticket"}
+{"id": "tool-action-02", "question": "Mình muốn gửi một phiếu hỗ trợ báo lỗi không đăng nhập được tài khoản.", "expected_track": "ACTION", "expected_tool": "create_current_conversation_ticket"}
+{"id": "tool-action-03", "question": "Lập giúp mình một ticket báo sự cố thanh toán bị trừ tiền hai lần.", "expected_track": "ACTION", "expected_tool": "create_current_conversation_ticket"}
+{"id": "tool-action-04", "question": "Hàng bị thiếu phụ kiện, hãy mở giúp mình phiếu hỗ trợ trong cuộc trò chuyện này.", "expected_track": "ACTION", "expected_tool": "create_current_conversation_ticket"}
+{"id": "tool-db-ask_wiki_question-1", "question": "Hàm xác thực người dùng trong mã nguồn nằm ở đâu?", "expected_track": "READ", "expected_tool": "ask_wiki_question"}
+{"id": "tool-db-ask_wiki_question-2", "question": "Hàm xác thực người dùng trong mã nguồn này nằm ở đâu?", "expected_track": "READ", "expected_tool": "ask_wiki_question"}
+{"id": "tool-db-create_and_save_playlist-1", "question": "Tạo playlist nhạc trẻ sô nô mốt và phát luôn giúp tôi.", "expected_track": "READ", "expected_tool": "create_and_save_playlist"}
+{"id": "tool-db-create_and_save_playlist-2", "question": "Tạo playlist nhạc trẻ buồn và phát luôn giúp tôi nhé.", "expected_track": "READ", "expected_tool": "create_and_save_playlist"}
+{"id": "tool-db-find_and_ingest_tracks-1", "question": "Tìm và thêm các bài hát nhạc trẻ của Sơn Tùng vào hệ thống giúp tôi.", "expected_track": "READ", "expected_tool": "find_and_ingest_tracks"}
+{"id": "tool-db-find_and_ingest_tracks-2", "question": "Tìm và thêm các bài nhạc jazz thư giãn vào playlist Buổi tối nhé.", "expected_track": "READ", "expected_tool": "find_and_ingest_tracks"}
+{"id": "tool-db-microsoft_code_sample_search-1", "question": "Tìm mã nguồn C# mẫu để kết nối Azure Blob Storage trong tài liệu Microsoft.", "expected_track": "READ", "expected_tool": "microsoft_code_sample_search"}
+{"id": "tool-db-microsoft_code_sample_search-2", "question": "Tìm mã nguồn C# mẫu để kết nối Azure Blob Storage trong tài liệu Microsoft.", "expected_track": "READ", "expected_tool": "microsoft_code_sample_search"}
+{"id": "tool-db-query_docs-1", "question": "Cách sử dụng routing trong Next.js phiên bản mới nhất như thế nào?", "expected_track": "READ", "expected_tool": "query_docs"}
+{"id": "tool-db-query_docs-2", "question": "Làm thế nào để tạo API route trong Next.js bằng TypeScript?", "expected_track": "READ", "expected_tool": "query_docs"}
+{"id": "tool-db-read_wiki_contents-1", "question": "Cho tôi xem tài liệu hướng dẫn của kho lưu trữ facebook/react trên GitHub.", "expected_track": "READ", "expected_tool": "read_wiki_contents"}
+{"id": "tool-db-read_wiki_contents-2", "question": "Cho tôi xem tài liệu của kho lưu trữ facebook/react trên GitHub.", "expected_track": "READ", "expected_tool": "read_wiki_contents"}
+{"id": "tool-db-read_wiki_structure-1", "question": "Cho toi xem cau truc tai lieu cua kho luu tru facebook/react.", "expected_track": "READ", "expected_tool": "read_wiki_structure"}
+{"id": "tool-db-read_wiki_structure-2", "question": "Danh sách các chủ đề tài liệu của kho lưu trữ facebook/react là gì?", "expected_track": "READ", "expected_tool": "read_wiki_structure"}
+{"id": "tool-db-resolve_library_id-1", "question": "Làm thế nào để cấu hình định tuyến trong Next.js?", "expected_track": "READ", "expected_tool": "resolve_library_id"}
+{"id": "tool-db-resolve_library_id-2", "question": "Làm thế nào để tạo route API trong Next.js?", "expected_track": "READ", "expected_tool": "resolve_library_id"}
+{"id": "tool-db-search_and_stream_music-1", "question": "Mở bài hát yêu thích gần đây của tôi.", "expected_track": "READ", "expected_tool": "search_and_stream_music"}
+{"id": "tool-db-search_and_stream_music-2", "question": "Phát bài hát Lạc Trôi trong kho nhạc của tôi nhé", "expected_track": "READ", "expected_tool": "search_and_stream_music"}
+{"id": "tool-db-search_shop_policies_and_faqs-1", "question": "Chính sách đổi trả hàng của cửa hàng như thế nào?", "expected_track": "READ", "expected_tool": "search_shop_policies_and_faqs"}
+{"id": "tool-db-search_shop_policies_and_faqs-2", "question": "Chính sách đổi trả hàng của cửa hàng như thế nào?", "expected_track": "READ", "expected_tool": "search_shop_policies_and_faqs"}
+{"id": "tool-neg-kb-01", "question": "Trong tài liệu Docker Image – Practices, bước số 5 liên quan đến việc tag và push image nào?", "expected_track": "INFO", "expected_tool": null}
+{"id": "tool-neg-kb-02", "question": "Chương thứ hai của tài liệu giới thiệu về chủ đề gì?", "expected_track": "INFO", "expected_tool": null}
+{"id": "tool-neg-kb-03", "question": "Trong chương 6, mục 1 của tài liệu có nội dung gì?", "expected_track": "INFO", "expected_tool": null}
+{"id": "tool-neg-kb-04", "question": "Chương đầu tiên của tài liệu giới thiệu về chủ đề gì?", "expected_track": "INFO", "expected_tool": null}
+{"id": "tool-neg-kb-05", "question": "Chương 9 với tiêu đề Microservices Outline có bao nhiêu mục chính?", "expected_track": "INFO", "expected_tool": null}
+{"id": "tool-neg-kb-06", "question": "Gói Starter của không gian làm việc có giá bao nhiêu mỗi tháng?", "expected_track": "INFO", "expected_tool": null}

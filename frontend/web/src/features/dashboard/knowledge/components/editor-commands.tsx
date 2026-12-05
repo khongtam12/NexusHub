@@ -8,6 +8,18 @@ const MAX_VIDEO_UPLOAD_BYTES = 200 * 1024 * 1024;
 
 const MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024;
 const MAX_ATTACHMENT_UPLOAD_BYTES = 5 * 1024 * 1024;
+// Same list as knowledge-service FileTypeSniffer: files that run code when opened, refused because
+// attachments are served publicly on the Help Center.
+const BLOCKED_ATTACHMENT_EXTENSIONS = new Set([
+  "exe", "msi", "bat", "cmd", "com", "scr", "ps1", "sh", "js", "vbs", "jar", "apk", "dll",
+  "html", "htm", "svg", "xml", "hta",
+]);
+
+function attachmentExtension(fileName: string): string {
+  const name = fileName.replace(/[.\s]+$/, "");
+  const dot = name.lastIndexOf(".");
+  return dot >= 0 && dot < name.length - 1 ? name.slice(dot + 1).toLowerCase() : "";
+}
 
 export function createAttachmentCommand(registry: PendingUploadRegistry): ICommand {
   return {
@@ -23,6 +35,10 @@ export function createAttachmentCommand(registry: PendingUploadRegistry): IComma
         if (!file) return;
         if (file.size === 0 || file.size > MAX_ATTACHMENT_UPLOAD_BYTES) {
           toast.error("Choose a non-empty attachment up to 5 MiB");
+          return;
+        }
+        if (BLOCKED_ATTACHMENT_EXTENSIONS.has(attachmentExtension(file.name))) {
+          toast.error("This file type cannot be attached because it could run code when opened");
           return;
         }
         const token = registry.register(file, "attachment");

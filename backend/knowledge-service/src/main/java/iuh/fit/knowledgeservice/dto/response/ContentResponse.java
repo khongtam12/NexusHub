@@ -34,6 +34,7 @@ public class ContentResponse {
     private ConnectorKind connectorKind;
     private String externalRef;
     private boolean hasPendingChange;
+    private QualityReason qualityFlag;
     private String ownerId;
     private LocalDateTime effectiveFrom;
     private LocalDateTime effectiveTo;

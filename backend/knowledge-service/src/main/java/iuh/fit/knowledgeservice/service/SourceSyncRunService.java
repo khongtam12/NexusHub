@@ -1,11 +1,15 @@
 package iuh.fit.knowledgeservice.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.knowledgeservice.dto.response.SourceSyncRunResponse;
 import iuh.fit.knowledgeservice.model.SourceSyncRun;
 import iuh.fit.knowledgeservice.model.SourceSyncRunStatus;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.repository.SourceSyncRunRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -14,8 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SourceSyncRunService {
@@ -25,6 +32,9 @@ public class SourceSyncRunService {
 
     private static final List<SourceSyncRunStatus> ACTIVE_STATUSES =
             List.of(SourceSyncRunStatus.PENDING, SourceSyncRunStatus.RUNNING);
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final TypeReference<LinkedHashMap<String, Integer>> SKIP_REASONS_TYPE = new TypeReference<>() {
+    };
     static final String STALE_RUN_ERROR = "The content check stopped unexpectedly. Run it again.";
 
     @Transactional(readOnly = true)
@@ -80,6 +90,15 @@ public class SourceSyncRunService {
 
     @Transactional
     public void finish(String runId, RunCounters counters, SourceSyncRunStatus status, String lastError) {
+        finish(runId, counters, status, lastError, null);
+    }
+
+    /**
+     * @param reason user-facing explanation replacing the generic failure message, or {@code null}
+     */
+    @Transactional
+    public void finish(String runId, RunCounters counters, SourceSyncRunStatus status, String lastError,
+            SyncFailureReason reason) {
         runRepository.findById(runId).ifPresent(run -> {
             counters.applyTo(run);
             run.setStatus(status);
@@ -94,6 +113,10 @@ public class SourceSyncRunService {
                         ? "Some content could not be synchronized. Review the source and try again."
                         : "The source could not be synchronized. Check its configuration and try again.");
                 run.setInternalDiagnostic(limit(lastError, 8000));
+            }
+            if (reason != null) {
+                run.setPublicErrorCode(reason.code());
+                run.setLastError(reason.message());
             }
             runRepository.save(run);
         });
@@ -140,6 +163,8 @@ public class SourceSyncRunService {
                 .imagesMirrored(run.getImagesMirrored())
                 .imagesSkipped(run.getImagesSkipped())
                 .videosSkipped(run.getVideosSkipped())
+                .pagesFlagged(run.getPagesFlagged())
+                .skipReasons(readSkipReasons(run.getSkipReasons()))
                 .startedAt(run.getStartedAt())
                 .finishedAt(run.getFinishedAt())
                 .lastError(run.getLastError())
@@ -147,6 +172,26 @@ public class SourceSyncRunService {
                 .triggeredBy(run.getTriggeredBy())
                 .createdAt(run.getCreatedAt())
                 .build();
+    }
+
+    static String writeSkipReasons(Map<String, Integer> reasons) {
+        if (reasons == null || reasons.isEmpty()) return null;
+        try {
+            return JSON.writeValueAsString(reasons);
+        } catch (JsonProcessingException e) {
+            log.warn("Could not serialize skip reasons {}: {}", reasons, e.getMessage());
+            return null;
+        }
+    }
+
+    static Map<String, Integer> readSkipReasons(String json) {
+        if (json == null || json.isBlank()) return Map.of();
+        try {
+            return JSON.readValue(json, SKIP_REASONS_TYPE);
+        } catch (JsonProcessingException e) {
+            log.warn("Could not parse skip reasons '{}': {}", json, e.getMessage());
+            return Map.of();
+        }
     }
 
     private static String limit(String value, int maxLength) {
@@ -167,6 +212,19 @@ public class SourceSyncRunService {
         public int imagesMirrored;
         public int imagesSkipped;
         public int videosSkipped;
+        public int flagged;
+        public final Map<String, Integer> skipReasons = new LinkedHashMap<>();
+
+        public void skip(String reason) {
+            skipped++;
+            skipReasons.merge(reason, 1, Integer::sum);
+        }
+
+        public void skip(String reason, int count) {
+            if (count <= 0) return;
+            skipped += count;
+            skipReasons.merge(reason, count, Integer::sum);
+        }
 
         void applyTo(SourceSyncRun run) {
             run.setPagesFound(found);
@@ -181,6 +239,8 @@ public class SourceSyncRunService {
             run.setImagesMirrored(imagesMirrored);
             run.setImagesSkipped(imagesSkipped);
             run.setVideosSkipped(videosSkipped);
+            run.setPagesFlagged(flagged);
+            run.setSkipReasons(writeSkipReasons(skipReasons));
         }
     }
 }

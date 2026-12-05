@@ -53,6 +53,35 @@ class KnowledgeArticleAttachmentsTest {
     }
 
     @Test
+    void uploadStoresTheDetectedTypeRatherThanTheClaimedOne() throws Exception {
+        var content = KnowledgeContent.builder().status(ContentStatus.DRAFT).build();
+        when(contents.findByIdAndTenantId("article", "tenant")).thenReturn(Optional.of(content));
+        when(assets.save(any())).thenAnswer(call -> {
+            MediaAsset asset = call.getArgument(0);
+            asset.setId("asset");
+            return asset;
+        });
+
+        service.upload("tenant", "article", new MockMultipartFile("file", "guide.pdf", "text/html",
+                "%PDF-1.7\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+
+        verify(assets).save(argThat(asset -> "application/pdf".equals(asset.getContentType())));
+    }
+
+    @Test
+    void uploadRefusesFilesThatRunCode() {
+        var content = KnowledgeContent.builder().status(ContentStatus.DRAFT).build();
+        when(contents.findByIdAndTenantId("article", "tenant")).thenReturn(Optional.of(content));
+
+        var error = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.upload("tenant", "article", new MockMultipartFile("file", "invoice.pdf.exe", null,
+                        new byte[]{1, 2, 3})));
+
+        assertEquals(415, error.getStatusCode().value());
+        verifyNoInteractions(storage);
+    }
+
+    @Test
     void signsOnlySavedAndLinkedAttachmentFromCorrectArticleAndTenant() {
         var content = KnowledgeContent.builder().body("[Report](" + REF + ")").build();
         var asset = MediaAsset.builder().tenantId("tenant").s3Key(KEY).build();

@@ -43,16 +43,30 @@ _now = now
 _dump = summarize
 _traced = traced
 _TaskOutcome = TaskOutcome
+_background_tasks: set[asyncio.Task[Any]] = set()
+
+
+def _spawn_background(coro: Any, label: str) -> None:
+    task = asyncio.create_task(coro)
+    _background_tasks.add(task)
+
+    def _done(t: asyncio.Task[Any]) -> None:
+        _background_tasks.discard(t)
+        if not t.cancelled():
+            exc = t.exception()
+            if exc is not None:
+                logger.warning("Background task %s failed: %s", label, exc)
+
+    task.add_done_callback(_done)
+
 
 async def _record_cached_citations(
     cached: verified_answers.CachedAnswer, *, turn_id: UUID, task_id: UUID, tenant_id: UUID, query: str
 ) -> None:
     created_at = _now()
     try:
-        for citation in cached.citations:
-            if not citation.document_id:
-                continue
-            await analytics_store.record_citation(
+        coros = [
+            analytics_store.record_citation(
                 CitationRecord(
                     id=uuid4(),
                     turn_id=turn_id,
@@ -66,6 +80,11 @@ async def _record_cached_citations(
                     created_at=created_at,
                 )
             )
+            for citation in cached.citations
+            if citation.document_id
+        ]
+        if coros:
+            await asyncio.gather(*coros)
     except Exception:
         logger.warning("Failed to record cached answer citations task_id=%s", task_id, exc_info=True)
 
@@ -78,6 +97,7 @@ async def process_info_task(
     bot_version: BotVersionConfig,
     tenant_id: UUID,
     *,
+    conversation_id: str | None = None,
     recent_messages: list[ConversationMessage] | None = None,
 ) -> _TaskOutcome:
     VERIFY_B_CONCURRENCY = 4
@@ -164,9 +184,15 @@ async def process_info_task(
 
         audience=KnowledgeAudience.FIN,
     )
-    await emit_event(task.conversation_id if hasattr(task, 'conversation_id') else "?",
-                     ProcessEventType.STEP,
-                     step="Đang tìm kiếm tài liệu liên quan...")
+    if conversation_id:
+        _spawn_background(
+            emit_event(
+                conversation_id,
+                ProcessEventType.STEP,
+                step="Đang tìm kiếm tài liệu liên quan...",
+            ),
+            "emit_retrieval_step",
+        )
     retrieval_output = await _traced(
         lambda: retrieval.run(retrieval_input),
         turn_id=turn_id,
@@ -176,9 +202,15 @@ async def process_info_task(
         input_obj=retrieval_input,
         task_id=task_id,
     )
-    await emit_event(task.conversation_id if hasattr(task, 'conversation_id') else "unknown",
-                     ProcessEventType.STEP,
-                     step="Đang kiểm chứng thông tin...")
+    if conversation_id:
+        _spawn_background(
+            emit_event(
+                conversation_id,
+                ProcessEventType.STEP,
+                step="Đang kiểm chứng thông tin...",
+            ),
+            "emit_verify_step",
+        )
 
     sources = [str(c.document_id) for c in retrieval_output.chunks]
 
@@ -329,42 +361,38 @@ async def process_info_task(
 
 
 
-    verify_b_results = []
-    for _s in gen_output.draft_sentences:
-        _res = await _verify_one(_s)
+    verify_b_results = list(
+        await asyncio.gather(*(_verify_one(_s) for _s in gen_output.draft_sentences))
+    )
+    for _s, _res in zip(gen_output.draft_sentences, verify_b_results, strict=True):
         logger.info(
             "verify_b sentence=%r verdict=%s reason=%s",
             _s.text[:60], _res.verdict, (_res.reason or "")[:80],
         )
-        verify_b_results.append(_res)
-        await asyncio.sleep(0.3)
-
-
-
-
-
-
 
     async def _record_citations(task_status: str) -> None:
-        for sentence, verdict in zip(gen_output.draft_sentences, verify_b_results, strict=True):
-            for cid in sentence.cited_chunk_ids:
-                chunk = chunks_by_id.get(cid)
-                if chunk is None:
-                    continue
-                await analytics_store.record_citation(
-                    CitationRecord(
-                        id=uuid4(),
-                        turn_id=turn_id,
-                        task_id=task_id,
-                        tenant_id=tenant_id,
-                        query=query,
-                        chunk_id=cid,
-                        document_id=chunk.document_id,
-                        verifier_verdict=verdict.verdict.value,
-                        task_status=task_status,
-                        created_at=_now(),
-                    )
+        created_at = _now()
+        coros = [
+            analytics_store.record_citation(
+                CitationRecord(
+                    id=uuid4(),
+                    turn_id=turn_id,
+                    task_id=task_id,
+                    tenant_id=tenant_id,
+                    query=query,
+                    chunk_id=cid,
+                    document_id=chunk.document_id,
+                    verifier_verdict=verdict.verdict.value,
+                    task_status=task_status,
+                    created_at=created_at,
                 )
+            )
+            for sentence, verdict in zip(gen_output.draft_sentences, verify_b_results, strict=True)
+            for cid in sentence.cited_chunk_ids
+            if (chunk := chunks_by_id.get(cid)) is not None
+        ]
+        if coros:
+            await asyncio.gather(*coros)
 
     if settings.bypass_verification:
         logger.warning("âš ï¸ BYPASS_VERIFICATION IS ENABLED. Skipping all verifier checks!")
@@ -396,10 +424,7 @@ async def process_info_task(
     is_partial = len(supported) < len(gen_output.draft_sentences)
     result_text = " ".join(s.text for s, _ in supported)
     if is_partial:
-
-
-
-        result_text += " (Mình chưa xác nhận được toàn bộ chi tiết cho phần này — nếu cần chắc chắn tuyệt đối, bạn có thể hỏi thêm.)"
+        result_text += " Nếu bạn muốn tìm hiểu kỹ hơn về phần nào, cứ hỏi thêm nhé."
 
     policy_post_input = PolicyCheckPostInput(draft_segment=result_text, policy_rules=bot_version.policy_rules)
     policy_post = await _traced(

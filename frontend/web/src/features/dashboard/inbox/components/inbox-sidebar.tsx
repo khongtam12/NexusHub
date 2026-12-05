@@ -2,7 +2,9 @@
 
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { Can } from "@/components/auth/can";
-import { UserPermissionState } from "@/hooks/use-permissions";
+import { usePermissions, type UserPermissionState } from "@/hooks/use-permissions";
+import { useActiveWorkspace } from "@/hooks/use-active-workspace";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import { conversationService, SidebarSummaryResponse, TeamInboxItem } from "@/services/conversation.service";
 import { useAuthStore } from "@/stores/auth-store";
 import { InboxCategory } from "../types/inbox.types";
@@ -22,6 +24,14 @@ export function InboxSidebar({ inboxCategory, onSelectCategory, user, realtimeRe
   const [summaryData, setSummaryData] = useState<SidebarSummaryResponse | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const currentUser = useAuthStore((state) => state.user);
+  const authInitialized = useAuthStore((state) => state.initialized);
+  const activeTenantId = useActiveWorkspace();
+  const { hasPermission, isLoading: permissionsLoading } = usePermissions(user);
+  const canLoadSidebarSummary =
+    hasPermission(PERMISSIONS.inbox.viewAssigned) ||
+    hasPermission(PERMISSIONS.inbox.viewTeams) ||
+    hasPermission(PERMISSIONS.inbox.viewQueue) ||
+    hasPermission(PERMISSIONS.inbox.viewManagement);
 
   // Trạng thái đóng/mở section
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
@@ -37,10 +47,10 @@ export function InboxSidebar({ inboxCategory, onSelectCategory, user, realtimeRe
   };
 
   useEffect(() => {
+    if (!authInitialized || permissionsLoading || !canLoadSidebarSummary) return;
     const memberId = currentUser?.agentId || currentUser?.id;
-    if (!memberId) return;
-
-    const tenantId = currentUser?.lastActiveTenantId;
+    const tenantId = activeTenantId || currentUser?.lastActiveTenantId;
+    if (!memberId || !tenantId) return;
 
     const fetchSummary = async () => {
       try {
@@ -51,7 +61,16 @@ export function InboxSidebar({ inboxCategory, onSelectCategory, user, realtimeRe
       }
     };
     fetchSummary();
-  }, [currentUser?.agentId, currentUser?.id, currentUser?.lastActiveTenantId, realtimeRefreshKey]);
+  }, [
+    authInitialized,
+    permissionsLoading,
+    canLoadSidebarSummary,
+    activeTenantId,
+    currentUser?.agentId,
+    currentUser?.id,
+    currentUser?.lastActiveTenantId,
+    realtimeRefreshKey,
+  ]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const matchesQuery = (label: string) => {

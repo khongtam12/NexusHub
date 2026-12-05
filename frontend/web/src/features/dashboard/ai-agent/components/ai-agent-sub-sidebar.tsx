@@ -87,6 +87,7 @@ export function AIAgentSubSidebar({
       label: "Tone & Instructions",
       icon: MessageSquareText,
       gateCodes: ["PROMPT_PUBLISHED", "INSTRUCTIONS_PUBLISHED"],
+      badge: "Required",
     },
     {
       tab: "policies",
@@ -100,6 +101,7 @@ export function AIAgentSubSidebar({
       label: "Team Handoff",
       icon: ArrowRightLeft,
       gateCodes: ["HANDOFF_AVAILABLE", "HANDOFF_READY"],
+      badge: "Required",
     },
     {
       tab: "test",

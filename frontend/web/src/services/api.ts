@@ -267,26 +267,12 @@ function processQueue(error: AxiosError | null) {
   failedQueue = [];
 }
 
-function hasStoredSession(): boolean {
+function isActiveSessionEstablished(): boolean {
   const storeState = useAuthStore.getState();
-  if (storeState.isAuthenticated || storeState.user) {
-    return true;
-  }
-  try {
-    if (localStorage.getItem("currentUser")) {
-      return true;
-    }
-    const rawAuth = localStorage.getItem("auth-storage");
-    if (rawAuth) {
-      const parsed = JSON.parse(rawAuth) as {
-        state?: { isAuthenticated?: boolean; user?: unknown };
-      };
-      return Boolean(parsed?.state?.isAuthenticated || parsed?.state?.user);
-    }
-  } catch {
-    // Ignore storage read/parse errors
-  }
-  return false;
+  return (
+    storeState.initialized &&
+    (storeState.isAuthenticated || Boolean(storeState.user))
+  );
 }
 
 /**
@@ -299,7 +285,7 @@ function hasStoredSession(): boolean {
 export function handleUnauthorized(reason: SessionEndReason = "session-ended") {
   if (typeof window === "undefined") return;
 
-  const hadPriorSession = hasStoredSession();
+  const activeSession = isActiveSessionEstablished();
 
   localStorage.removeItem("currentUser");
   localStorage.removeItem("auth-storage");
@@ -319,7 +305,7 @@ export function handleUnauthorized(reason: SessionEndReason = "session-ended") {
 
   if (!isAuthPage && isProtectedRoute) {
     const currentUrl = window.location.pathname + window.location.search;
-    const shouldIncludeReason = reason === "account-suspended" || hadPriorSession;
+    const shouldIncludeReason = reason === "account-suspended" || activeSession;
     const reasonSuffix = shouldIncludeReason ? `&reason=${reason}` : "";
     window.location.href = `${loginPath}?redirect=${encodeURIComponent(currentUrl)}${reasonSuffix}`;
   }

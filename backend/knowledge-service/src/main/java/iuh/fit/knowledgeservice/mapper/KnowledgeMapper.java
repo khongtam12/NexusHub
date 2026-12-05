@@ -36,6 +36,8 @@ public interface KnowledgeMapper {
     @Mapping(target = "authorName", ignore = true)
     @Mapping(target = "authorAvatarUrl", ignore = true)
     @Mapping(target = "snippet", ignore = true)
+    @Mapping(target = "originalFile", ignore = true)
+    @Mapping(target = "attachments", ignore = true)
     @Mapping(target = "folderId", source = "folder.id")
     PublicContentResponse toPublicContentResponse(KnowledgeContent content);
 

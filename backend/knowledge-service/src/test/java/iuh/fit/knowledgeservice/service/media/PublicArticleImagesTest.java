@@ -25,7 +25,8 @@ class PublicArticleImagesTest {
     private final KnowledgeContentVersionRepository versions = mock(KnowledgeContentVersionRepository.class);
     private final KnowledgeContentVersionMediaRepository versionMedia = mock(KnowledgeContentVersionMediaRepository.class);
     private final KnowledgePreviewImages signer = mock(KnowledgePreviewImages.class);
-    private final PublicArticleImages images = new PublicArticleImages(contents, versions, versionMedia, signer);
+    private final PublicArticleImages images =
+            new PublicArticleImages(new PublicArticleAccess(contents, versions), versionMedia, signer);
 
     @Test
     void signsOnlyImagesReferencedByPublishedSnapshotAndOwnedByTenant() {

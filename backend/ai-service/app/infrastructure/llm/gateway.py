@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import random
 from contextvars import ContextVar
@@ -13,7 +14,7 @@ from app.config.settings import settings
 from app.infrastructure.llm.prompts import VERIFY_RESPONSE_SCHEMA, VERIFY_SYSTEM_PROMPT
 from app.infrastructure.llm.errors import LLMProviderUnavailable
 from app.infrastructure.llm.fingerprints import base_url_fingerprint
-from app.infrastructure.llm.providers import gemini
+from app.infrastructure.llm.providers import gemini, gemini_decisions
 from app.infrastructure.llm.registry import (
     ROLE_CAPABILITY,
     Capability,
@@ -56,6 +57,7 @@ _RERANKERS = rerankers()
 _RETRIABLE_STATUS = {429, 500, 502, 503, 504}
 _MAX_RETRIES_PER_PROVIDER = 2
 _RETRY_DELAY_SECONDS = 1.0
+_DECISIONS_ROUTE = ModelRoute(Provider.GEMINI, gemini_decisions.MODEL, gemini_decisions.ENDPOINT)
 
 
 def _retry_delay(attempt: int) -> float:
@@ -78,6 +80,14 @@ def validate_configuration(require_keys: bool = True) -> None:
         if role is not Role.JUDGE or settings.judge_enabled
     }
     validate_routes(routes, require_keys=require_keys)
+    if settings.verify_b_gemini_decisions_enabled:
+        if settings.gemini_api_key.strip():
+            logger.info(
+                "verify_b decisions configured model=%s min_confidence=%s",
+                gemini_decisions.MODEL, settings.verify_b_gemini_decisions_min_confidence,
+            )
+        else:
+            logger.warning("verify_b decisions enabled but GEMINI_API_KEY is missing; using verifier route")
     generator = ROLE_ROUTES[Role.GENERATOR][0]
     verifier = ROLE_ROUTES[Role.VERIFIER][0]
     if generator.provider == verifier.provider:
@@ -201,7 +211,44 @@ async def judge_call(prompt: str, response_schema: dict) -> str:
     return await _structured_call_with_fallback(Role.JUDGE, prompt, response_schema)
 
 
+async def _try_verify_b_decision(claim: str, source_text: str) -> str | None:
+    key = settings.gemini_api_key.strip()
+    if not key:
+        return None
+    started_at = perf_counter()
+    try:
+        result = await gemini_decisions.classify_claim(key, claim, source_text)
+    except (httpx.HTTPError, TimeoutError, ValueError) as exc:
+        logger.warning(
+            "verify_b decisions fallback model=%s error=%s status=%s latency_ms=%s",
+            gemini_decisions.MODEL, type(exc).__name__,
+            exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None,
+            round((perf_counter() - started_at) * 1000),
+        )
+        return None
+    latency_ms = round((perf_counter() - started_at) * 1000)
+    if result.confidence < settings.verify_b_gemini_decisions_min_confidence:
+        logger.info("verify_b decisions fallback reason=low_confidence confidence=%.3f latency_ms=%s",
+                    result.confidence, latency_ms)
+        return None
+    _LAST_CALL.set(LLMCallMetadata(
+        role=Role.VERIFIER, provider=_DECISIONS_ROUTE.provider, model=_DECISIONS_ROUTE.model,
+        base_url_fingerprint=base_url_fingerprint(_DECISIONS_ROUTE),
+        input_tokens=result.input_tokens, output_tokens=result.output_tokens,
+    ))
+    logger.info("verify_b decisions succeeded model=%s verdict=%s confidence=%.3f latency_ms=%s",
+                gemini_decisions.MODEL, result.verdict, result.confidence, latency_ms)
+    return json.dumps({
+        "verdict": result.verdict,
+        "reason": f"Gemini Decisions classification (confidence: {result.confidence:.3f}).",
+    })
+
+
 async def verify_claim(claim: str, source_text: str) -> str:
+    if settings.verify_b_gemini_decisions_enabled:
+        decision = await _try_verify_b_decision(claim, source_text)
+        if decision is not None:
+            return decision
     prompt = f"{VERIFY_SYSTEM_PROMPT}\n\nCLAIM: {claim}\nNGUỒN: {source_text}"
     return await _structured_call_with_fallback(Role.VERIFIER, prompt, VERIFY_RESPONSE_SCHEMA)
 

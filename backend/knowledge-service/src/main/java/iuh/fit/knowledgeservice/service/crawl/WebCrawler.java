@@ -23,7 +23,14 @@ public class WebCrawler {
     private final SafeHttpFetcher fetcher;
     private final SitemapReader sitemapReader;
 
-    public record DiscoveredPage(String url, byte[] html) {
+    /**
+     * @param html     body already downloaded while crawling, or {@code null} when it still has to be fetched
+     * @param finalUrl where the request ended after redirects; equals {@code url} when unknown or not redirected
+     */
+    public record DiscoveredPage(String url, byte[] html, String finalUrl) {
+        public DiscoveredPage(String url, byte[] html) {
+            this(url, html, url);
+        }
     }
 
     public record DiscoveryResult(List<DiscoveredPage> pages, int skippedByRobots, int skippedByFilter) {
@@ -106,7 +113,8 @@ public class WebCrawler {
                 continue;
             }
 
-            pages.add(new DiscoveredPage(current.url(), result.getBody()));
+            String finalUrl = result.getFinalUrl() != null ? result.getFinalUrl() : current.url();
+            pages.add(new DiscoveredPage(current.url(), result.getBody(), finalUrl));
 
             if (current.depth() >= config.getMaxDepth()) {
                 continue;

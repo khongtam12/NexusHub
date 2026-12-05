@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Alert, Button, Input, InputNumber, Skeleton, Switch } from "antd";
 import {
+  ArrowRight,
   Check,
   CircleAlert,
   Inbox,
@@ -20,6 +22,7 @@ import { conversationService } from "@/services/conversation.service";
 interface HandoffViewProps {
   workspaceId?: string | null;
   channels: FinAiDeploymentChannel[];
+  onSetupChanged?: () => void;
 }
 
 const AUTOMATIC_HANDOFF_CASES = [
@@ -49,15 +52,30 @@ const CHANNEL_TYPE_LABELS: Record<string, string> = {
   ZALO_BOT: "Zalo Bot",
 };
 
+const CHANNEL_TYPE_SETTINGS_TABS: Record<string, string> = {
+  EMAIL: "email",
+  FB_MESSENGER: "facebook",
+  INSTAGRAM: "instagram",
+  WEB_WIDGET: "web-widget",
+  TELEGRAM: "telegram",
+  ZALO_BOT: "zalo-bot",
+};
+
 function formatChannelType(type: string): string {
   return CHANNEL_TYPE_LABELS[type] ?? type.replaceAll("_", " ");
+}
+
+function channelSettingsHref(channelType: string): string {
+  const tab = CHANNEL_TYPE_SETTINGS_TABS[channelType] ?? "web-widget";
+  const returnTo = encodeURIComponent("/dashboard/ai-agent?tab=handoff");
+  return `/dashboard/settings?tab=${tab}&returnTo=${returnTo}`;
 }
 
 function targetInbox(channel: FinAiDeploymentChannel): string | null {
   return channel.targetInboxId;
 }
 
-export function HandoffView({ workspaceId, channels }: HandoffViewProps) {
+export function HandoffView({ workspaceId, channels, onSetupChanged }: HandoffViewProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [configured, setConfigured] = useState(false);
@@ -135,6 +153,7 @@ export function HandoffView({ workspaceId, channels }: HandoffViewProps) {
         customerMessage,
       );
       setConfigured(result.configured);
+      onSetupChanged?.();
       toast.success("Handoff settings saved.");
     } catch {
       toast.error("Handoff settings could not be saved.");
@@ -272,6 +291,11 @@ export function HandoffView({ workspaceId, channels }: HandoffViewProps) {
               onChange={(event) => setCustomerMessage(event.target.value)}
               aria-label="Customer handoff message"
             />
+            {(!customerMessageEnabled || !customerMessage.trim()) && (
+              <p className="mt-2 text-[11px] text-amber-300/90">
+                Required before going live: keep this customer handoff message enabled and non-empty.
+              </p>
+            )}
           </div>
         </section>
 
@@ -341,13 +365,15 @@ export function HandoffView({ workspaceId, channels }: HandoffViewProps) {
             {channels.map((channel) => {
               const inboxId = targetInbox(channel);
               const ready = channel.isActive && Boolean(inboxId);
+              const href = channelSettingsHref(channel.channelType);
               return (
-                <div
+                <Link
                   key={channel.id}
-                  className="grid gap-2 px-5 py-3.5 sm:grid-cols-[1fr_170px_1.2fr] sm:items-center sm:px-6 hover:bg-[#161922] transition-colors duration-150 ease-out"
+                  href={href}
+                  className="group grid gap-2 px-5 py-3.5 sm:grid-cols-[1fr_170px_1.2fr_20px] sm:items-center sm:px-6 hover:bg-[#161922] transition-colors duration-150 ease-out"
                 >
                   <div>
-                    <div className="text-xs sm:text-sm font-medium text-[#F5F6F8]">
+                    <div className="text-xs sm:text-sm font-medium text-[#F5F6F8] group-hover:text-white">
                       {channel.displayName}
                     </div>
                     <div className="mt-0.5 text-xs text-[#8B93A1]">
@@ -374,18 +400,32 @@ export function HandoffView({ workspaceId, channels }: HandoffViewProps) {
                           : "Paused"}
                     </span>
                   </div>
-                  <div className="truncate text-xs text-[#9BA3B2]">
+                  <div
+                    className={`truncate text-xs ${
+                      inboxId
+                        ? "text-[#9BA3B2]"
+                        : "text-amber-200/90 group-hover:text-amber-100"
+                    }`}
+                  >
                     {inboxId
                       ? (inboxNames[inboxId] ?? "Assigned team inbox")
                       : "Assign an inbox in Channel settings"}
                   </div>
-                </div>
+                  <ArrowRight className="hidden sm:block h-3.5 w-3.5 text-[#7D8594] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#F5F6F8]" />
+                </Link>
               );
             })}
           </div>
         ) : (
           <div className="p-8 text-center text-xs sm:text-sm text-[#8B93A1]">
-            Connect a support channel before setting up team handoff.
+            <p>Connect a support channel before setting up team handoff.</p>
+            <Link
+              href={channelSettingsHref("WEB_WIDGET")}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-white/[0.08] hover:text-white"
+            >
+              <span>Open Channel settings</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
         )}
       </section>

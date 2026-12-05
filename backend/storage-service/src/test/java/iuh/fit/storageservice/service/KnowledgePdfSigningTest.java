@@ -56,6 +56,58 @@ class KnowledgePdfSigningTest {
     }
 
     @Test
+    void articleAttachmentsOpenInlineOnlyForSafeTypes() {
+        try (var signer = S3Presigner.builder().region(Region.AP_SOUTHEAST_1)
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")))
+                .build()) {
+            var storage = new S3Service(signer, null);
+            ReflectionTestUtils.setField(storage, "bucketName", "test-private-bucket");
+            var key = "knowledge-attachments/v2/team-a/article-a/" + "d".repeat(64);
+
+            assertThat(storage.createKnowledgeAttachmentRead("team-a", "article-a", key, "guide.pdf",
+                    "application/pdf", "inline").url())
+                    .contains("response-content-type=application%2Fpdf",
+                            "response-content-disposition=inline%3B%20filename%3D%22guide.pdf%22");
+            assertThat(storage.createKnowledgeAttachmentRead("team-a", "article-a", key, "notes.txt",
+                    "text/plain; charset=utf-8", "inline").url())
+                    .contains("response-content-type=text%2Fplain%3B%20charset%3Dutf-8",
+                            "response-content-disposition=inline");
+            assertThat(storage.createKnowledgeAttachmentRead("team-a", "article-a", key, "guide.pdf",
+                    "application/pdf", "attachment").url())
+                    .contains("response-content-type=application%2Foctet-stream",
+                            "response-content-disposition=attachment%3B%20filename%3D%22guide.pdf%22");
+            // Unsafe or unknown types are downloaded however the caller asks.
+            for (String unsafe : new String[]{"text/html", "image/svg+xml", "application/octet-stream", null}) {
+                assertThat(storage.createKnowledgeAttachmentRead("team-a", "article-a", key, "page.bin",
+                        unsafe, "inline").url())
+                        .contains("response-content-type=application%2Foctet-stream",
+                                "response-content-disposition=attachment");
+            }
+            assertThatThrownBy(() -> storage.createKnowledgeAttachmentRead("team-a", "article-a", key, "a.pdf",
+                    "application/pdf", "evil")).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void originalPdfCanBeOpenedOrDownloadedWithItsName() {
+        try (var signer = S3Presigner.builder().region(Region.AP_SOUTHEAST_1)
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")))
+                .build()) {
+            var storage = new S3Service(signer, null);
+            ReflectionTestUtils.setField(storage, "bucketName", "test-private-bucket");
+            var key = "knowledges/pdf/team-a/file.pdf";
+
+            assertThat(storage.createKnowledgePdfRead("team-a", key, "attachment", "Báo cáo.pdf").url())
+                    .contains("response-content-type=application%2Fpdf", "response-content-disposition=attachment",
+                            "filename%2A%3DUTF-8%27%27B%25C3%25A1o%2520c%25C3%25A1o.pdf");
+            assertThat(storage.createKnowledgePdfRead("team-a", key, "inline", null).url())
+                    .contains("response-content-disposition=inline&");
+            assertThatThrownBy(() -> storage.createKnowledgePdfRead("team-a", key, "evil", null))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void signsOnlyRasterImagesInTheRequestedTenantNamespace() {
         try (var signer = S3Presigner.builder().region(Region.AP_SOUTHEAST_1)
                 .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")))
