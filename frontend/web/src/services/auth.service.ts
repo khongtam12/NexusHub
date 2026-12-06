@@ -230,9 +230,13 @@ class AuthService {
     }
   }
 
+  async persistActiveTenant(tenantId: string): Promise<void> {
+    await apiClient.put("/auth/active-tenant", { tenantId });
+  }
+
   async updateActiveTenant(tenantId: string): Promise<void> {
     try {
-      await apiClient.put("/auth/active-tenant", { tenantId });
+      await this.persistActiveTenant(tenantId);
       // Re-fetch user profile for new tenant to update agentId
       await this.getCurrentUser();
     } catch (error) {

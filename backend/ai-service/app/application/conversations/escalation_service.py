@@ -34,23 +34,56 @@ async def _handoff_settings(tenant_id: UUID, bot_version_id: UUID | None = None)
         from app.domain.handoff import HandoffSettings
         return HandoffSettings(tenant_id=tenant_id)
 
-REASONS = {
-    "protected_tool_params": "Yêu cầu cần dữ liệu đã được che; chuyển nhân viên, không yêu cầu khách gửi lại.",
-    "missing_tool_params": "Chưa đủ thông tin để xác định yêu cầu.",
-    "unknown_tool": "Không có công cụ phù hợp với yêu cầu.",
-    "router_output_invalid": "Không xác thực được kế hoạch xử lý.",
-    "coverage_output_invalid": "Không xác định được các ý đã được bao phủ.",
-    "unanswerable": "Không tìm thấy câu trả lời đáng tin cậy trong tài liệu.",
-    "no_chunks_retrieved": "Không tìm thấy tài liệu liên quan đến câu hỏi.",
-    "guardrail_pre_blocked": "Câu hỏi bị chặn bởi bộ lọc an toàn đầu vào.",
-    "all_chunks_flagged_injection": "Tài liệu tìm thấy có dấu hiệu prompt injection.",
-    "empty_draft": "Không thể tạo bản nháp từ tài liệu tìm thấy.",
-    "tier_a_failed": "Bản nháp không đạt kiểm chứng Tier A.",
-    "no_supported_sentences": "Bản nháp không được tài liệu nguồn hỗ trợ.",
-    "conflicting_claim": "Tài liệu nguồn chứa thông tin mâu thuẫn.",
-    "all_tasks_escalated": "Tất cả tác vụ cần chuyển tiếp cho nhân viên.",
-    "policy_unavailable": "Không thể xác minh chính sách an toàn của doanh nghiệp; chuyển tiếp cho nhân viên hỗ trợ.",
+_DEFAULT_HANDOFF_TITLE = "Hội thoại cần nhân viên hỗ trợ"
+_DEFAULT_NEXT_STEP = "Xem các tin nhắn trước và tiếp tục hỗ trợ từ thông tin khách đã cung cấp."
+_HANDOFF_COPY = {
+    "customer_requested_human": (
+        "Khách muốn gặp nhân viên",
+        "Xem nội dung khách đã cung cấp. Chỉ hỏi thêm nếu chưa rõ khách cần hỗ trợ gì.",
+    ),
+    "protected_tool_params": (
+        "Yêu cầu cần được xác minh",
+        "Kiểm tra thông tin theo quy trình nội bộ; không yêu cầu khách gửi lại dữ liệu nhạy cảm qua chat.",
+    ),
+    "max_clarification_exceeded": (
+        "Fin chưa xác định rõ yêu cầu",
+        "Đọc các trao đổi trước và chỉ hỏi lại những thông tin còn thiếu.",
+    ),
+    "no_chunks_retrieved": (
+        "Fin chưa tìm thấy tài liệu phù hợp",
+        "Kiểm tra tài liệu hoặc nguồn nội bộ trước khi trả lời khách.",
+    ),
+    "conflicting_claim": (
+        "Thông tin trong tài liệu chưa thống nhất",
+        "Đối chiếu nguồn chính thức trước khi xác nhận với khách.",
+    ),
 }
+_UNVERIFIED_ANSWER = frozenset({"unanswerable", "empty_draft", "tier_a_failed", "no_supported_sentences"})
+_REVIEW_REASONS = frozenset({
+    "guardrail_pre_blocked", "all_chunks_flagged_injection", "injection_detected", "policy_unavailable",
+})
+
+
+def _format_handoff_note(reason: str, customer_text: str, *, include_summary: bool) -> str:
+    # Use the upstream handoff reason; customer text is only a display excerpt.
+    needs_review = reason in _REVIEW_REASONS or reason.startswith(("policy_pre_", "policy_post_"))
+    if needs_review:
+        title = "Yêu cầu cần được xem xét"
+        next_step = "Xem nội dung hội thoại và áp dụng quy định hỗ trợ của workspace trước khi phản hồi."
+    elif reason in _UNVERIFIED_ANSWER:
+        title = "Fin chưa xác minh được câu trả lời"
+        next_step = "Kiểm tra nguồn chính thức trước khi trả lời khách."
+    else:
+        title, next_step = _HANDOFF_COPY.get(reason, (_DEFAULT_HANDOFF_TITLE, _DEFAULT_NEXT_STEP))
+
+    lines = [title]
+    if include_summary:
+        customer_text = " ".join(customer_text.split())
+        if customer_text:
+            excerpt = customer_text if len(customer_text) <= 500 else customer_text[:499].rstrip() + "…"
+            lines.append(f"Tin nhắn của khách: “{excerpt}”")
+    lines.append(f"Gợi ý tiếp nhận: {next_step}")
+    return "\n\n".join(lines)
 
 
 async def ask_clarification(
@@ -156,25 +189,8 @@ async def handoff(
             )
             return
     await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": reason})
-    friendly_reason = REASONS.get(reason, reason)
     handoff_tasks = handoff_tasks_from(task_summaries)
     settings = await _handoff_settings(tenant_id, bot_version.id)
-    if not settings.attach_conversation_summary:
-        task_summaries = []
-    lines = [
-        "🚨 [YÊU CẦU BÀN GIAO CHO NHÂN VIÊN]",
-        f"👤 Khách hỏi: \"{turn_raw_text}\"",
-        f"📝 Lý do bàn giao: {friendly_reason}",
-        "",
-        "🔍 Chi tiết phân tích của AI:",
-    ]
-    if not settings.attach_conversation_summary:
-        lines = lines[:3]
-    for summary in task_summaries:
-        status = "Chuyển tiếp cho người" if summary["status"] == "ESCALATED" else "Đã trả lời"
-        detail = REASONS.get(summary.get("reason"), summary.get("reason") or "")
-        lines.append(f"• Ý định \"{summary['query']}\": {status}" + (f" ({detail})" if detail else ""))
-    lines.append(f"\n🤖 Bot Version: {bot_version.id}")
 
     response = await platform_gateway.send_message({
         "tenant_id": str(tenant_id),
@@ -183,7 +199,7 @@ async def handoff(
         "sender_type": "BOT",
         "sender_id": str(bot_version.id),
         "message_type": "TEXT",
-        "content": "\n".join(lines),
+        "content": _format_handoff_note(reason, turn_raw_text, include_summary=settings.attach_conversation_summary),
     })
     await analytics_store.record_handoff(HandoffRecord(
         id=uuid4(), turn_id=turn_id, conversation_id=conversation_id, tenant_id=tenant_id,

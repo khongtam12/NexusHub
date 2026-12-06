@@ -1,5 +1,6 @@
 import axios, {
   type AxiosError,
+  type AxiosRequestConfig,
   type AxiosResponse,
   type InternalAxiosRequestConfig,
 } from "axios";
@@ -10,6 +11,10 @@ import {
   type SessionEndReason,
 } from "@/lib/session-notice";
 import { PLAN_UPGRADE_REQUIRED_EVENT } from "@/constants/plan-features";
+
+export type NexusRequestConfig = AxiosRequestConfig & {
+  suppressPlanUpgrade?: boolean;
+};
 
 // ─── ApiResponse Wrapper ───
 export interface ApiResponse<T> {
@@ -208,14 +213,9 @@ const apiClient = axios.create({
 });
 
 // ─── Request Interceptor: Tự động gắn X-Tenant-Id ───
-// Uu tien "activeWorkspaceId" (localStorage, ghi DONG BO ngay luc bam doi
-// workspace) truoc "lastActiveTenantId" (Zustand store, chi cap nhat SAU KHI
-// authService.updateActiveTenant() - 2 network round-trip - resolve). Handler
-// doi workspace o dashboard-sidebar.tsx khong await lenh goi do, nen neu uu
-// tien lastActiveTenantId se co khoang trong vai tram ms (hoac mai mai neu
-// request loi) ma header gui tenant CU trong khi UI da hien tenant MOI. Dung
-// dung 1 thu tu uu tien nhu useActiveWorkspace() (hooks/use-active-workspace.ts)
-// dang dung cho ca app de tranh lech pha.
+// After a confirmed switch, activeWorkspaceId is written before navigating
+// to Home. Prefer it over the cached profile, which is refreshed on page load.
+// Keep the same precedence as useActiveWorkspace().
 apiClient.interceptors.request.use((config) => {
   const isAdminRequest = config.url?.startsWith("/admin");
 
@@ -317,6 +317,7 @@ apiClient.interceptors.response.use(
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & {
       _retry?: boolean;
+      suppressPlanUpgrade?: boolean;
     };
 
     // Không xử lý nếu: không phải 401, hoặc là auth endpoint, hoặc đã retry
@@ -360,7 +361,11 @@ apiClient.interceptors.response.use(
         );
       }
 
-      if (blockedPlanRequirement && typeof window !== "undefined") {
+      if (
+        blockedPlanRequirement &&
+        !originalRequest?.suppressPlanUpgrade &&
+        typeof window !== "undefined"
+      ) {
         window.dispatchEvent(
           new CustomEvent(PLAN_UPGRADE_REQUIRED_EVENT, {
             detail: { requirementKey: blockedPlanRequirement },
