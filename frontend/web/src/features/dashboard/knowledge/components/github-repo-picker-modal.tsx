@@ -1,14 +1,27 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, Checkbox, Divider, Form, Input, InputNumber, Modal, Select, TreeSelect } from "antd";
+import {
+  Button,
+  Checkbox,
+  Divider,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Select,
+  TreeSelect,
+} from "antd";
 import { FolderAddOutlined, LockOutlined } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { useKnowledgeFolders } from "@/hooks/use-knowledge-folders";
 import { knowledgeFolderService } from "@/services/knowledge-folder.service";
 import { knowledgeSourceService } from "@/services/knowledge-source.service";
-import { githubConnectionService, type GithubRepoResponse } from "@/services/github-connection.service";
+import {
+  githubConnectionService,
+  type GithubRepoResponse,
+} from "@/services/github-connection.service";
 import { buildFolderTreeData } from "../lib/folder-tree";
 import { MAX_ALLOWED_GITHUB_FILES } from "../lib/github-config";
 
@@ -33,7 +46,11 @@ interface FormValues {
   defaultCopilotEnabled?: boolean;
 }
 
-export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: GithubRepoPickerModalProps) {
+export function GithubRepoPickerModal({
+  connectionId,
+  onClose,
+  onCreated,
+}: GithubRepoPickerModalProps) {
   const [form] = Form.useForm<FormValues>();
   const [repos, setRepos] = useState<GithubRepoResponse[] | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -48,7 +65,9 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
       .listRepos()
       .then(setRepos)
       .catch((err) => {
-        toast.error(err instanceof ApiError ? err.message : "Failed to load repositories");
+        toast.error(
+          err instanceof ApiError ? err.message : "Failed to load repositories",
+        );
         setRepos([]);
       });
   }, []);
@@ -68,13 +87,18 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
     setIsCreatingFolder(true);
     try {
       const parentId = form.getFieldValue("folderId") ?? null;
-      const created = await knowledgeFolderService.createFolder({ parentId, name });
+      const created = await knowledgeFolderService.createFolder({
+        parentId,
+        name,
+      });
       await reloadFolders();
       form.setFieldValue("folderId", created.id);
       setNewFolderName("");
       toast.success(`Folder "${created.name}" created`);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to create folder");
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to create folder",
+      );
     } finally {
       setIsCreatingFolder(false);
     }
@@ -89,8 +113,12 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
         repo,
         branch: values.branch.trim(),
         connectionId,
-        includePatterns: values.includePatterns?.length ? values.includePatterns : undefined,
-        excludePatterns: values.excludePatterns?.length ? values.excludePatterns : undefined,
+        includePatterns: values.includePatterns?.length
+          ? values.includePatterns
+          : undefined,
+        excludePatterns: values.excludePatterns?.length
+          ? values.excludePatterns
+          : undefined,
         pruneMissing: values.pruneMissing ?? false,
         maxFiles: values.maxFiles,
       });
@@ -109,11 +137,15 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
         toast.success("Source created — syncing…");
         onCreated(source.id, runId);
       } catch {
-        toast.warning("Source created, but the first sync failed — retry from Manage sources");
+        toast.warning(
+          "Source created, but the first sync failed — retry from Manage sources",
+        );
         onCreated(source.id);
       }
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to create source");
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to create source",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -134,7 +166,13 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
         form={form}
         layout="vertical"
         onFinish={handleFinish}
-        initialValues={{ contentType: "PUBLIC_ARTICLE", pruneMissing: false, autoPublish: false, defaultFinEnabled: false, defaultCopilotEnabled: false }}
+        initialValues={{
+          contentType: "PUBLIC_ARTICLE",
+          pruneMissing: false,
+          autoPublish: false,
+          defaultFinEnabled: false,
+          defaultCopilotEnabled: false,
+        }}
       >
         <Form.Item
           name="repoKey"
@@ -143,7 +181,11 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
         >
           <Select
             loading={repos === null}
-            placeholder={repos !== null && repos.length === 0 ? "No repositories granted to this App" : "Select a repository"}
+            placeholder={
+              repos !== null && repos.length === 0
+                ? "No repositories granted to this App"
+                : "Select a repository"
+            }
             showSearch
             optionFilterProp="label"
             onChange={handleRepoChange}
@@ -175,22 +217,53 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
           </div>
         )}
 
-        <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: "Enter a name" }]}>
+        <Form.Item
+          name="name"
+          label="Name"
+          rules={[
+            { required: true, whitespace: true, message: "Enter a name" },
+          ]}
+        >
           <Input placeholder="e.g. Internal docs" maxLength={150} />
         </Form.Item>
 
-        <Form.Item name="branch" label="Branch" rules={[{ required: true, whitespace: true, message: "Enter a branch" }]}>
+        <Form.Item
+          name="branch"
+          label="Branch"
+          rules={[
+            { required: true, whitespace: true, message: "Enter a branch" },
+          ]}
+        >
           <Input placeholder="main" />
         </Form.Item>
 
-        <Form.Item name="includePatterns" label="Only sync paths containing (optional)">
-          <Select mode="tags" open={false} placeholder="e.g. .md — press Enter to add" tokenSeparators={[","]} />
+        <Form.Item
+          name="includePatterns"
+          label="Only sync paths containing (optional)"
+        >
+          <Select
+            mode="tags"
+            open={false}
+            placeholder="e.g. .md — press Enter to add"
+            tokenSeparators={[","]}
+          />
         </Form.Item>
-        <Form.Item name="excludePatterns" label="Skip paths containing (optional)">
-          <Select mode="tags" open={false} placeholder="e.g. /vendor/ — press Enter to add" tokenSeparators={[","]} />
+        <Form.Item
+          name="excludePatterns"
+          label="Skip paths containing (optional)"
+        >
+          <Select
+            mode="tags"
+            open={false}
+            placeholder="e.g. /vendor/ — press Enter to add"
+            tokenSeparators={[","]}
+          />
         </Form.Item>
         <Form.Item name="pruneMissing" valuePropName="checked">
-          <Checkbox>Archive articles for files no longer found in the repo on future syncs</Checkbox>
+          <Checkbox>
+            Archive articles for files no longer found in the repo on future
+            syncs
+          </Checkbox>
         </Form.Item>
 
         <Form.Item
@@ -198,7 +271,13 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
           label="Max files per sync (optional)"
           rules={[{ type: "number", min: 1, max: MAX_ALLOWED_GITHUB_FILES }]}
         >
-          <InputNumber className="!w-full" min={1} max={MAX_ALLOWED_GITHUB_FILES} precision={0} placeholder={`Up to ${MAX_ALLOWED_GITHUB_FILES}`} />
+          <InputNumber
+            className="!w-full"
+            min={1}
+            max={MAX_ALLOWED_GITHUB_FILES}
+            precision={0}
+            placeholder={`Up to ${MAX_ALLOWED_GITHUB_FILES}`}
+          />
         </Form.Item>
 
         <Form.Item name="folderId" label="Folder">
@@ -213,7 +292,10 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
               <>
                 {menu}
                 <Divider style={{ margin: "8px 0" }} />
-                <div className="flex gap-2 px-2 pb-2" onKeyDown={(e) => e.stopPropagation()}>
+                <div
+                  className="flex gap-2 px-2 pb-2"
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
                   <Input
                     size="small"
                     placeholder="New folder name"
@@ -237,7 +319,11 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
           />
         </Form.Item>
 
-        <Form.Item name="contentType" label="Creates content of type" rules={[{ required: true }]}>
+        <Form.Item
+          name="contentType"
+          label="Creates content of type"
+          rules={[{ required: true }]}
+        >
           <Select
             options={[
               { value: "PUBLIC_ARTICLE", label: "Public article" },
@@ -252,17 +338,29 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
           <Checkbox>Automatically publish content from this source</Checkbox>
         </Form.Item>
         <div className="-mt-1 mb-4 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2.5 text-xs text-amber-200/90">
-          Nội dung từ nguồn này sẽ được xuất bản và dùng để trả lời khách hàng mà không qua duyệt tay.
+          Content from this source will be published and used to respond to
+          customers without manual approval.
         </div>
 
-        <Form.Item shouldUpdate={(prev, cur) => prev.autoPublish !== cur.autoPublish} className="mb-0">
+        <Form.Item
+          shouldUpdate={(prev, cur) => prev.autoPublish !== cur.autoPublish}
+          className="mb-0"
+        >
           {() =>
             form.getFieldValue("autoPublish") ? (
               <div className="mb-4 flex flex-col gap-1 pl-1">
-                <Form.Item name="defaultFinEnabled" valuePropName="checked" className="mb-0">
+                <Form.Item
+                  name="defaultFinEnabled"
+                  valuePropName="checked"
+                  className="mb-0"
+                >
                   <Checkbox>Enable for Fin (AI agent)</Checkbox>
                 </Form.Item>
-                <Form.Item name="defaultCopilotEnabled" valuePropName="checked" className="mb-0">
+                <Form.Item
+                  name="defaultCopilotEnabled"
+                  valuePropName="checked"
+                  className="mb-0"
+                >
                   <Checkbox>Enable for Copilot</Checkbox>
                 </Form.Item>
               </div>

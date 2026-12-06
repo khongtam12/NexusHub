@@ -26,6 +26,11 @@ public class HelpCenterArticleFeedback {
     @Column(name = "content_id", nullable = false)
     private String contentId;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "content_id", insertable = false, updatable = false,
+            foreignKey = @ForeignKey(name = "fk_hc_feedback_content"))
+    private KnowledgeContent content;
+
     @Column(name = "visitor_id", nullable = false, length = 64)
     private String visitorId;
 

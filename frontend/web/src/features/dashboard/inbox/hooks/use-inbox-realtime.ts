@@ -4,6 +4,7 @@ import { useWebSocket } from "@/hooks/use-websocket";
 import { useSoundNotification } from "@/hooks/use-sound-notification";
 import { useBrowserNotification } from "@/hooks/use-browser-notification";
 import { useMessageToast } from "@/components/notifications/message-toast-provider";
+import { shouldNotifyIncomingCustomer } from "@/components/notifications/incoming-customer-notification";
 import { conversationService, ConversationListItem } from "@/services/conversation.service";
 import { Attachment, Message } from "@/services/message.service";
 import { CardChannel, InboxCategoryInfo } from "../types/inbox.types";
@@ -247,7 +248,7 @@ export function useInboxRealtime({
           });
         }
 
-        if (!isAgentSender) {
+        if (targetId && shouldNotifyIncomingCustomer(incomingData, userId)) {
           playChime();
 
           const targetConv = realConversations.find(

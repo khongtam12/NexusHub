@@ -233,7 +233,7 @@ export function useDashboardOverview() {
           ? finAiDeploymentService.get().catch(() => null)
           : Promise.resolve(null),
         canLoadReports
-          ? reportService.getOverview({ from: sevenDaysAgo, to: today, tz }).catch(() => null)
+          ? reportService.getOverview({ from: sevenDaysAgo, to: today, tz }, { background: true }).catch(() => null)
           : Promise.resolve(null),
       ]);
 

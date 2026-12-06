@@ -1,7 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Checkbox, Divider, Form, Input, InputNumber, Modal, Progress, Select, Steps, TreeSelect, Upload } from "antd";
+import {
+  Button,
+  Checkbox,
+  Divider,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Progress,
+  Select,
+  Steps,
+  TreeSelect,
+  Upload,
+} from "antd";
 import {
   CheckCircleFilled,
   CloseCircleFilled,
@@ -18,11 +31,28 @@ import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { useKnowledgeFolders } from "@/hooks/use-knowledge-folders";
 import { knowledgeFolderService } from "@/services/knowledge-folder.service";
-import { knowledgeSourceService, type ConnectorKind, type CrawlMode } from "@/services/knowledge-source.service";
+import {
+  knowledgeSourceService,
+  type ConnectorKind,
+  type CrawlMode,
+} from "@/services/knowledge-source.service";
 import type { ContentType } from "@/services/knowledge-content.service";
-import { MAX_FILE_SIZE_BYTES, MAX_FILES, useFileUploadQueue, type FileUploadItem } from "../hooks/use-file-upload-queue";
-import { CRAWL_MODE_OPTIONS, MAX_ALLOWED_DEPTH, MAX_ALLOWED_PAGES, buildWebsiteConfig } from "../lib/crawl-config";
-import { buildGithubConfig, MAX_ALLOWED_GITHUB_FILES } from "../lib/github-config";
+import {
+  MAX_FILE_SIZE_BYTES,
+  MAX_FILES,
+  useFileUploadQueue,
+  type FileUploadItem,
+} from "../hooks/use-file-upload-queue";
+import {
+  CRAWL_MODE_OPTIONS,
+  MAX_ALLOWED_DEPTH,
+  MAX_ALLOWED_PAGES,
+  buildWebsiteConfig,
+} from "../lib/crawl-config";
+import {
+  buildGithubConfig,
+  MAX_ALLOWED_GITHUB_FILES,
+} from "../lib/github-config";
 import { buildFolderTreeData } from "../lib/folder-tree";
 
 const { Dragger } = Upload;
@@ -102,7 +132,9 @@ function FileRow({
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        {item.status === "uploading" && <Progress type="circle" percent={item.progress} size={26} />}
+        {item.status === "uploading" && (
+          <Progress type="circle" percent={item.progress} size={26} />
+        )}
 
         {item.status === "done" && (
           <>
@@ -111,7 +143,9 @@ function FileRow({
               type="button"
               className="text-slate-400 hover:text-white"
               title="Preview"
-              onClick={() => window.open(item.url, "_blank", "noopener,noreferrer")}
+              onClick={() =>
+                window.open(item.url, "_blank", "noopener,noreferrer")
+              }
             >
               <EyeOutlined />
             </button>
@@ -121,13 +155,23 @@ function FileRow({
         {item.status === "error" && (
           <>
             <CloseCircleFilled className="text-base text-red-400" />
-            <button type="button" className="text-slate-400 hover:text-white" title="Retry" onClick={onRetry}>
+            <button
+              type="button"
+              className="text-slate-400 hover:text-white"
+              title="Retry"
+              onClick={onRetry}
+            >
               <ReloadOutlined />
             </button>
           </>
         )}
 
-        <button type="button" className="text-slate-500 hover:text-red-400" title="Remove" onClick={onRemove}>
+        <button
+          type="button"
+          className="text-slate-500 hover:text-red-400"
+          title="Remove"
+          onClick={onRemove}
+        >
           <DeleteOutlined />
         </button>
       </div>
@@ -142,13 +186,19 @@ export function CreateSourceModal({
   onCreated,
 }: CreateSourceModalProps) {
   const [form] = Form.useForm<FormValues>();
-  const [connectorKind, setConnectorKind] = useState<ConnectorKind>(initialConnectorKind ?? "WEBSITE_CRAWL");
+  const [connectorKind, setConnectorKind] = useState<ConnectorKind>(
+    initialConnectorKind ?? "WEBSITE_CRAWL",
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { items, addFiles, removeItem, retryItem, reset } = useFileUploadQueue();
+  const { items, addFiles, removeItem, retryItem, reset } =
+    useFileUploadQueue();
 
   const [websiteStep, setWebsiteStep] = useState(0);
   const [crawlMode, setCrawlMode] = useState<CrawlMode>("SINGLE_PAGE");
-  const websiteStepLabels = crawlMode === "SINGLE_PAGE" ? ["URL", "Mode", "Review"] : ["URL", "Mode", "Limits", "Review"];
+  const websiteStepLabels =
+    crawlMode === "SINGLE_PAGE"
+      ? ["URL", "Mode", "Review"]
+      : ["URL", "Mode", "Limits", "Review"];
   const currentStepLabel = websiteStepLabels[websiteStep];
   const isReviewStep = currentStepLabel === "Review";
 
@@ -163,21 +213,30 @@ export function CreateSourceModal({
     setIsCreatingFolder(true);
     try {
       const parentId = form.getFieldValue("folderId") ?? null;
-      const created = await knowledgeFolderService.createFolder({ parentId, name });
+      const created = await knowledgeFolderService.createFolder({
+        parentId,
+        name,
+      });
       await reloadFolders();
       form.setFieldValue("folderId", created.id);
       setNewFolderName("");
       toast.success(`Folder "${created.name}" created`);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to create folder");
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to create folder",
+      );
     } finally {
       setIsCreatingFolder(false);
     }
   };
 
-  const hasPendingUploads = items.some((it) => it.status === "uploading" || it.status === "queued");
+  const hasPendingUploads = items.some(
+    (it) => it.status === "uploading" || it.status === "queued",
+  );
   const doneItems = items.filter((it) => it.status === "done" && it.url);
-  const pdfSubmitDisabled = connectorKind === "PDF_UPLOAD" && (hasPendingUploads || doneItems.length === 0);
+  const pdfSubmitDisabled =
+    connectorKind === "PDF_UPLOAD" &&
+    (hasPendingUploads || doneItems.length === 0);
   const atFileLimit = items.length >= MAX_FILES;
   const totalBytes = items.reduce((sum, it) => sum + it.file.size, 0);
 
@@ -206,7 +265,7 @@ export function CreateSourceModal({
       autoPublish?: boolean;
       defaultFinEnabled?: boolean;
       defaultCopilotEnabled?: boolean;
-    }
+    },
   ): Promise<CreateAndSyncResult> => {
     let created;
     try {
@@ -214,7 +273,10 @@ export function CreateSourceModal({
     } catch (error) {
       return {
         outcome: "createFailed",
-        error: error instanceof ApiError ? error.message : `Could not create source \"${name}\"`,
+        error:
+          error instanceof ApiError
+            ? error.message
+            : `Could not create source \"${name}\"`,
       };
     }
     try {
@@ -225,18 +287,27 @@ export function CreateSourceModal({
     }
   };
 
-  const reportBatchResult = (syncStarted: number, syncFailed: number, createFailed: number) => {
+  const reportBatchResult = (
+    syncStarted: number,
+    syncFailed: number,
+    createFailed: number,
+  ) => {
     if (syncFailed === 0 && createFailed === 0) {
-      toast.success(`${syncStarted} source(s) created. Content checks started in the background.`);
+      toast.success(
+        `${syncStarted} source(s) created. Content checks started in the background.`,
+      );
       return;
     }
     const parts = [`${syncStarted} checks started`];
-    if (syncFailed > 0) parts.push(`${syncFailed} created but could not start checking`);
+    if (syncFailed > 0)
+      parts.push(`${syncFailed} created but could not start checking`);
     if (createFailed > 0) parts.push(`${createFailed} failed to create`);
     if (syncStarted === 0 && createFailed > 0 && syncFailed === 0) {
       toast.error(parts.join(", "));
     } else {
-      toast.warning(`${parts.join(", ")} — retry the content check from Manage sources if needed`);
+      toast.warning(
+        `${parts.join(", ")} — retry the content check from Manage sources if needed`,
+      );
     }
   };
 
@@ -271,21 +342,30 @@ export function CreateSourceModal({
         if (result.outcome === "syncStarted") {
           syncStarted += 1;
           if (result.sourceId && result.runId) {
-            startedRuns.push({ sourceId: result.sourceId, runId: result.runId });
+            startedRuns.push({
+              sourceId: result.sourceId,
+              runId: result.runId,
+            });
           }
-        }
-        else if (result.outcome === "syncFailed") syncFailed += 1;
+        } else if (result.outcome === "syncFailed") syncFailed += 1;
         else {
           createFailed += 1;
           if (result.error) createErrors.push(result.error);
         }
       }
     };
-    await Promise.all(Array.from({ length: Math.min(CREATE_CONCURRENCY, doneItems.length) }, worker));
+    await Promise.all(
+      Array.from(
+        { length: Math.min(CREATE_CONCURRENCY, doneItems.length) },
+        worker,
+      ),
+    );
     setIsSubmitting(false);
 
     if (syncStarted === 0 && syncFailed === 0 && createFailed > 0) {
-      toast.error(createErrors[0] ?? `Failed to create ${createFailed} source(s)`);
+      toast.error(
+        createErrors[0] ?? `Failed to create ${createFailed} source(s)`,
+      );
       return;
     }
     if (createErrors.length > 0) {
@@ -313,7 +393,9 @@ export function CreateSourceModal({
       return;
     }
     if (result.outcome === "syncFailed") {
-      toast.warning("Source created, but the first sync failed — retry from Manage sources");
+      toast.warning(
+        "Source created, but the first sync failed — retry from Manage sources",
+      );
     } else {
       toast.success("Source created — syncing…");
     }
@@ -338,7 +420,9 @@ export function CreateSourceModal({
       return;
     }
     if (result.outcome === "syncFailed") {
-      toast.warning("Source created, but the first sync failed — retry from Manage sources");
+      toast.warning(
+        "Source created, but the first sync failed — retry from Manage sources",
+      );
     } else {
       toast.success("Source created — syncing…");
     }
@@ -374,8 +458,7 @@ export function CreateSourceModal({
     try {
       await form.validateFields(fieldsForStep(currentStepLabel));
       setWebsiteStep((s) => s + 1);
-    } catch {
-    }
+    } catch {}
   };
 
   const handleModalOk = () => {
@@ -400,13 +483,18 @@ export function CreateSourceModal({
       confirmLoading={isSubmitting}
       okButtonProps={{ disabled: pdfSubmitDisabled }}
       cancelButtonProps={{
-        style: connectorKind === "WEBSITE_CRAWL" && websiteStep > 0 ? { marginRight: "auto" } : undefined,
+        style:
+          connectorKind === "WEBSITE_CRAWL" && websiteStep > 0
+            ? { marginRight: "auto" }
+            : undefined,
       }}
       okText={
         connectorKind === "PDF_UPLOAD"
           ? `Create ${doneItems.length || ""} source(s)`.trim()
           : connectorKind === "WEBSITE_CRAWL"
-            ? (isReviewStep ? "Create" : "Next")
+            ? isReviewStep
+              ? "Create"
+              : "Next"
             : "Create"
       }
       footer={(_, { OkBtn, CancelBtn }) =>
@@ -451,14 +539,21 @@ export function CreateSourceModal({
               ) : (
                 <GlobalOutlined className="text-slate-400" />
               )}
-              Source type: <span className="font-medium text-white">{CONNECTOR_LABELS[connectorKind]}</span>
+              Source type:{" "}
+              <span className="font-medium text-white">
+                {CONNECTOR_LABELS[connectorKind]}
+              </span>
             </div>
             <Form.Item name="connectorKind" hidden>
               <Input />
             </Form.Item>
           </>
         ) : (
-          <Form.Item name="connectorKind" label="Source type" rules={[{ required: true }]}>
+          <Form.Item
+            name="connectorKind"
+            label="Source type"
+            rules={[{ required: true }]}
+          >
             <Select
               onChange={(v) => {
                 setConnectorKind(v);
@@ -484,24 +579,46 @@ export function CreateSourceModal({
 
             {}
             <div className={currentStepLabel === "URL" ? "" : "hidden"}>
-              <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: "Enter a name" }]}>
+              <Form.Item
+                name="name"
+                label="Name"
+                rules={[
+                  { required: true, whitespace: true, message: "Enter a name" },
+                ]}
+              >
                 <Input placeholder="e.g. Product handbook" maxLength={150} />
               </Form.Item>
-              <Form.Item name="url" label="URL" rules={[{ required: true, type: "url", message: "Enter a valid URL" }]}>
+              <Form.Item
+                name="url"
+                label="URL"
+                rules={[
+                  { required: true, type: "url", message: "Enter a valid URL" },
+                ]}
+              >
                 <Input placeholder="https://example.com/docs/" />
               </Form.Item>
             </div>
 
             {}
             <div className={currentStepLabel === "Mode" ? "" : "hidden"}>
-              <Form.Item name="mode" label="Crawl mode" rules={[{ required: true }]}>
+              <Form.Item
+                name="mode"
+                label="Crawl mode"
+                rules={[{ required: true }]}
+              >
                 <Select
                   onChange={(v: CrawlMode) => setCrawlMode(v)}
-                  options={CRAWL_MODE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                  options={CRAWL_MODE_OPTIONS.map((o) => ({
+                    value: o.value,
+                    label: o.label,
+                  }))}
                 />
               </Form.Item>
               <div className="rounded-lg border border-white/8 bg-white/[0.03] px-3 py-2.5 text-xs text-slate-400">
-                {CRAWL_MODE_OPTIONS.find((o) => o.value === crawlMode)?.description}
+                {
+                  CRAWL_MODE_OPTIONS.find((o) => o.value === crawlMode)
+                    ?.description
+                }
               </div>
             </div>
 
@@ -512,29 +629,73 @@ export function CreateSourceModal({
                   <Form.Item
                     name="maxPages"
                     label="Max pages"
-                    rules={[{ required: true, type: "number", min: 1, max: MAX_ALLOWED_PAGES }]}
+                    rules={[
+                      {
+                        required: true,
+                        type: "number",
+                        min: 1,
+                        max: MAX_ALLOWED_PAGES,
+                      },
+                    ]}
                   >
-                    <InputNumber className="!w-full" min={1} max={MAX_ALLOWED_PAGES} precision={0} />
+                    <InputNumber
+                      className="!w-full"
+                      min={1}
+                      max={MAX_ALLOWED_PAGES}
+                      precision={0}
+                    />
                   </Form.Item>
                   {crawlMode === "CRAWL" && (
                     <Form.Item
                       name="maxDepth"
                       label="Max depth"
-                      rules={[{ required: true, type: "number", min: 0, max: MAX_ALLOWED_DEPTH }]}
+                      rules={[
+                        {
+                          required: true,
+                          type: "number",
+                          min: 0,
+                          max: MAX_ALLOWED_DEPTH,
+                        },
+                      ]}
                     >
-                      <InputNumber className="!w-full" min={0} max={MAX_ALLOWED_DEPTH} precision={0} />
+                      <InputNumber
+                        className="!w-full"
+                        min={0}
+                        max={MAX_ALLOWED_DEPTH}
+                        precision={0}
+                      />
                     </Form.Item>
                   )}
                 </div>
                 <div className="-mt-2 mb-4 text-xs text-slate-500">
-                  Hard limit: up to {MAX_ALLOWED_PAGES} pages{crawlMode === "CRAWL" ? `, max depth ${MAX_ALLOWED_DEPTH}` : ""}.
+                  Hard limit: up to {MAX_ALLOWED_PAGES} pages
+                  {crawlMode === "CRAWL"
+                    ? `, max depth ${MAX_ALLOWED_DEPTH}`
+                    : ""}
+                  .
                 </div>
 
-                <Form.Item name="includePatterns" label="Only crawl URLs containing (optional)">
-                  <Select mode="tags" open={false} placeholder="e.g. /docs/ — press Enter to add" tokenSeparators={[","]} />
+                <Form.Item
+                  name="includePatterns"
+                  label="Only crawl URLs containing (optional)"
+                >
+                  <Select
+                    mode="tags"
+                    open={false}
+                    placeholder="e.g. /docs/ — press Enter to add"
+                    tokenSeparators={[","]}
+                  />
                 </Form.Item>
-                <Form.Item name="excludePatterns" label="Skip URLs containing (optional)">
-                  <Select mode="tags" open={false} placeholder="e.g. /blog/ — press Enter to add" tokenSeparators={[","]} />
+                <Form.Item
+                  name="excludePatterns"
+                  label="Skip URLs containing (optional)"
+                >
+                  <Select
+                    mode="tags"
+                    open={false}
+                    placeholder="e.g. /blog/ — press Enter to add"
+                    tokenSeparators={[","]}
+                  />
                 </Form.Item>
 
                 <Form.Item name="pruneMissing" valuePropName="checked">
@@ -561,16 +722,19 @@ export function CreateSourceModal({
                 <InboxOutlined />
               </p>
               <p className="text-sm text-slate-300">
-                {atFileLimit ? `Maximum ${MAX_FILES} files reached` : "Click or drag PDF files to this area"}
+                {atFileLimit
+                  ? `Maximum ${MAX_FILES} files reached`
+                  : "Click or drag PDF files to this area"}
               </p>
               <p className="text-xs text-slate-500">
-                Each file becomes its own source, named after the file — up to {MAX_FILES} files, {MAX_FILE_SIZE_LABEL}{" "}
-                each.
+                Each file becomes its own source, named after the file — up to{" "}
+                {MAX_FILES} files, {MAX_FILE_SIZE_LABEL} each.
               </p>
             </Dragger>
             <p className="mt-2 text-xs leading-relaxed text-slate-400">
-              Choose a PDF with selectable text when possible. For scans or tables, turn off automatic publishing
-              and review the extracted content against the original before using it in Fin or Copilot.
+              Choose a PDF with selectable text when possible. For scans or
+              tables, turn off automatic publishing and review the extracted
+              content against the original before using it in Fin or Copilot.
             </p>
 
             {items.length > 0 && (
@@ -579,7 +743,11 @@ export function CreateSourceModal({
                   <span>
                     {items.length}/{MAX_FILES} files · {formatBytes(totalBytes)}
                   </span>
-                  <button type="button" className="text-slate-400 hover:text-white" onClick={reset}>
+                  <button
+                    type="button"
+                    className="text-slate-400 hover:text-white"
+                    onClick={reset}
+                  >
                     Clear all
                   </button>
                 </div>
@@ -600,39 +768,92 @@ export function CreateSourceModal({
 
         {connectorKind === "GITHUB" && (
           <>
-            <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: "Enter a name" }]}>
+            <Form.Item
+              name="name"
+              label="Name"
+              rules={[
+                { required: true, whitespace: true, message: "Enter a name" },
+              ]}
+            >
               <Input placeholder="e.g. Docs repo" maxLength={150} />
             </Form.Item>
             <div className="grid grid-cols-2 gap-3">
-              <Form.Item name="owner" label="Owner" rules={[{ required: true, whitespace: true, message: "Enter the repo owner" }]}>
+              <Form.Item
+                name="owner"
+                label="Owner"
+                rules={[
+                  {
+                    required: true,
+                    whitespace: true,
+                    message: "Enter the repo owner",
+                  },
+                ]}
+              >
                 <Input placeholder="octocat" />
               </Form.Item>
-              <Form.Item name="repo" label="Repository" rules={[{ required: true, whitespace: true, message: "Enter the repo name" }]}>
+              <Form.Item
+                name="repo"
+                label="Repository"
+                rules={[
+                  {
+                    required: true,
+                    whitespace: true,
+                    message: "Enter the repo name",
+                  },
+                ]}
+              >
                 <Input placeholder="hello-world" />
               </Form.Item>
             </div>
-            <Form.Item name="branch" label="Branch" rules={[{ required: true, whitespace: true, message: "Enter a branch" }]}>
+            <Form.Item
+              name="branch"
+              label="Branch"
+              rules={[
+                { required: true, whitespace: true, message: "Enter a branch" },
+              ]}
+            >
               <Input placeholder="main" />
             </Form.Item>
             <div className="mb-4 rounded-lg border border-white/8 bg-white/[0.03] px-3 py-2.5 text-xs text-slate-400">
-              Public repositories only. Syncs Markdown files (.md, .mdx by default) and skips unchanged files
-              automatically.
+              Public repositories only. Syncs Markdown files (.md, .mdx by
+              default) and skips unchanged files automatically.
             </div>
 
-            <Form.Item name="includePatterns" label="Only sync paths containing (optional)">
-              <Select mode="tags" open={false} placeholder="e.g. .md — press Enter to add" tokenSeparators={[","]} />
+            <Form.Item
+              name="includePatterns"
+              label="Only sync paths containing (optional)"
+            >
+              <Select
+                mode="tags"
+                open={false}
+                placeholder="e.g. .md — press Enter to add"
+                tokenSeparators={[","]}
+              />
             </Form.Item>
-            <Form.Item name="excludePatterns" label="Skip paths containing (optional)">
-              <Select mode="tags" open={false} placeholder="e.g. /vendor/ — press Enter to add" tokenSeparators={[","]} />
+            <Form.Item
+              name="excludePatterns"
+              label="Skip paths containing (optional)"
+            >
+              <Select
+                mode="tags"
+                open={false}
+                placeholder="e.g. /vendor/ — press Enter to add"
+                tokenSeparators={[","]}
+              />
             </Form.Item>
             <Form.Item name="pruneMissing" valuePropName="checked">
-              <Checkbox>Archive articles for files no longer found in the repo on future syncs</Checkbox>
+              <Checkbox>
+                Archive articles for files no longer found in the repo on future
+                syncs
+              </Checkbox>
             </Form.Item>
 
             <Form.Item
               name="maxFiles"
               label="Max files per sync (optional)"
-              rules={[{ type: "number", min: 1, max: MAX_ALLOWED_GITHUB_FILES }]}
+              rules={[
+                { type: "number", min: 1, max: MAX_ALLOWED_GITHUB_FILES },
+              ]}
             >
               <InputNumber
                 className="!w-full"
@@ -646,7 +867,11 @@ export function CreateSourceModal({
         )}
 
         {}
-        <div className={connectorKind === "WEBSITE_CRAWL" && !isReviewStep ? "hidden" : ""}>
+        <div
+          className={
+            connectorKind === "WEBSITE_CRAWL" && !isReviewStep ? "hidden" : ""
+          }
+        >
           {connectorKind === "WEBSITE_CRAWL" && (
             <Form.Item shouldUpdate className="mb-4">
               {() => {
@@ -654,13 +879,21 @@ export function CreateSourceModal({
                 const config = buildWebsiteConfig(values as FormValues);
                 return (
                   <div className="rounded-lg border border-white/8 bg-white/[0.03] px-3 py-2.5 text-xs text-slate-300">
-                    <div className="mb-1 font-medium text-slate-200">{values.name}</div>
+                    <div className="mb-1 font-medium text-slate-200">
+                      {values.name}
+                    </div>
                     <div className="truncate text-slate-400">{config.url}</div>
                     <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-slate-500">
                       <span>Mode: {config.mode ?? "SINGLE_PAGE"}</span>
-                      {config.maxPages != null && <span>Max {config.maxPages} pages</span>}
-                      {config.maxDepth != null && <span>Depth {config.maxDepth}</span>}
-                      {config.pruneMissing && <span>Auto-archive missing pages</span>}
+                      {config.maxPages != null && (
+                        <span>Max {config.maxPages} pages</span>
+                      )}
+                      {config.maxDepth != null && (
+                        <span>Depth {config.maxDepth}</span>
+                      )}
+                      {config.pruneMissing && (
+                        <span>Auto-archive missing pages</span>
+                      )}
                     </div>
                   </div>
                 );
@@ -680,10 +913,15 @@ export function CreateSourceModal({
                 <>
                   {menu}
                   {folders.length === 0 && (
-                    <div className="px-2 py-3 text-center text-xs text-slate-500">No folders yet — create one below</div>
+                    <div className="px-2 py-3 text-center text-xs text-slate-500">
+                      No folders yet — create one below
+                    </div>
                   )}
                   <Divider style={{ margin: "8px 0" }} />
-                  <div className="flex gap-2 px-2 pb-2" onKeyDown={(e) => e.stopPropagation()}>
+                  <div
+                    className="flex gap-2 px-2 pb-2"
+                    onKeyDown={(e) => e.stopPropagation()}
+                  >
                     <Input
                       size="small"
                       placeholder="New folder name"
@@ -707,10 +945,16 @@ export function CreateSourceModal({
             />
           </Form.Item>
           <div className="-mt-3 mb-4 text-xs text-slate-500">
-            {connectorKind === "PDF_UPLOAD" ? "Applies to every file created in this batch." : "Applies to this source."}
+            {connectorKind === "PDF_UPLOAD"
+              ? "Applies to every file created in this batch."
+              : "Applies to this source."}
           </div>
 
-          <Form.Item name="contentType" label="Creates content of type" rules={[{ required: true }]}>
+          <Form.Item
+            name="contentType"
+            label="Creates content of type"
+            rules={[{ required: true }]}
+          >
             <Select
               options={[
                 { value: "PUBLIC_ARTICLE", label: "Public article" },
@@ -721,21 +965,37 @@ export function CreateSourceModal({
           </Form.Item>
 
           {}
-          <Form.Item name="autoPublish" valuePropName="checked" className="mb-1">
+          <Form.Item
+            name="autoPublish"
+            valuePropName="checked"
+            className="mb-1"
+          >
             <Checkbox>Automatically publish content from this source</Checkbox>
           </Form.Item>
           <div className="-mt-1 mb-4 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2.5 text-xs text-amber-200/90">
-            Nội dung từ nguồn này sẽ được xuất bản và dùng để trả lời khách hàng mà không qua duyệt tay.
+            Content from this source will be published and used to respond to
+            customers without manual approval.
           </div>
 
-          <Form.Item shouldUpdate={(prev, cur) => prev.autoPublish !== cur.autoPublish} className="mb-0">
+          <Form.Item
+            shouldUpdate={(prev, cur) => prev.autoPublish !== cur.autoPublish}
+            className="mb-0"
+          >
             {() =>
               form.getFieldValue("autoPublish") ? (
                 <div className="mb-4 flex flex-col gap-1 pl-1">
-                  <Form.Item name="defaultFinEnabled" valuePropName="checked" className="mb-0">
+                  <Form.Item
+                    name="defaultFinEnabled"
+                    valuePropName="checked"
+                    className="mb-0"
+                  >
                     <Checkbox>Enable for Fin (AI agent)</Checkbox>
                   </Form.Item>
-                  <Form.Item name="defaultCopilotEnabled" valuePropName="checked" className="mb-0">
+                  <Form.Item
+                    name="defaultCopilotEnabled"
+                    valuePropName="checked"
+                    className="mb-0"
+                  >
                     <Checkbox>Enable for Copilot</Checkbox>
                   </Form.Item>
                 </div>

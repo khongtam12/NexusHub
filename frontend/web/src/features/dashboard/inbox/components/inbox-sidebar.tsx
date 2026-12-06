@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Can } from "@/components/auth/can";
 import { usePermissions, type UserPermissionState } from "@/hooks/use-permissions";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
@@ -134,17 +134,16 @@ export function InboxSidebar({ inboxCategory, onSelectCategory, user, realtimeRe
               {!collapsedSections[section.key] && (
                 <div className="space-y-0.5 animate-in fade-in duration-150 min-w-0">
                   {section.items
-                    .filter((item) => matchesQuery(item.label))
+                    .filter((item) => !item.comingSoon && matchesQuery(item.label))
                     .map((item) => (
                       <Can key={item.id} permission={item.permission} user={user}>
                         <SidebarNavItem
                           label={item.label}
-                          count={item.countKey && !item.comingSoon ? summaryData?.counts?.[item.countKey] || 0 : undefined}
+                          count={item.countKey ? summaryData?.counts?.[item.countKey] || 0 : undefined}
                           isActive={isSameInboxCategory(inboxCategory, item.category)}
                           onClick={() => onSelectCategory(item.category)}
                           icon={item.icon}
                           badgeColor={item.badgeColor}
-                          comingSoon={item.comingSoon}
                         />
                       </Can>
                     ))}
@@ -230,7 +229,6 @@ interface SidebarNavItemProps {
   onClick: () => void;
   icon?: string;
   badgeColor?: string;
-  comingSoon?: boolean;
 }
 
 function SidebarNavItem({
@@ -240,27 +238,7 @@ function SidebarNavItem({
   onClick,
   icon,
   badgeColor = "bg-white/5 text-slate-400 border border-white/5",
-  comingSoon = false,
 }: SidebarNavItemProps) {
-  if (comingSoon) {
-    return (
-      <button
-        type="button"
-        disabled
-        title={`${label} — coming soon`}
-        className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium min-w-0 cursor-not-allowed text-slate-500/75"
-      >
-        <div className="flex items-center gap-2 truncate min-w-0">
-          {icon && <span className="text-[11px] shrink-0 opacity-45">{icon}</span>}
-          <span className="truncate">{label}</span>
-        </div>
-        <span className="shrink-0 ml-1.5 text-[10px] font-medium text-slate-600">
-          Soon
-        </span>
-      </button>
-    );
-  }
-
   return (
     <button
       type="button"
