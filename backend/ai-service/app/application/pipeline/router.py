@@ -133,16 +133,24 @@ def _build_route_prompt(data: RouterInput, grouped_examples: dict[str, list[str]
     refs_block = "\n".join(ref_lines) or "(không có)"
     return (
         "Phân rã tin nhắn khách hàng thành các task.\n"
-        '- track=info: câu hỏi kiến thức, chính sách hoặc hướng dẫn chung từ tài liệu KB '
-        '— KHÔNG khớp tool tra cứu trực tiếp nào bên dưới. task="NONE", '
-        '"query" là tóm tắt ngắn chủ đề câu hỏi.\n'
-        "- track=read: tra cứu dữ liệu thực tế hoặc dữ liệu động từ hệ thống của doanh nghiệp "
-        "thông qua đúng 1 tool trong danh sách dưới (cả dữ liệu cá nhân của khách lẫn dữ liệu "
-        'công khai có tool tương ứng). Bắt buộc map đúng 1 tool trong danh sách dưới, hoặc "unknown" nếu không khớp.\n'
+        "- track=info: câu hỏi kiến thức sản phẩm, bảng giá niêm yết, hạn mức gói, chính sách, FAQ hoặc hướng dẫn chung "
+        "từ tài liệu KB — KHÔNG thuộc đúng phạm vi đối tượng/dịch vụ của một tool cụ thể bên dưới. "
+        'task="NONE", "query" là tóm tắt ngắn chủ đề câu hỏi. '
+        'Nếu không có tool nào khớp đúng miền nghiệp vụ của câu hỏi kiến thức chung, bắt buộc chọn track=info (KHÔNG chọn read + "unknown").\n'
+        "- track=read: tra cứu dữ liệu thực tế hoặc dữ liệu động từ hệ thống của doanh nghiệp thông qua đúng 1 tool "
+        "trong danh sách dưới KHI đối tượng khách hỏi khớp đúng phạm vi mô tả của tool đó BẤT KỂ NGÔN NGỮ "
+        "(khớp theo ngữ nghĩa đa ngôn ngữ: ví dụ khách hỏi bằng tiếng Việt/Nhật/Pháp về 'chính sách vận chuyển', 'chính sách đổi trả', 'giờ mở cửa' "
+        "vẫn PHẢI chọn đúng tool có mô tả tiếng Anh về shipping policy / return policy / hours of operation; "
+        "ngược lại, KHÔNG ép câu hỏi sản phẩm/bảng giá SaaS không thuộc cửa hàng vào tool của miền khác). "
+        'Chỉ chọn track=read với task="unknown" khi khách yêu cầu tra cứu dữ liệu riêng của cá nhân/workspace '
+        "hoặc trạng thái giao dịch thực tế (đơn hàng của tôi, hóa đơn, số chỗ workspace đang dùng...) mà danh sách dưới chưa có tool tương ứng.\n"
+        "- Khi điền tham số tìm kiếm (như `query`) cho một tool có mô tả/ví dụ bằng tiếng Anh (hoặc ngôn ngữ khác), "
+        "hãy viết giá trị tham số đó bằng ngôn ngữ của tool (ví dụ tiếng Anh) để hệ thống bên ngoài truy vấn chính xác hơn.\n"
         "- track=action: yêu cầu thay đổi dữ liệu hoặc thực hiện thao tác nghiệp vụ. Bắt buộc map đúng 1 "
         'tool trong danh sách dưới, hoặc "unknown".\n'
         "Hỏi cách thực hiện là info; yêu cầu thực hiện thay là action. "
-        "Ưu tiên chọn track=read nếu câu hỏi khớp rõ ràng với mô tả/tham số của 1 tool trong danh sách bên dưới.\n\n"
+        "Với câu hỏi gộp nhiều ý (vừa hỏi thông tin gói/chính sách chung vừa hỏi dữ liệu riêng hoặc thao tác), "
+        "hãy tách thành từng task riêng tương ứng (info + read/action) để không bỏ sót phần thông tin có thể trả lời từ tài liệu.\n\n"
         f"Danh sách tool (track read/action):\n{tools_block}\n\n"
         f"Task đang mở từ trước:\n{open_tasks_block}\n\n"
         f"Lịch sử hội thoại gần nhất:\n{history_block}\n\n"

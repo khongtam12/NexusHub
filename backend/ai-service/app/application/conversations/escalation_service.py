@@ -4,6 +4,7 @@ import logging
 from typing import Any
 from uuid import UUID, uuid4
 
+from app.application.conversations.language import localize_system_message
 from app.application.conversations.tracing import now
 from app.application import deployment_control
 from app.bot_version import BotVersionConfig
@@ -110,14 +111,31 @@ async def ask_clarification(
     ))[:4]
     remaining = max_attempts - count
     suffix = f" Bạn còn {remaining} lần làm rõ." if remaining else " Đây là lần làm rõ cuối trước khi chuyển nhân viên."
+    en_suffix = (
+        f" You have {remaining} clarification attempt(s) left."
+        if remaining
+        else " This is the final clarification before I transfer you to a support agent."
+    )
     if suggestions:
-        content = (
+        vi_content = (
             f"Tôi chưa tìm được câu trả lời chính xác cho: \"{turn_raw_text}\".{suffix}\n\n"
             "Bạn có thể hỏi cụ thể hơn về một trong các chủ đề sau:\n"
             + "\n".join(f"• {item}" for item in suggestions)
         )
+        en_content = (
+            f"I couldn't find an exact answer for: \"{turn_raw_text}\".{en_suffix}\n\n"
+            "Could you be more specific about one of these topics:\n"
+            + "\n".join(f"• {item}" for item in suggestions)
+        )
     else:
-        content = f"Tôi chưa tìm được câu trả lời chính xác cho câu hỏi của bạn.{suffix} Bạn có thể mô tả cụ thể hơn không?"
+        vi_content = f"Tôi chưa tìm được câu trả lời chính xác cho câu hỏi của bạn.{suffix} Bạn có thể mô tả cụ thể hơn không?"
+        en_content = f"I couldn't find an exact answer to your question.{en_suffix} Could you share a bit more detail?"
+
+    content = await localize_system_message(
+        customer_text=turn_raw_text,
+        vi_text=vi_content,
+        en_fallback=en_content,
+    )
 
     current_mode = await deployment_control.resolve_mode(
         tenant_id, bot_version.id, deployment.channel_type, deployment.channel_id
@@ -221,6 +239,11 @@ async def handoff(
             conversation_id, {"toStatus": "PENDING_AGENT", "trigger": "LOW_AI_CONFIDENCE", "reason": reason}
         )
         if settings.customer_message_enabled:
+            localized_handoff_msg = await localize_system_message(
+                customer_text=turn_raw_text,
+                vi_text=settings.customer_message,
+                en_fallback="I'm transferring your conversation to a human support agent who will assist you shortly.",
+            )
             await platform_gateway.send_message({
                 "tenant_id": str(tenant_id),
                 "conversation_id": conversation_id,
@@ -228,6 +251,6 @@ async def handoff(
                 "sender_type": "BOT",
                 "sender_id": str(bot_version.id),
                 "message_type": "TEXT",
-                "content": settings.customer_message,
+                "content": localized_handoff_msg,
                 "payload": {"handoffNotice": True, "reason": reason},
             })
