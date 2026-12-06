@@ -1,4 +1,4 @@
-import { apiClient, type ApiResponse } from "./api";
+import { apiClient, type ApiResponse, type NexusRequestConfig } from "./api";
 
 export interface ReportQuery {
   from: string;
@@ -122,13 +122,13 @@ function toParams(query: ReportQuery): URLSearchParams {
 }
 
 class ReportService {
-  private async get<T>(path: string, query: ReportQuery): Promise<T> {
-    const res = await apiClient.get<ApiResponse<T>>(`/reports/${path}?${toParams(query).toString()}`);
+  private async get<T>(path: string, query: ReportQuery, config?: NexusRequestConfig): Promise<T> {
+    const res = await apiClient.get<ApiResponse<T>>(`/reports/${path}?${toParams(query).toString()}`, config);
     return res.data.data;
   }
 
-  getOverview(query: ReportQuery): Promise<ReportOverview> {
-    return this.get("overview", query);
+  getOverview(query: ReportQuery, options?: { background?: boolean }): Promise<ReportOverview> {
+    return this.get("overview", query, { suppressPlanUpgrade: options?.background });
   }
 
   getVolume(query: ReportQuery): Promise<ReportVolume> {

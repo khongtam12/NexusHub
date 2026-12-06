@@ -6,6 +6,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useWebSocket } from "@/hooks/use-websocket";
 import { useSoundNotification } from "@/hooks/use-sound-notification";
 import { useBrowserNotification } from "@/hooks/use-browser-notification";
+import { shouldNotifyIncomingCustomer } from "@/components/notifications/incoming-customer-notification";
 import {
   MessageToastProvider,
   useMessageToast,
@@ -53,19 +54,7 @@ function GlobalRealtimeNotificationListener() {
 
       if (payload.type === "message.created" && payload.data) {
         const data = payload.data;
-        const senderType = String(
-          data.senderType || data.sender_type || "",
-        ).toUpperCase();
-        const isInternal = Boolean(data.isInternal || data.is_internal);
-        const isAgentSender =
-          senderType === "AGENT" ||
-          senderType === "SYSTEM" ||
-          senderType === "AI" ||
-          (currentUserId !== "" &&
-            String(data.senderId || data.sender_id || "") === currentUserId);
-        if (isAgentSender || isInternal) {
-          return;
-        }
+        if (!shouldNotifyIncomingCustomer(data, currentUserId)) return;
 
         const conversationId = String(
           payload.scopeId || data.conversationId || data.conversation_id || "",

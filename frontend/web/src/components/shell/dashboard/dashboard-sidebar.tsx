@@ -160,6 +160,28 @@ export function DashboardSidebar() {
   const [workspaces, setWorkspaces] = useState<{ id: string; name: string; status?: string }[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>("");
   const [workspaceSubmenuOpen, setWorkspaceSubmenuOpen] = useState(false);
+  const [switchingWorkspaceId, setSwitchingWorkspaceId] = useState<string | null>(null);
+  const [workspaceSwitchError, setWorkspaceSwitchError] = useState<string | null>(null);
+
+  const handleWorkspaceSwitch = async (tenantId: string) => {
+    if (switchingWorkspaceId) return;
+    setWorkspaceSwitchError(null);
+    if (tenantId === activeWorkspaceId) {
+      setWorkspaceSubmenuOpen(false);
+      return;
+    }
+
+    setSwitchingWorkspaceId(tenantId);
+    try {
+      await authService.persistActiveTenant(tenantId);
+      localStorage.setItem("activeWorkspaceId", tenantId);
+      // Bootstrap the new workspace at Home, not on the old workspace's page.
+      window.location.replace("/dashboard");
+    } catch {
+      setWorkspaceSwitchError("Couldn't switch workspaces. Please try again.");
+      setSwitchingWorkspaceId(null);
+    }
+  };
 
   const awayMode = useAgentAvailabilityStore((state) => state.status === "AWAY");
   const awayUpdating = useAgentAvailabilityStore((state) => state.updating);
@@ -172,10 +194,12 @@ export function DashboardSidebar() {
   // Fetch workspaces from the backend dynamically when the user logs in / profile loads
   useEffect(() => {
     if (!cachedUser?.id) return;
+    let cancelled = false;
 
     const fetchWorkspaces = async () => {
       try {
         const data = await workspaceService.getWorkspacesByUserId(cachedUser.id);
+        if (cancelled) return;
         if (data && data.length > 0) {
           const list = data.map((ws) => ({ id: ws.id!, name: ws.name, status: ws.status }));
           setWorkspaces(list);
@@ -205,6 +229,9 @@ export function DashboardSidebar() {
     };
 
     fetchWorkspaces();
+    return () => {
+      cancelled = true;
+    };
   }, [cachedUser?.id, cachedUser?.lastActiveTenantId, router]);
 
   // Listen to storage events so changes in the standalone page reflect here immediately if they are open in different tabs
@@ -465,29 +492,18 @@ export function DashboardSidebar() {
                           : "opacity-0 translate-x-2 invisible pointer-events-none"
                       ].join(" ")}
                     >
+                      {workspaceSwitchError && (
+                        <p role="alert" className="px-4 py-2 text-sm text-red-300">
+                          {workspaceSwitchError}
+                        </p>
+                      )}
                       {workspaces.map((ws) => (
                         <button
                           key={ws.id}
                           type="button"
-                          onClick={() => {
-                            if (ws.id === activeWorkspaceId) {
-                              setWorkspaceSubmenuOpen(false);
-                              return;
-                            }
-                            setActiveWorkspaceId(ws.id);
-                            localStorage.setItem("activeWorkspaceId", ws.id);
-                            if (cachedUser) {
-                              useAuthStore.getState().setUser({
-                                ...cachedUser,
-                                lastActiveTenantId: ws.id,
-                              });
-                            }
-                            setWorkspaceSubmenuOpen(false);
-                            // Persist active workspace & refresh permissions before notifying listeners
-                            void authService.updateActiveTenant(ws.id).finally(() => {
-                              window.dispatchEvent(new Event("workspace-changed"));
-                            });
-                          }}
+                          disabled={switchingWorkspaceId !== null}
+                          aria-busy={switchingWorkspaceId === ws.id}
+                          onClick={() => void handleWorkspaceSwitch(ws.id)}
                           className="flex w-full items-center justify-between px-4 py-2 text-left text-[14px] text-white hover:bg-white/5 transition"
                         >
                           <span className="flex items-center gap-2 min-w-0">

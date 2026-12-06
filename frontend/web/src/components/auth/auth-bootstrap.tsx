@@ -19,20 +19,35 @@ export function AuthBootstrap() {
     if (initialized) return;
 
     let active = true;
+    const controller = new AbortController();
+    const isDashboard = /^\/dashboard(?:\/|$)/.test(window.location.pathname);
 
     const bootstrap = async () => {
       setLoading(true);
       setError(null);
 
       try {
-        const user = await authService.getCurrentUser();
+        const user = await authService.getCurrentUser({
+          allowCachedOnError: !isDashboard,
+          signal: controller.signal,
+        });
         if (!active) return;
 
         if (user) {
+          if (isDashboard) {
+            // /auth/me resolves role, member ID and permissions for this tenant.
+            if (user.lastActiveTenantId) {
+              localStorage.setItem("activeWorkspaceId", user.lastActiveTenantId);
+            } else {
+              localStorage.removeItem("activeWorkspaceId");
+            }
+          }
           return;
         }
 
         clearUser();
+      } catch {
+        if (active) setError("Couldn't verify your workspace session. Please try again.");
       } finally {
         if (active) {
           setLoading(false);
@@ -45,6 +60,7 @@ export function AuthBootstrap() {
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [initialized, setLoading, setInitialized, clearUser, setError]);
 
