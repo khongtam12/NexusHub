@@ -39,6 +39,7 @@ from app.application.conversations.escalation_service import ask_clarification, 
 from app.application.conversations.runtime_routing import ensure_mode_ownership
 from app.application import deployment_control
 from app.domain.deployment import DeploymentMode, RuntimeDeploymentContext
+from app.domain.integrations import ToolIdentityPolicy
 from app.application.conversations.models import TaskOutcome
 from app.application.conversations.tracing import now, traced
 
@@ -400,7 +401,7 @@ async def _run_pipeline(
                 ),
             )
         logger.info(
-            "routing task to _process_info_task: track=%s task=%s query=%r tenant_id=%s",
+            "dispatching routed task: track=%s task=%s query=%r tenant_id=%s",
             task.track, task.task, task.query, tenant_id
         )
         extracted_task_refs: list[dict[str, str]] = []
@@ -518,21 +519,78 @@ async def _run_pipeline(
             summary = await _traced(execute_read, turn_id=turn_id, tenant_id=tenant_id,
                                     bot_version_id=bot_version.id, task_id=task_id,
                                     span_type=SpanType.TOOL_CALL, input_obj={"tool": task.task})
-            failed = summary["outcome"] == "unavailable"
-            blocked = summary["outcome"].startswith("policy_")
-            clarifying = summary["outcome"] == "clarify"
-            if clarifying:
-                pending_tool_needs_info = True
-            read_task_status = (
-                TaskStatus.ESCALATED if blocked
-                else TaskStatus.FAILED if failed
-                else TaskStatus.NEEDS_INFO if clarifying
-                else TaskStatus.DONE
-            )
-            outcome = _TaskOutcome(result=TaskResultForAssembly(task_id=task_id,
-                                   status=read_task_status.value,
-                                   result_or_hedge="" if blocked else message, citations=[]),
-                                   reason=summary["outcome"] if blocked else "ticket_read_unavailable" if failed else "missing_tool_params" if clarifying else None, sources=[])
+            read_outcome = summary["outcome"]
+            kb_fallback_outcome: _TaskOutcome | None = None
+            if (
+                read_outcome == "empty"
+                and task.task in active_tenant_tools
+                and active_tenant_tools[task.task].tool.identity_policy == ToolIdentityPolicy.PUBLIC_READ
+            ):
+                logger.info(
+                    "public_read tool %s returned empty; attempting knowledge fallback for task %s",
+                    task.task, task_id,
+                )
+                kb_task = task.model_copy(
+                    update={
+                        "track": Track.INFO,
+                        "task": None,
+                        "query": task.query or gp_output.redacted_text,
+                    }
+                )
+                try:
+                    candidate = await _process_info_task(
+                        kb_task,
+                        task_id,
+                        gp_output.redacted_text,
+                        turn_id,
+                        bot_version,
+                        tenant_id,
+                        conversation_id=conversation_id,
+                        recent_messages=recent_messages or [],
+                    )
+                    if candidate.result.status == TaskStatus.DONE.value:
+                        kb_fallback_outcome = _TaskOutcome(
+                            result=candidate.result,
+                            reason="kb_fallback_from_empty_public_tool",
+                            sources=candidate.sources,
+                        )
+                        logger.info(
+                            "knowledge fallback succeeded for task %s (tool=%s, citations=%d)",
+                            task_id, task.task, len(candidate.result.citations),
+                        )
+                except Exception:
+                    logger.exception("knowledge fallback crashed for task %s", task_id)
+
+            if kb_fallback_outcome is not None:
+                outcome = kb_fallback_outcome
+            else:
+                failed = read_outcome == "unavailable"
+                blocked = read_outcome.startswith("policy_")
+                clarifying = read_outcome == "clarify"
+                if clarifying:
+                    pending_tool_needs_info = True
+                read_task_status = (
+                    TaskStatus.ESCALATED if blocked
+                    else TaskStatus.FAILED if failed
+                    else TaskStatus.NEEDS_INFO if clarifying
+                    else TaskStatus.DONE
+                )
+                outcome = _TaskOutcome(
+                    result=TaskResultForAssembly(
+                        task_id=task_id,
+                        status=read_task_status.value,
+                        result_or_hedge="" if blocked else message,
+                        citations=[],
+                    ),
+                    reason=(
+                        read_outcome if blocked
+                        else "ticket_read_unavailable" if failed
+                        else "missing_tool_params" if clarifying
+                        else "public_tool_empty" if read_outcome == "empty"
+                        else None
+                    ),
+                    sources=[],
+                )
         else:
             reason = ("protected_tool_params" if task.missing_params and gp_output.pii_flags else
                       "missing_tool_params" if task.missing_params else
