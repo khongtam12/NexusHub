@@ -363,7 +363,7 @@ public class AuthorizationFilter implements WebFilter {
             }
         }
 
-        if (!path.startsWith("/api/v1/fin-ai") || tenantId == null || userId == null) {
+        if (!requiresTrustedRoleHeader(path) || tenantId == null || userId == null) {
             return chain.filter(exchange);
         }
 
@@ -371,6 +371,11 @@ public class AuthorizationFilter implements WebFilter {
         // received from the browser is deliberately discarded.
         return resolveMembershipRole(tenantId, userId)
                 .flatMap(role -> chain.filter(withTrustedFinHeaders(exchange, userId, role)));
+    }
+
+    private static boolean requiresTrustedRoleHeader(String path) {
+        return path.startsWith("/api/v1/fin-ai")
+                || (path.startsWith("/api/v1/channels/") && path.contains("/widget-identity"));
     }
 
     private boolean hasActionPermission(String jsonPermissions, String permission) {
