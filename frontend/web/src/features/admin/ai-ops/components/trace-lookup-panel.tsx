@@ -30,16 +30,16 @@ export function TraceLookupPanel({
   return (
     <section className="flex flex-col rounded-xl border border-white/[0.08] bg-[#111318] lg:col-span-7">
       <div className="border-b border-white/[0.06] px-5 py-3.5">
-        <h2 className="text-sm font-semibold text-[#F5F6F8]">Tra cứu vết xử lý (Trace)</h2>
+        <h2 className="text-sm font-semibold text-[#F5F6F8]">Trace lookup</h2>
       </div>
 
       <div className="flex flex-col gap-3.5 p-5">
         <p className="text-xs text-[#9BA3B2]">
-          Tra cứu metadata kỹ thuật theo{" "}
+          Look up technical metadata by{" "}
           <span className="font-medium text-[#D1D7E0]">Conversation ID</span>,{" "}
-          <span className="font-medium text-[#D1D7E0]">Message ID</span> hoặc trực tiếp bằng{" "}
-          <span className="font-medium text-[#D1D7E0]">Trace ID</span>. Nội dung tin nhắn khách hàng
-          được ẩn mặc định để bảo vệ quyền riêng tư.
+          <span className="font-medium text-[#D1D7E0]">Message ID</span> or directly by{" "}
+          <span className="font-medium text-[#D1D7E0]">Trace ID</span>. Customer message content
+          is hidden by default to protect privacy.
         </p>
 
         <div className="inline-flex w-fit flex-wrap gap-1 rounded-lg border border-white/[0.08] bg-[#0B0D12] p-1">
@@ -70,10 +70,10 @@ export function TraceLookupPanel({
             prefix={<Search className="h-3.5 w-3.5 text-[#6B7280]" />}
             placeholder={
               searchMode === "conversation"
-                ? "Nhập Conversation ID..."
+                ? "Enter Conversation ID..."
                 : searchMode === "message"
-                  ? "Nhập Message ID..."
-                  : "Nhập UUID Trace ID..."
+                  ? "Enter Message ID..."
+                  : "Enter Trace ID UUID..."
             }
             value={searchInput}
             onChange={(e) => onInputChange(e.target.value)}
@@ -88,7 +88,7 @@ export function TraceLookupPanel({
             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#F5F6F8] px-4 text-xs font-semibold text-[#0B0D12] transition hover:bg-white disabled:opacity-50"
           >
             <Search className="h-3.5 w-3.5" />
-            Tra cứu
+            Look up
           </button>
           {(isFilteredSearch || searchInput) && (
             <button
@@ -97,7 +97,7 @@ export function TraceLookupPanel({
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-transparent px-3 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.05]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Xem gần đây
+              View recent
             </button>
           )}
         </div>

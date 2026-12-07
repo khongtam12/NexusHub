@@ -53,7 +53,7 @@ class WorkspaceService {
     async createWorkspace(workspace: WorkspaceRequest): Promise<WorkspaceResponse> {
         const response = await apiClient.post<{ data: WorkspaceResponse }>("/tenant", workspace);
         if (!response.data?.data?.id) {
-            throw new Error("Workspace đã được tạo nhưng máy chủ không trả về ID hợp lệ. Hãy kiểm tra danh sách workspace trước khi thử lại.");
+            throw new Error("The workspace was created but the server didn't return a valid ID. Check the workspace list before trying again.");
         }
         return response.data.data;
     }

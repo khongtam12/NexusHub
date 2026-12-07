@@ -245,13 +245,13 @@ const displayFileName = (att: Attachment) => {
     return "";
   }
   if (/^facebook-file-\d+$/i.test(name || "")) {
-    return "Tệp đính kèm từ Facebook";
+    return "Attachment from Facebook";
   }
   if (/^instagram-file-\d+$/i.test(name || "")) {
-    return "Tệp đính kèm từ Instagram";
+    return "Attachment from Instagram";
   }
   if (!name) {
-    return "Tệp đính kèm";
+    return "Attachment";
   }
   return name;
 };
@@ -486,7 +486,7 @@ export function MessageAttachmentsRenderer({
                   </video>
                 ) : (
                   <div className="flex h-40 w-full items-center justify-center bg-black text-xs text-slate-400">
-                    {signedFailed ? "Không tải được video." : "Đang chuẩn bị video…"}
+                    {signedFailed ? "Couldn't load the video." : "Preparing video…"}
                   </div>
                 )}
                 <div className={`px-3 py-2 text-xs flex items-center gap-3 ${isFacebookVideo ? "justify-end" : "justify-between"}`}>
@@ -499,7 +499,7 @@ export function MessageAttachmentsRenderer({
                       onClick={(event) => openSignedFile(event, att)}
                       className="text-sky-300 hover:text-white"
                     >
-                      Mở
+                      Open
                     </a>
                   )}
                 </div>
@@ -522,8 +522,8 @@ export function MessageAttachmentsRenderer({
                 <div key={att.id || index} className="min-w-[260px] rounded-xl border border-white/10 bg-black/30 p-3">
                   <p className="text-xs text-rose-300">
                     {isFacebookVoice
-                      ? "Không thể tải tin nhắn thoại từ Facebook."
-                      : att.upload_error || "Không thể tải tệp âm thanh."}
+                      ? "Couldn't load the voice message from Facebook."
+                      : att.upload_error || "Couldn't load the audio file."}
                   </p>
                 </div>
               );
@@ -531,7 +531,7 @@ export function MessageAttachmentsRenderer({
             if (!fileUrl) {
               return (
                 <div key={att.id || index} className="min-w-[260px] rounded-xl border border-white/10 bg-black/30 p-3">
-                  <p className="text-xs opacity-60">Đang chuẩn bị tin nhắn thoại…</p>
+                  <p className="text-xs opacity-60">Preparing voice message…</p>
                 </div>
               );
             }
@@ -557,9 +557,9 @@ export function MessageAttachmentsRenderer({
               key={att.id || index}
               className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-2 text-xs"
             >
-              <div className="font-semibold truncate">{displayFileName(att) || "Tệp đính kèm"}</div>
+              <div className="font-semibold truncate">{displayFileName(att) || "Attachment"}</div>
               <div className="text-[11px] text-rose-300">
-                {att.upload_error || "Không tải được tệp đính kèm."}
+                {att.upload_error || "Couldn't load the attachment."}
               </div>
             </div>
           ))}
@@ -589,16 +589,16 @@ export function MessageAttachmentsRenderer({
                 >
                   <span className="text-lg">&#128206;</span>
                   <div className="flex-1 truncate">
-                    <div className="font-semibold truncate">{displayFileName(att) || "Tệp đính kèm"}</div>
+                    <div className="font-semibold truncate">{displayFileName(att) || "Attachment"}</div>
                     {sizeText && <div className="text-[10px] opacity-70">{sizeText}</div>}
                   </div>
                   {fileUrl ? (
                     <span className="text-xs bg-white/10 px-2 py-1 rounded-md font-medium">
-                      Mở
+                      Open
                     </span>
                   ) : needsSignedAttachmentUrl(att) && (
                     <span className="text-[10px] opacity-60">
-                      {signedFailed ? "Không tải được" : "Đang chuẩn bị…"}
+                      {signedFailed ? "Couldn't load" : "Preparing…"}
                     </span>
                   )}
                 </a>

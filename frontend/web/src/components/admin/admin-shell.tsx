@@ -44,40 +44,40 @@ interface NavGroup {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    title: "Quản lý",
+    title: "Management",
     items: [
-      { key: "home", href: "/admin", label: "Tổng quan", icon: LayoutDashboard },
-      { key: "users", href: "/admin/users", label: "Người dùng", icon: Users },
+      { key: "home", href: "/admin", label: "Overview", icon: LayoutDashboard },
+      { key: "users", href: "/admin/users", label: "Users", icon: Users },
       { key: "tenants", href: "/admin/tenants", label: "Tenant", icon: Building2 },
-      { key: "plans", href: "/admin/plans", label: "Gói dịch vụ", icon: Layers },
+      { key: "plans", href: "/admin/plans", label: "Subscription plans", icon: Layers },
     ],
   },
   {
-    title: "Vận hành",
+    title: "Operations",
     items: [
-      { key: "diagnostics", href: "/admin/diagnostics", label: "Chẩn đoán kênh", icon: Activity },
-      { key: "ai-ops", href: "/admin/ai-ops", label: "Vận hành AI", icon: Cpu },
+      { key: "diagnostics", href: "/admin/diagnostics", label: "Channel diagnostics", icon: Activity },
+      { key: "ai-ops", href: "/admin/ai-ops", label: "AI operations", icon: Cpu },
       {
         key: "system-health",
         href: "/admin/system-health",
-        label: "Sức khoẻ hệ thống",
+        label: "System health",
         icon: HeartPulse,
       },
     ],
   },
   {
-    title: "Hệ thống",
+    title: "System",
     items: [
       {
         key: "announcements",
         href: "/admin/announcements",
-        label: "Thông báo hệ thống",
+        label: "System announcements",
         icon: Megaphone,
       },
       {
         key: "audit",
         href: "/admin/audit-logs",
-        label: "Nhật ký quản trị",
+        label: "Admin log",
         icon: FileClock,
         superAdminOnly: true,
       },
@@ -139,9 +139,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   : "home";
 
   const backRoute = /^\/admin\/users\/[^/]+/.test(pathname ?? "")
-    ? { href: "/admin/users", label: "Người dùng", current: "Chi tiết tài khoản" }
+    ? { href: "/admin/users", label: "Users", current: "Account details" }
     : /^\/admin\/tenants\/[^/]+/.test(pathname ?? "")
-      ? { href: "/admin/tenants", label: "Tenant", current: "Chi tiết workspace" }
+      ? { href: "/admin/tenants", label: "Tenant", current: "Workspace details" }
       : null;
 
   const handleLogout = async () => {
@@ -175,7 +175,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={toggleCollapsed}
-              title="Thu gọn thanh điều hướng"
+              title="Collapse sidebar"
               className="rounded-md p-1.5 text-[#6B7280] transition hover:bg-white/[0.06] hover:text-[#D1D7E0] cursor-pointer"
             >
               <PanelLeftClose className="h-4 w-4" />
@@ -235,7 +235,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         {/* Bottom Expand Button when collapsed */}
         {collapsed && (
           <div className="flex shrink-0 justify-center border-t border-white/[0.06] p-2.5">
-            <Tooltip title="Mở rộng thanh điều hướng" placement="right">
+            <Tooltip title="Expand sidebar" placement="right">
               <button
                 type="button"
                 onClick={toggleCollapsed}
@@ -275,7 +275,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   : "border-sky-400/30 bg-sky-500/10 text-sky-300"
               }`}
             >
-              {isSuperAdmin ? "Quản trị cấp cao" : "Hỗ trợ vận hành"}
+              {isSuperAdmin ? "Super admin" : "Support admin"}
             </span>
 
             <Dropdown
@@ -288,14 +288,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
                         {
                           key: "change-password",
                           icon: <KeyRound className="h-3.5 w-3.5" />,
-                          label: "Đổi mật khẩu",
+                          label: "Change password",
                           onClick: () => setPasswordOpen(true),
                         },
                       ]),
                   {
                     key: "logout",
                     icon: <LogOut className="h-3.5 w-3.5" />,
-                    label: "Đăng xuất",
+                    label: "Sign out",
                     danger: true,
                     onClick: () => void handleLogout(),
                   },
@@ -306,7 +306,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 type="button"
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-xs font-medium text-[#D1D7E0] transition hover:border-white/[0.08] hover:bg-white/[0.05] hover:text-white cursor-pointer"
               >
-                <span className="max-w-[200px] truncate">{user?.email || "Tài khoản admin"}</span>
+                <span className="max-w-[200px] truncate">{user?.email || "Admin account"}</span>
                 <ChevronDown className="h-3.5 w-3.5 text-[#6B7280]" />
               </button>
             </Dropdown>

@@ -101,7 +101,7 @@ function MacroVariableChip({ node, updateAttributes, extension, selected, editor
           ? "border-sky-400 bg-sky-500/30 text-sky-100"
           : "border-sky-500/30 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25",
       ].join(" ")}
-      title={`Biến: ${key}`}
+      title={`Variable: ${key}`}
     >
       {label}
       {fallback && <span className="font-normal text-sky-400/70">· {fallback}</span>}
@@ -119,12 +119,12 @@ function MacroVariableChip({ node, updateAttributes, extension, selected, editor
           title={label}
           content={
             <div className="w-60 space-y-1.5">
-              <div className="text-xs text-slate-400">Giá trị dự phòng khi không có dữ liệu</div>
+              <div className="text-xs text-slate-400">Fallback value when there's no data</div>
               <Input
                 size="small"
                 autoFocus
                 maxLength={MAX_FALLBACK_LENGTH}
-                placeholder="VD: bạn"
+                placeholder="E.g. there"
                 defaultValue={fallback}
                 onPressEnter={() => setOpen(false)}
                 onChange={(e) => updateAttributes({ fallback: sanitizeFallback(e.target.value) })}

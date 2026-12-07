@@ -14,17 +14,17 @@ const LEVEL_META: Record<
   { label: string; dot: string; badge: string }
 > = {
   INFO: {
-    label: "Thông tin",
+    label: "Info",
     dot: "bg-sky-400",
     badge: "border-sky-400/25 bg-sky-500/10 text-sky-300",
   },
   WARNING: {
-    label: "Cảnh báo",
+    label: "Warning",
     dot: "bg-amber-400",
     badge: "border-amber-400/30 bg-amber-500/10 text-amber-200",
   },
   CRITICAL: {
-    label: "Khẩn cấp",
+    label: "Critical",
     dot: "bg-rose-400",
     badge: "border-rose-500/30 bg-rose-500/10 text-rose-300",
   },
@@ -141,8 +141,8 @@ export function SystemAnnouncementBell({
       <button
         type="button"
         onClick={handleToggle}
-        title="Thông báo hệ thống"
-        aria-label="Thông báo hệ thống"
+        title="System announcements"
+        aria-label="System announcements"
         aria-expanded={open}
         className={[
           "relative flex items-center justify-center rounded-2xl transition",
@@ -176,14 +176,14 @@ export function SystemAnnouncementBell({
           className={`absolute ${popoverPosition} z-[210] w-[340px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-white/10 bg-[#12141a] shadow-[0_24px_60px_rgba(0,0,0,0.75)]`}
         >
           <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
-            <span className="text-xs font-semibold text-[#F5F6F8]">Thông báo hệ thống</span>
-            <span className="text-[11px] text-[#6B7280]">{items.length} đang hiệu lực</span>
+            <span className="text-xs font-semibold text-[#F5F6F8]">System announcements</span>
+            <span className="text-[11px] text-[#6B7280]">{items.length} active</span>
           </div>
 
           <div className="max-h-80 overflow-y-auto divide-y divide-white/[0.06]">
             {items.length === 0 ? (
               <div className="px-4 py-8 text-center text-xs text-[#6B7280]">
-                Hiện không có thông báo hệ thống nào.
+                There are no system announcements right now.
               </div>
             ) : (
               items.map((item) => {
@@ -202,7 +202,7 @@ export function SystemAnnouncementBell({
                       </span>
                       {(item.startsAt || item.endsAt) && (
                         <span className="text-[10px] tabular-nums text-[#6B7280]">
-                          {item.startsAt ? formatDateTime(item.startsAt) : "Bây giờ"}
+                          {item.startsAt ? formatDateTime(item.startsAt) : "Now"}
                           {item.endsAt ? ` → ${formatDateTime(item.endsAt)}` : ""}
                         </span>
                       )}
@@ -223,7 +223,7 @@ export function SystemAnnouncementBell({
                         }
                         className="mt-1 text-[11px] font-medium text-[#D1D7E0] transition hover:text-white"
                       >
-                        {isExpanded ? "Thu gọn" : "Xem thêm"}
+                        {isExpanded ? "Show less" : "Show more"}
                       </button>
                     )}
                   </div>

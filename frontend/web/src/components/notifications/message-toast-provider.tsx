@@ -151,10 +151,10 @@ export function MessageToastProvider({
               <div className="flex-1 min-w-0 pr-4">
                 <div className="flex items-center justify-between gap-1">
                   <span className="text-xs font-bold text-white truncate">
-                    {toast.contactName || "Khách hàng mới"}
+                    {toast.contactName || "New customer"}
                   </span>
                   <span className="text-[10px] text-sky-400 font-semibold shrink-0">
-                    Vừa xong
+                    Just now
                   </span>
                 </div>
 
@@ -163,7 +163,7 @@ export function MessageToastProvider({
                 </p>
 
                 <div className="mt-1 flex items-center gap-1 text-[10px] text-sky-400 font-medium group-hover:underline">
-                  <span>Mở cuộc hội thoại</span>
+                  <span>Open conversation</span>
                   <span>→</span>
                 </div>
               </div>
@@ -175,7 +175,7 @@ export function MessageToastProvider({
                   removeToast(toast.id);
                 }}
                 className="absolute top-2 right-2 flex h-5 w-5 items-center justify-center rounded-full hover:bg-white/10 text-slate-400 hover:text-white text-xs transition"
-                title="Đóng thông báo"
+                title="Dismiss notification"
               >
                 ✕
               </button>

@@ -71,7 +71,7 @@ export function useSoundNotification() {
       osc2.start(now + 0.08);
       osc2.stop(now + 0.5);
     } catch (err) {
-      console.warn("Không thể phát âm thanh thông báo:", err);
+      console.warn("Couldn't play the notification sound:", err);
     }
   }, [isMuted]);
 

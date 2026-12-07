@@ -95,17 +95,17 @@ export function AdminHomePage() {
 
   const [users, setUsers] = useAdminLoad<AdminUserStatsResponse>(
     () => adminService.getUserStats(),
-    "Không tải được số liệu người dùng",
+    "Couldn't load user stats",
     refreshKey,
   );
   const [tenants, setTenants] = useAdminLoad<AdminTenantStatsResponse>(
     () => adminTenantService.getStats(),
-    "Không tải được số liệu workspace",
+    "Couldn't load workspace stats",
     refreshKey,
   );
   const [plans, setPlans] = useAdminLoad<AdminPlanResponse[]>(
     () => adminPlanService.listPlans(),
-    "Không tải được thông tin gói dịch vụ",
+    "Couldn't load plan details",
     refreshKey,
   );
   const [logs, setLogs] = useAdminLoad<AdminAuditLogResponse[]>(
@@ -113,7 +113,7 @@ export function AdminHomePage() {
       adminService
         .listAuditLogs({ page: 0, size: RECENT_LOGS_SIZE })
         .then((page) => page.content),
-    "Không tải được hoạt động gần đây",
+    "Couldn't load recent activity",
     refreshKey,
     isSuperAdmin,
   );
@@ -141,32 +141,32 @@ export function AdminHomePage() {
   const attentionItems: { label: string; href: string }[] = [];
   if (pendingUsers > 0) {
     attentionItems.push({
-      label: `${pendingUsers} người dùng chờ xác minh`,
+      label: `${pendingUsers} users pending verification`,
       href: "/admin/users?status=PENDING_VERIFICATION",
     });
   }
   if (suspendedUsers > 0) {
     attentionItems.push({
-      label: `${suspendedUsers} người dùng bị khoá`,
+      label: `${suspendedUsers} suspended users`,
       href: "/admin/users?status=SUSPENDED",
     });
   }
   if (suspendedTenants > 0) {
     attentionItems.push({
-      label: `${suspendedTenants} workspace bị khoá`,
+      label: `${suspendedTenants} suspended workspaces`,
       href: "/admin/tenants?status=SUSPENDED",
     });
   }
   if (deletingTenants > 0) {
     attentionItems.push({
-      label: `${deletingTenants} workspace đang chờ xoá`,
+      label: `${deletingTenants} workspaces pending deletion`,
       href: "/admin/tenants?status=DELETING",
     });
   }
 
   const logColumns: TableProps<AdminAuditLogResponse>["columns"] = [
     {
-      title: "Thời điểm",
+      title: "Time",
       dataIndex: "createdAt",
       key: "createdAt",
       width: 170,
@@ -177,17 +177,17 @@ export function AdminHomePage() {
       ),
     },
     {
-      title: "Người thực hiện",
+      title: "Actor",
       key: "actor",
       width: 210,
       render: (_, record) => (
         <span className="truncate text-xs font-medium text-[#E2E7F0]">
-          {record.actorEmail ?? "Hệ thống"}
+          {record.actorEmail ?? "System"}
         </span>
       ),
     },
     {
-      title: "Hành động",
+      title: "Action",
       dataIndex: "action",
       key: "action",
       width: 220,
@@ -198,7 +198,7 @@ export function AdminHomePage() {
       ),
     },
     {
-      title: "Lý do / Ghi chú",
+      title: "Reason / Note",
       dataIndex: "reason",
       key: "reason",
       render: (reason: string | null) => (
@@ -208,7 +208,7 @@ export function AdminHomePage() {
       ),
     },
     {
-      title: "Kết quả",
+      title: "Result",
       dataIndex: "outcome",
       key: "outcome",
       width: 120,
@@ -231,11 +231,11 @@ export function AdminHomePage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-4">
         <div>
           <h1 className="text-lg font-semibold tracking-tight text-[#F5F6F8] m-0">
-            Tổng quan
+            Overview
           </h1>
           <p className="mt-1 text-xs text-[#8B93A1] m-0">
-            Theo dõi tình trạng vận hành tài khoản, workspace và gói dịch vụ trên toàn nền tảng
-            {updatedAt ? ` · Cập nhật lúc ${updatedAt.toLocaleTimeString("vi-VN")}` : ""}
+            Track the health of accounts, workspaces and subscription plans across the platform
+            {updatedAt ? ` · Updated at ${updatedAt.toLocaleTimeString("vi-VN")}` : ""}
           </p>
         </div>
 
@@ -246,7 +246,7 @@ export function AdminHomePage() {
           className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-transparent px-3 text-xs font-medium text-[#C8CFD9] transition-colors hover:border-white/[0.2] hover:bg-white/[0.04] hover:text-[#F5F6F8] disabled:opacity-50 cursor-pointer"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${isAnyLoading ? "animate-spin" : ""}`} />
-          <span>Làm mới</span>
+          <span>Refresh</span>
         </button>
       </div>
 
@@ -255,7 +255,7 @@ export function AdminHomePage() {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3">
           <div className="flex items-center gap-2 text-xs font-medium text-amber-200">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
-            <span>Hạng mục cần chú ý:</span>
+            <span>Needs attention:</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {attentionItems.map((item) => (
@@ -279,18 +279,18 @@ export function AdminHomePage() {
           <div>
             <div className="mb-4 flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-semibold text-[#F5F6F8] m-0">Người dùng</h2>
+                <h2 className="text-sm font-semibold text-[#F5F6F8] m-0">Users</h2>
                 <p className="mt-0.5 text-[11px] text-[#8B93A1] m-0">
                   {users.data
-                    ? `Vận hành: ${users.data.byRole?.SUPER_ADMIN ?? 0} Super Admin · ${users.data.byRole?.SUPPORT_ADMIN ?? 0} Support Admin`
-                    : "Tổng hợp tài khoản hệ thống"}
+                    ? `Operators: ${users.data.byRole?.SUPER_ADMIN ?? 0} Super Admin · ${users.data.byRole?.SUPPORT_ADMIN ?? 0} Support Admin`
+                    : "System account summary"}
                 </p>
               </div>
               <Link
                 href="/admin/users"
                 className="inline-flex items-center gap-1 text-xs font-medium text-[#9BA3B2] transition-colors hover:text-[#F5F6F8]"
               >
-                <span>Quản lý</span>
+                <span>Manage</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -305,7 +305,7 @@ export function AdminHomePage() {
                   href="/admin/users"
                   className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-3 transition-colors hover:border-white/[0.16]"
                 >
-                  <div className="text-[11px] text-[#8B93A1]">Tổng số</div>
+                  <div className="text-[11px] text-[#8B93A1]">Total</div>
                   <div className="mt-1 text-xl font-semibold text-[#F5F6F8] tabular-nums">
                     {users.data?.total ?? 0}
                   </div>
@@ -314,7 +314,7 @@ export function AdminHomePage() {
                   href="/admin/users?status=ACTIVE"
                   className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-3 transition-colors hover:border-white/[0.16]"
                 >
-                  <div className="text-[11px] text-[#8B93A1]">Hoạt động</div>
+                  <div className="text-[11px] text-[#8B93A1]">Active</div>
                   <div className="mt-1 text-xl font-semibold text-emerald-300 tabular-nums">
                     {users.data?.byStatus?.ACTIVE ?? 0}
                   </div>
@@ -323,7 +323,7 @@ export function AdminHomePage() {
                   href="/admin/users?status=PENDING_VERIFICATION"
                   className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-3 transition-colors hover:border-white/[0.16]"
                 >
-                  <div className="text-[11px] text-[#8B93A1]">Chờ xác minh</div>
+                  <div className="text-[11px] text-[#8B93A1]">Pending verification</div>
                   <div className="mt-1 text-xl font-semibold text-amber-200 tabular-nums">
                     {pendingUsers}
                   </div>
@@ -332,7 +332,7 @@ export function AdminHomePage() {
                   href="/admin/users?status=SUSPENDED"
                   className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-3 transition-colors hover:border-white/[0.16]"
                 >
-                  <div className="text-[11px] text-[#8B93A1]">Đã khoá</div>
+                  <div className="text-[11px] text-[#8B93A1]">Suspended</div>
                   <div className="mt-1 text-xl font-semibold text-rose-300 tabular-nums">
                     {suspendedUsers}
                   </div>
@@ -344,8 +344,8 @@ export function AdminHomePage() {
           {users.data && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3 text-[11px] text-[#8B93A1]">
               <span>
-                Đăng ký mới: <strong className="text-[#D1D7E0]">{users.data.createdLast7Days}</strong> trong 7 ngày ·{" "}
-                <strong className="text-[#D1D7E0]">{users.data.createdLast30Days}</strong> trong 30 ngày
+                New sign-ups: <strong className="text-[#D1D7E0]">{users.data.createdLast7Days}</strong> in 7 days ·{" "}
+                <strong className="text-[#D1D7E0]">{users.data.createdLast30Days}</strong> in 30 days
               </span>
             </div>
           )}
@@ -358,14 +358,14 @@ export function AdminHomePage() {
               <div>
                 <h2 className="text-sm font-semibold text-[#F5F6F8] m-0">Workspace</h2>
                 <p className="mt-0.5 text-[11px] text-[#8B93A1] m-0">
-                  Các không gian làm việc doanh nghiệp trên nền tảng
+                  Business workspaces on the platform
                 </p>
               </div>
               <Link
                 href="/admin/tenants"
                 className="inline-flex items-center gap-1 text-xs font-medium text-[#9BA3B2] transition-colors hover:text-[#F5F6F8]"
               >
-                <span>Quản lý</span>
+                <span>Manage</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -380,7 +380,7 @@ export function AdminHomePage() {
                   href="/admin/tenants"
                   className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-3 transition-colors hover:border-white/[0.16]"
                 >
-                  <div className="text-[11px] text-[#8B93A1]">Tổng số</div>
+                  <div className="text-[11px] text-[#8B93A1]">Total</div>
                   <div className="mt-1 text-xl font-semibold text-[#F5F6F8] tabular-nums">
                     {tenants.data?.total ?? 0}
                   </div>
@@ -389,7 +389,7 @@ export function AdminHomePage() {
                   href="/admin/tenants?status=ACTIVE"
                   className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-3 transition-colors hover:border-white/[0.16]"
                 >
-                  <div className="text-[11px] text-[#8B93A1]">Hoạt động</div>
+                  <div className="text-[11px] text-[#8B93A1]">Active</div>
                   <div className="mt-1 text-xl font-semibold text-emerald-300 tabular-nums">
                     {tenants.data?.byStatus?.ACTIVE ?? 0}
                   </div>
@@ -398,7 +398,7 @@ export function AdminHomePage() {
                   href="/admin/tenants?status=SUSPENDED"
                   className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-3 transition-colors hover:border-white/[0.16]"
                 >
-                  <div className="text-[11px] text-[#8B93A1]">Đã khoá</div>
+                  <div className="text-[11px] text-[#8B93A1]">Suspended</div>
                   <div className="mt-1 text-xl font-semibold text-rose-300 tabular-nums">
                     {suspendedTenants}
                   </div>
@@ -407,7 +407,7 @@ export function AdminHomePage() {
                   href="/admin/tenants?status=DELETING"
                   className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-3 transition-colors hover:border-white/[0.16]"
                 >
-                  <div className="text-[11px] text-[#8B93A1]">Chờ xoá</div>
+                  <div className="text-[11px] text-[#8B93A1]">Pending deletion</div>
                   <div className="mt-1 text-xl font-semibold text-[#C8CFD9] tabular-nums">
                     {deletingTenants}
                   </div>
@@ -419,8 +419,8 @@ export function AdminHomePage() {
           {tenants.data && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3 text-[11px] text-[#8B93A1]">
               <span>
-                Tạo mới: <strong className="text-[#D1D7E0]">{tenants.data.createdLast7Days}</strong> trong 7 ngày ·{" "}
-                <strong className="text-[#D1D7E0]">{tenants.data.createdLast30Days}</strong> trong 30 ngày
+                New: <strong className="text-[#D1D7E0]">{tenants.data.createdLast7Days}</strong> in 7 days ·{" "}
+                <strong className="text-[#D1D7E0]">{tenants.data.createdLast30Days}</strong> in 30 days
               </span>
             </div>
           )}
@@ -432,17 +432,17 @@ export function AdminHomePage() {
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h2 className="text-sm font-semibold text-[#F5F6F8] m-0">
-              Phân bổ gói dịch vụ
+              Plan distribution
             </h2>
             <p className="mt-0.5 text-[11px] text-[#8B93A1] m-0">
-              Giá tháng hiện hành và số lượng workspace đang sử dụng từng gói
+              Current monthly price and number of workspaces on each plan
             </p>
           </div>
           <Link
             href="/admin/plans"
             className="inline-flex items-center gap-1 text-xs font-medium text-[#9BA3B2] transition-colors hover:text-[#F5F6F8]"
           >
-            <span>Cấu hình gói</span>
+            <span>Configure plans</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
@@ -471,7 +471,7 @@ export function AdminHomePage() {
                       </span>
                     </div>
                     <div className="mt-1 text-xs text-[#8B93A1] tabular-nums">
-                      {monthly ? `${formatVnd(monthly.amountMinor)} / tháng` : "Chưa bật giá tháng"}
+                      {monthly ? `${formatVnd(monthly.amountMinor)} / month` : "Monthly price not enabled"}
                     </div>
                   </div>
                   <div className="text-right">
@@ -493,17 +493,17 @@ export function AdminHomePage() {
           <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
             <div>
               <h2 className="text-sm font-semibold text-[#F5F6F8] m-0">
-                Hoạt động quản trị gần đây
+                Recent admin activity
               </h2>
               <p className="mt-0.5 text-[11px] text-[#8B93A1] m-0">
-                {RECENT_LOGS_SIZE} thao tác mới nhất được ghi nhận trên hệ thống
+                The {RECENT_LOGS_SIZE} most recent actions recorded in the system
               </p>
             </div>
             <Link
               href="/admin/audit-logs"
               className="inline-flex items-center gap-1 text-xs font-medium text-[#9BA3B2] transition-colors hover:text-[#F5F6F8]"
             >
-              <span>Xem tất cả</span>
+              <span>View all</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -519,7 +519,7 @@ export function AdminHomePage() {
               columns={logColumns}
               dataSource={logs.data ?? []}
               pagination={false}
-              locale={{ emptyText: "Chưa có hoạt động quản trị nào" }}
+              locale={{ emptyText: "No admin activity yet" }}
             />
           )}
         </section>

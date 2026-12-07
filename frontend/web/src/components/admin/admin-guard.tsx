@@ -96,11 +96,11 @@ export function AdminGuard({ children }: { children: ReactNode }) {
         <div className="flex min-h-screen items-center justify-center bg-[#090a0d] px-4">
           <Result
             status="error"
-            title="Không xác minh được phiên quản trị"
-            subTitle="Vui lòng kiểm tra kết nối mạng hoặc trạng thái hệ thống rồi thử lại."
+            title="Couldn't verify the admin session"
+            subTitle="Check your network connection or the system status, then try again."
             extra={
               <Button type="primary" onClick={retryVerification}>
-                Thử lại
+                Retry
               </Button>
             }
           />
@@ -127,11 +127,11 @@ export function AdminGuard({ children }: { children: ReactNode }) {
         <div className="flex min-h-[65vh] items-center justify-center">
           <Result
             status="error"
-            title="Không xác minh được phiên quản trị"
-            subTitle="Không thể tải thông tin quyền hiện tại để mở trang này."
+            title="Couldn't verify the admin session"
+            subTitle="Couldn't load your current permissions to open this page."
             extra={
               <Button type="primary" onClick={retryVerification}>
-                Thử lại
+                Retry
               </Button>
             }
           />

@@ -617,7 +617,7 @@ export class ConversationService {
       );
       return res.data?.data || null;
     } catch (err) {
-      console.warn("Lỗi gán nhân viên xử lý cuộc hội thoại:", err);
+      console.warn("Error assigning the conversation:", err);
       throw err;
     }
   }
@@ -629,7 +629,7 @@ export class ConversationService {
       const res = await apiClient.get<TeamInboxMemberItem[]>(`/team-inboxes/${inboxId}/members${query}`);
       return res.data || [];
     } catch (err) {
-      console.error("Lỗi lấy danh sách thành viên theo inbox:", err);
+      console.error("Error loading inbox members:", err);
       return [];
     }
   }
@@ -668,7 +668,7 @@ export class ConversationService {
 
         conversations.push({
           id: conv.id,
-          contactName: conv.contactName || conv.contactId || "Khách hàng",
+          contactName: conv.contactName || conv.contactId || "Customer",
           contactAvatarUrl: conv.contactAvatarUrl || conv.contactAvatar,
           channelType: conv.channelType || "messenger",
           lastMessageContent: m.preview || "",
@@ -685,7 +685,7 @@ export class ConversationService {
 
       return { conversations, hasMore, page };
     } catch (err) {
-      console.error("Lỗi lấy danh sách đề cập (mentions):", err);
+      console.error("Error loading mentions:", err);
       return { conversations: [], hasMore: false, page: 0 };
     }
   }
@@ -697,7 +697,7 @@ export class ConversationService {
       );
       return res.data?.data || 0;
     } catch (err) {
-      console.error("Lỗi lấy số lượng mention chưa đọc:", err);
+      console.error("Error loading unread mention count:", err);
       return 0;
     }
   }
@@ -706,14 +706,14 @@ export class ConversationService {
     try {
       await apiClient.put(`/conversations/mentions/${encodeURIComponent(mentionId)}/read`);
     } catch (err) {
-      console.error("Lỗi đánh dấu mention đã đọc:", err);
+      console.error("Error marking mention as read:", err);
     }
   }
   async markConversationMentionsAsRead(conversationId: string, agentId: string): Promise<void> {
     try {
       await apiClient.put(`/conversations/${encodeURIComponent(conversationId)}/mentions/read?agentId=${encodeURIComponent(agentId)}`);
     } catch (err) {
-      console.error("Lỗi đánh dấu tất cả mention của cuộc hội thoại đã đọc:", err);
+      console.error("Error marking all of the conversation's mentions as read:", err);
     }
   }
 

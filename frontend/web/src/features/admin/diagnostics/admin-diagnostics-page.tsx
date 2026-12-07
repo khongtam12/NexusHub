@@ -17,8 +17,8 @@ import {
 const PAGE_SIZE = 20;
 
 const TYPE_OPTIONS: { label: string; value: DiagnosticsConnectionType }[] = [
-  { label: "Kênh hội thoại", value: "CHANNEL" },
-  { label: "Hộp thư email", value: "MAILBOX" },
+  { label: "Conversation channel", value: "CHANNEL" },
+  { label: "Email mailbox", value: "MAILBOX" },
 ];
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -33,13 +33,13 @@ const PROVIDER_LABELS: Record<string, string> = {
 };
 
 const STATUS_META: Record<string, { label: string; dot: string; text: string }> = {
-  ACTIVE: { label: "Đang bật", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
-  INACTIVE: { label: "Đang tắt", dot: "bg-amber-400", text: "text-amber-200" },
-  CONNECTED: { label: "Đã kết nối", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
-  DISCONNECTED: { label: "Mất kết nối", dot: "bg-rose-400", text: "text-rose-300" },
-  EXPIRED: { label: "Hết hạn xác thực", dot: "bg-rose-400", text: "text-rose-300" },
-  ERROR: { label: "Lỗi kết nối", dot: "bg-rose-400", text: "text-rose-300" },
-  PENDING: { label: "Đang chờ", dot: "bg-amber-400", text: "text-amber-200" },
+  ACTIVE: { label: "On", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
+  INACTIVE: { label: "Off", dot: "bg-amber-400", text: "text-amber-200" },
+  CONNECTED: { label: "Connected", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
+  DISCONNECTED: { label: "Disconnected", dot: "bg-rose-400", text: "text-rose-300" },
+  EXPIRED: { label: "Authorization expired", dot: "bg-rose-400", text: "text-rose-300" },
+  ERROR: { label: "Connection error", dot: "bg-rose-400", text: "text-rose-300" },
+  PENDING: { label: "Pending", dot: "bg-amber-400", text: "text-amber-200" },
 };
 
 function formatDate(value: string | null): string {
@@ -95,7 +95,7 @@ export function AdminDiagnosticsPage() {
       setLastUpdated(new Date().toLocaleTimeString("vi-VN"));
     } catch (err) {
       const message =
-        err instanceof ApiError ? err.message : "Không tải được dữ liệu chẩn đoán kết nối";
+        err instanceof ApiError ? err.message : "Couldn't load connection diagnostics";
       setLoadError(message);
       toast.error(message);
     } finally {
@@ -133,29 +133,29 @@ export function AdminDiagnosticsPage() {
       render: (val: string) => <span className="text-sm font-medium text-[#F5F6F8]">{val}</span>,
     },
     {
-      title: "Loại",
+      title: "Type",
       dataIndex: "type",
       key: "type",
       className: "whitespace-nowrap",
       render: (val: DiagnosticsConnectionType) =>
         val === "MAILBOX" ? (
           <span className="inline-flex items-center rounded-md border border-sky-400/25 bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-300">
-            Hộp thư
+            Mailbox
           </span>
         ) : (
           <span className="inline-flex items-center rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-xs font-medium text-[#D1D7E0]">
-            Kênh
+            Channel
           </span>
         ),
     },
     {
-      title: "Tên / Địa chỉ",
+      title: "Name / Address",
       dataIndex: "name",
       key: "name",
       render: (val: string) => <span className="text-sm text-[#E5E7EB]">{val}</span>,
     },
     {
-      title: "Giao thức / Nhà cung cấp",
+      title: "Protocol / Provider",
       dataIndex: "provider",
       key: "provider",
       className: "whitespace-nowrap",
@@ -164,7 +164,7 @@ export function AdminDiagnosticsPage() {
       ),
     },
     {
-      title: "Trạng thái",
+      title: "Status",
       dataIndex: "status",
       key: "status",
       className: "whitespace-nowrap",
@@ -191,7 +191,7 @@ export function AdminDiagnosticsPage() {
       },
     },
     {
-      title: "Cảnh báo / Lỗi gần nhất",
+      title: "Latest warning / error",
       key: "issue",
       render: (_: unknown, record) =>
         record.issueMessage ? (
@@ -239,11 +239,11 @@ export function AdminDiagnosticsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8]">
-            Chẩn đoán kênh &amp; hộp thư
+            Channel &amp; mailbox diagnostics
           </h1>
           <p className="mt-0.5 text-xs text-[#9BA3B2]">
-            Giám sát kết nối kênh hội thoại và hộp thư email của các workspace đang hoạt động
-            {lastUpdated ? ` · Cập nhật lúc ${lastUpdated}` : ""}
+            Monitor conversation channel and email mailbox connections for active workspaces
+            {lastUpdated ? ` · Updated at ${lastUpdated}` : ""}
           </p>
         </div>
 
@@ -254,7 +254,7 @@ export function AdminDiagnosticsPage() {
           className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#141720] px-3 py-2 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.06] disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Làm mới
+          Refresh
         </button>
       </div>
 
@@ -273,7 +273,7 @@ export function AdminDiagnosticsPage() {
               : "border-white/[0.08] bg-[#111318] hover:border-white/[0.15]"
           }`}
         >
-          <div className="text-xs text-[#9BA3B2]">Tổng kết nối</div>
+          <div className="text-xs text-[#9BA3B2]">Total connections</div>
           <div className="mt-1.5 text-2xl font-semibold tabular-nums text-[#F5F6F8]">
             {totalConnections.toLocaleString("vi-VN")}
           </div>
@@ -292,7 +292,7 @@ export function AdminDiagnosticsPage() {
               : "border-white/[0.08] bg-[#111318] hover:border-white/[0.15]"
           }`}
         >
-          <div className="text-xs text-[#9BA3B2]">Cần chú ý / Lỗi</div>
+          <div className="text-xs text-[#9BA3B2]">Needs attention / Errors</div>
           <div
             className={`mt-1.5 flex items-center gap-1.5 text-2xl font-semibold tabular-nums ${
               issueCount > 0 ? "text-rose-400" : "text-emerald-400"
@@ -316,13 +316,13 @@ export function AdminDiagnosticsPage() {
               : "border-white/[0.08] bg-[#111318] hover:border-white/[0.15]"
           }`}
         >
-          <div className="text-xs text-[#9BA3B2]">Kênh hội thoại</div>
+          <div className="text-xs text-[#9BA3B2]">Conversation channels</div>
           <div className="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
             <span className="text-2xl font-semibold text-[#F5F6F8]">
               {activeChannels.toLocaleString("vi-VN")}
             </span>
             <span className="text-xs text-[#6B7280]">
-              / {totalChannels.toLocaleString("vi-VN")} đang bật
+              / {totalChannels.toLocaleString("vi-VN")} on
             </span>
           </div>
         </button>
@@ -340,13 +340,13 @@ export function AdminDiagnosticsPage() {
               : "border-white/[0.08] bg-[#111318] hover:border-white/[0.15]"
           }`}
         >
-          <div className="text-xs text-[#9BA3B2]">Hộp thư email</div>
+          <div className="text-xs text-[#9BA3B2]">Email mailboxes</div>
           <div className="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
             <span className="text-2xl font-semibold text-[#F5F6F8]">
               {connectedMailboxes.toLocaleString("vi-VN")}
             </span>
             <span className="text-xs text-[#6B7280]">
-              / {totalMailboxes.toLocaleString("vi-VN")} đã kết nối
+              / {totalMailboxes.toLocaleString("vi-VN")} connected
             </span>
           </div>
         </button>
@@ -357,8 +357,8 @@ export function AdminDiagnosticsPage() {
         <Alert
           type="warning"
           showIcon
-          title={`Có ${response.partialFailures} workspace tạm thời chưa phản hồi đầy đủ dữ liệu chẩn đoán`}
-          description="Danh sách bên dưới có thể chưa đầy đủ. Vui lòng bấm Làm mới sau ít phút."
+          title={`${response.partialFailures} workspaces didn't return complete diagnostic data`}
+          description="The list below may be incomplete. Click Refresh in a few minutes."
         />
       )}
 
@@ -367,14 +367,14 @@ export function AdminDiagnosticsPage() {
         <div className="flex flex-1 flex-wrap items-center gap-2.5">
           <Input
             prefix={<Search className="h-3.5 w-3.5 text-[#6B7280]" />}
-            placeholder="Tìm theo Workspace, tên kênh, email..."
+            placeholder="Search by workspace, channel name, email..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             allowClear
             className="w-full sm:!w-72"
           />
           <Select
-            placeholder="Tất cả loại"
+            placeholder="All types"
             allowClear
             value={type}
             onChange={(val) => {
@@ -385,7 +385,7 @@ export function AdminDiagnosticsPage() {
             className="w-full sm:!w-44"
           />
           <Select
-            placeholder="Tất cả giao thức"
+            placeholder="All protocols"
             allowClear
             value={provider}
             onChange={(val) => {
@@ -408,7 +408,7 @@ export function AdminDiagnosticsPage() {
             }`}
           >
             <AlertTriangle className="h-3.5 w-3.5" />
-            Chỉ xem có lỗi
+            Errors only
           </button>
         </div>
 
@@ -419,7 +419,7 @@ export function AdminDiagnosticsPage() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-transparent px-3 py-1.5 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.05]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Xoá bộ lọc
+            Clear filters
           </button>
         )}
       </div>
@@ -429,7 +429,7 @@ export function AdminDiagnosticsPage() {
         <Alert
           type="error"
           showIcon
-          title="Không tải được dữ liệu chẩn đoán"
+          title="Couldn't load diagnostics"
           description={loadError}
           action={
             <button
@@ -437,7 +437,7 @@ export function AdminDiagnosticsPage() {
               onClick={() => void loadData()}
               className="rounded-md border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-[#F5F6F8] hover:bg-white/[0.1]"
             >
-              Thử lại
+              Retry
             </button>
           }
         />
@@ -450,7 +450,7 @@ export function AdminDiagnosticsPage() {
             columns={columns}
             dataSource={response?.items ?? []}
             scroll={{ x: "max-content" }}
-            locale={{ emptyText: "Không có kết nối nào khớp bộ lọc" }}
+            locale={{ emptyText: "No connections match the filters" }}
             rowClassName={(record) =>
               record.hasIssue ? "group cursor-pointer bg-rose-500/[0.04]" : "group cursor-pointer"
             }
@@ -464,7 +464,7 @@ export function AdminDiagnosticsPage() {
               showSizeChanger: false,
               showTotal: (t, range) => (
                 <span className="text-xs text-[#6B7280]">
-                  Hiển thị {range[0]}–{range[1]} / {t} kết nối
+                  Showing {range[0]}–{range[1]} of {t} connections
                 </span>
               ),
               onChange: (newPage) => setPage(newPage - 1),

@@ -200,7 +200,7 @@ export function ImageModal({
   if (!isOpen || images.length === 0 || typeof document === "undefined") return null;
 
   const currentImg = images[currentIndex] || images[0];
-  const title = currentImg.fileName || "Ảnh đính kèm";
+  const title = currentImg.fileName || "Attached image";
 
   return createPortal(
     <>

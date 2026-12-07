@@ -39,27 +39,27 @@ import { TenantConnectionHealthCard } from "./tenant-connection-health-card";
 
 const STATUS_META: Record<TenantStatus, { label: string; dot: string; badge: string }> = {
   ACTIVE: {
-    label: "Đang hoạt động",
+    label: "Active",
     dot: "bg-emerald-400",
     badge: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
   },
   SUSPENDED: {
-    label: "Đã khoá",
+    label: "Suspended",
     dot: "bg-rose-400",
     badge: "border-rose-500/30 bg-rose-500/10 text-rose-300",
   },
   TRIAL_EXPIRED: {
-    label: "Hết hạn dùng thử",
+    label: "Trial expired",
     dot: "bg-amber-400",
     badge: "border-amber-500/30 bg-amber-500/10 text-amber-200",
   },
   DELETING: {
-    label: "Đang chờ xoá",
+    label: "Pending deletion",
     dot: "bg-orange-400",
     badge: "border-orange-500/30 bg-orange-500/10 text-orange-300",
   },
   DELETED: {
-    label: "Đã xoá",
+    label: "Deleted",
     dot: "bg-[#6B7280]",
     badge: "border-white/[0.1] bg-white/[0.04] text-[#9BA3B2]",
   },
@@ -72,31 +72,31 @@ const MODE_LABEL: Record<TenantMode, string> = {
 
 const MEMBER_ROLE_META: Record<string, { label: string; badge: string }> = {
   OWNER: {
-    label: "Chủ sở hữu",
+    label: "Owner",
     badge: "border-amber-400/30 bg-amber-500/10 text-amber-300",
   },
   ADMIN: {
-    label: "Quản trị viên",
+    label: "Admin",
     badge: "border-sky-400/30 bg-sky-500/10 text-sky-300",
   },
   AGENT: {
-    label: "Nhân viên",
+    label: "Agent",
     badge: "border-white/[0.1] bg-white/[0.04] text-[#9BA3B2]",
   },
 };
 
 const MEMBER_STATUS_META: Record<string, { label: string; dot: string; text: string }> = {
-  ACTIVE: { label: "Đang hoạt động", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
-  INVITED: { label: "Đã mời", dot: "bg-amber-400", text: "text-amber-200" },
-  SUSPENDED: { label: "Đã khoá", dot: "bg-rose-400", text: "text-rose-300" },
+  ACTIVE: { label: "Active", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
+  INVITED: { label: "Invited", dot: "bg-amber-400", text: "text-amber-200" },
+  SUSPENDED: { label: "Suspended", dot: "bg-rose-400", text: "text-rose-300" },
 };
 
 const AUDIT_ACTION_LABELS: Record<string, string> = {
-  SUSPEND_TENANT: "Khoá tenant",
-  ACTIVATE_TENANT: "Mở khoá tenant",
-  DELETE_TENANT: "Xoá tenant",
-  RESTORE_TENANT: "Khôi phục tenant",
-  UPDATE_TENANT_QUOTA: "Cập nhật quota & chế độ",
+  SUSPEND_TENANT: "Suspend tenant",
+  ACTIVATE_TENANT: "Unsuspend tenant",
+  DELETE_TENANT: "Delete tenant",
+  RESTORE_TENANT: "Restore tenant",
+  UPDATE_TENANT_QUOTA: "Update quota & mode",
 };
 
 const LOCK_TOGGLEABLE_STATUSES: TenantStatus[] = ["ACTIVE", "SUSPENDED"];
@@ -104,7 +104,7 @@ const LOCK_TOGGLEABLE_STATUSES: TenantStatus[] = ["ACTIVE", "SUSPENDED"];
 type ActiveModal = "status" | "delete" | "restore" | "quota" | null;
 
 function formatDate(value: string | null): string {
-  if (!value) return "Chưa ghi nhận";
+  if (!value) return "Not recorded";
   const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/.test(value);
   const date = new Date(hasTz ? value : `${value}Z`);
   if (Number.isNaN(date.getTime())) return value;
@@ -150,7 +150,7 @@ function QuotaTile({
           </>
         ) : (
           <span className="text-lg font-semibold text-[#F5F6F8]">
-            {limit != null ? limit.toLocaleString("vi-VN") : "Không giới hạn"}
+            {limit != null ? limit.toLocaleString("vi-VN") : "Unlimited"}
             {limit != null && unit ? (
               <span className="ml-1 text-xs font-normal text-[#9BA3B2]">{unit}</span>
             ) : null}
@@ -205,7 +205,7 @@ export function AdminTenantDetailPage() {
         );
       }
     } catch (err) {
-      setLoadError(err instanceof ApiError ? err.message : "Không tải được thông tin tenant");
+      setLoadError(err instanceof ApiError ? err.message : "Couldn't load tenant details");
     } finally {
       setLoading(false);
     }
@@ -228,7 +228,7 @@ export function AdminTenantDetailPage() {
   const handleCopy = (key: string, value: string, label: string) => {
     void navigator.clipboard.writeText(value);
     setCopiedKey(key);
-    toast.success(`Đã sao chép ${label}`);
+    toast.success(`Copied ${label}`);
     window.setTimeout(() => {
       setCopiedKey((prev) => (prev === key ? null : prev));
     }, 1500);
@@ -244,7 +244,7 @@ export function AdminTenantDetailPage() {
       closeModal();
       await loadDetail();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Thao tác thất bại, vui lòng thử lại");
+      toast.error(err instanceof ApiError ? err.message : "Action failed. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -258,7 +258,7 @@ export function AdminTenantDetailPage() {
     return (
       <Alert
         type="error"
-        title="Không tải được thông tin tenant"
+        title="Couldn't load tenant details"
         description={loadError || undefined}
         showIcon
         action={
@@ -267,7 +267,7 @@ export function AdminTenantDetailPage() {
             onClick={() => void loadDetail()}
             className="rounded-md border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-[#F5F6F8] hover:bg-white/[0.1]"
           >
-            Thử lại
+            Retry
           </button>
         }
       />
@@ -283,7 +283,7 @@ export function AdminTenantDetailPage() {
 
   const memberColumns: TableProps<AdminTenantMemberResponse>["columns"] = [
     {
-      title: "Thành viên",
+      title: "Member",
       key: "member",
       render: (_: unknown, record) => (
         <div className="flex items-center gap-3">
@@ -292,7 +292,7 @@ export function AdminTenantDetailPage() {
           </div>
           <div className="min-w-0">
             <div className="truncate text-sm font-medium text-[#F5F6F8]">
-              {record.name || "Chưa cập nhật tên"}
+              {record.name || "No name set"}
             </div>
             <div className="truncate text-xs text-[#6B7280]">{record.email}</div>
           </div>
@@ -300,7 +300,7 @@ export function AdminTenantDetailPage() {
       ),
     },
     {
-      title: "Vai trò",
+      title: "Role",
       dataIndex: "role",
       key: "role",
       className: "whitespace-nowrap",
@@ -319,7 +319,7 @@ export function AdminTenantDetailPage() {
       },
     },
     {
-      title: "Trạng thái",
+      title: "Status",
       dataIndex: "status",
       key: "status",
       className: "whitespace-nowrap",
@@ -338,7 +338,7 @@ export function AdminTenantDetailPage() {
       },
     },
     {
-      title: "Tham gia lúc",
+      title: "Joined",
       dataIndex: "joinedAt",
       key: "joinedAt",
       className: "whitespace-nowrap",
@@ -354,7 +354,7 @@ export function AdminTenantDetailPage() {
       className: "whitespace-nowrap",
       render: () => (
         <span className="inline-flex items-center gap-1 text-xs font-medium text-[#9BA3B2] transition group-hover:text-[#F5F6F8]">
-          Hồ sơ
+          Profile
           <ArrowRight className="h-3.5 w-3.5" />
         </span>
       ),
@@ -432,7 +432,7 @@ export function AdminTenantDetailPage() {
           className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#141720] px-3 py-2 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.06] disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Làm mới
+          Refresh
         </button>
       </div>
 
@@ -444,10 +444,10 @@ export function AdminTenantDetailPage() {
           <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-5 py-4">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-semibold text-[#F5F6F8]">Thông tin &amp; Hạn mức</h2>
+                <h2 className="text-sm font-semibold text-[#F5F6F8]">Details &amp; limits</h2>
                 {tenant.planCode && (
                   <span className="inline-flex items-center rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-xs font-medium text-[#D1D7E0]">
-                    Gói {tenant.planName ?? tenant.planCode}
+                    Plan {tenant.planName ?? tenant.planCode}
                   </span>
                 )}
               </div>
@@ -455,7 +455,7 @@ export function AdminTenantDetailPage() {
                 href="/admin/plans"
                 className="inline-flex items-center gap-1 text-xs text-[#9BA3B2] transition hover:text-[#F5F6F8]"
               >
-                Quản lý gói
+                Manage plans
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </Link>
             </div>
@@ -463,17 +463,17 @@ export function AdminTenantDetailPage() {
               {/* Quota tiles */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <QuotaTile
-                  label="Nhân viên (Agents)"
+                  label="Agents"
                   used={!membersUnavailable ? members.length : null}
                   limit={tenant.maxAgents}
                 />
                 <QuotaTile
-                  label="Kênh đang bật"
+                  label="Active channels"
                   used={activeChannelCount}
                   limit={tenant.maxChannels}
                 />
                 <QuotaTile
-                  label="Dung lượng KB tối đa"
+                  label="Max KB storage"
                   limit={tenant.maxKbSizeMb}
                   unit="MB"
                 />
@@ -482,7 +482,7 @@ export function AdminTenantDetailPage() {
               {/* Metadata grid */}
               <div className="grid grid-cols-1 gap-x-6 gap-y-3 border-t border-white/[0.06] pt-4 text-xs sm:grid-cols-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#6B7280]">Chủ sở hữu</span>
+                  <span className="text-[#6B7280]">Owner</span>
                   {owner ? (
                     <Link
                       href={`/admin/users/${owner.userId}`}
@@ -497,25 +497,25 @@ export function AdminTenantDetailPage() {
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#6B7280]">Chế độ hoạt động</span>
+                  <span className="text-[#6B7280]">Operating mode</span>
                   <span className="font-medium text-[#D1D7E0]">
                     {MODE_LABEL[tenant.activeMode] ?? tenant.activeMode}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#6B7280]">Ngày tạo</span>
+                  <span className="text-[#6B7280]">Created</span>
                   <span className="text-[#D1D7E0]">{formatDate(tenant.createdAt)}</span>
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#6B7280]">Cập nhật lần cuối</span>
+                  <span className="text-[#6B7280]">Last updated</span>
                   <span className="text-[#D1D7E0]">{formatDate(tenant.updatedAt)}</span>
                 </div>
 
                 {tenant.status === "DELETING" && (
                   <div className="flex items-center justify-between gap-2 sm:col-span-2">
-                    <span className="text-orange-300">Hạn khôi phục</span>
+                    <span className="text-orange-300">Restore deadline</span>
                     <span className="font-medium text-orange-200">
                       {formatDate(tenant.deletedAt)}
                     </span>
@@ -535,7 +535,7 @@ export function AdminTenantDetailPage() {
           <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
             <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold text-[#F5F6F8]">Thành viên</h2>
+                <h2 className="text-sm font-semibold text-[#F5F6F8]">Members</h2>
                 {!membersUnavailable && (
                   <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-xs text-[#9BA3B2]">
                     {members.length}
@@ -547,7 +547,7 @@ export function AdminTenantDetailPage() {
                   href={`/admin/users/${owner.userId}`}
                   className="inline-flex items-center gap-1 text-xs text-[#9BA3B2] transition hover:text-[#F5F6F8]"
                 >
-                  Chủ sở hữu: <span className="font-medium text-[#D1D7E0]">{owner.email}</span>
+                  Owner: <span className="font-medium text-[#D1D7E0]">{owner.email}</span>
                   <ArrowUpRight className="h-3 w-3" />
                 </Link>
               )}
@@ -559,8 +559,8 @@ export function AdminTenantDetailPage() {
                   type="warning"
                   showIcon
                   className="!mb-4"
-                  title="Tạm thời chưa tải được danh sách thành viên"
-                  description="Dữ liệu thành viên hiện chưa sẵn sàng. Vui lòng bấm Làm mới sau ít phút."
+                  title="Couldn't load the member list right now"
+                  description="Member data isn't available yet. Click Refresh in a few minutes."
                 />
               )}
 
@@ -568,7 +568,7 @@ export function AdminTenantDetailPage() {
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
                   description={
-                    <span className="text-xs text-[#6B7280]">Chưa có thành viên nào</span>
+                    <span className="text-xs text-[#6B7280]">No members yet</span>
                   }
                 />
               ) : (
@@ -595,14 +595,14 @@ export function AdminTenantDetailPage() {
                 <div className="flex items-center gap-2">
                   <History className="h-4 w-4 text-[#9BA3B2]" />
                   <h2 className="text-sm font-semibold text-[#F5F6F8]">
-                    Hoạt động quản trị gần đây
+                    Recent admin activity
                   </h2>
                 </div>
                 <Link
                   href="/admin/audit-logs"
                   className="inline-flex items-center gap-1 text-xs text-[#9BA3B2] transition hover:text-[#F5F6F8]"
                 >
-                  Xem nhật ký
+                  View log
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
@@ -610,7 +610,7 @@ export function AdminTenantDetailPage() {
               <div className="p-5">
                 {recentAudits.length === 0 ? (
                   <p className="text-xs text-[#6B7280]">
-                    Chưa ghi nhận thao tác quản trị nào lên workspace này.
+                    No admin actions recorded on this workspace yet.
                   </p>
                 ) : (
                   <div className="divide-y divide-white/[0.06]">
@@ -625,7 +625,7 @@ export function AdminTenantDetailPage() {
                               {AUDIT_ACTION_LABELS[log.action] ?? log.action}
                             </span>
                             <span className="text-xs text-[#6B7280]">
-                              bởi {log.actorEmail ?? "system"}
+                              by {log.actorEmail ?? "system"}
                             </span>
                           </div>
                           {log.reason && (
@@ -649,7 +649,7 @@ export function AdminTenantDetailPage() {
           <aside className="flex flex-col gap-4 lg:sticky lg:top-6 lg:col-span-4">
             <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
               <div className="border-b border-white/[0.06] px-5 py-4">
-                <h2 className="text-sm font-semibold text-[#F5F6F8]">Thao tác quản trị</h2>
+                <h2 className="text-sm font-semibold text-[#F5F6F8]">Admin actions</h2>
               </div>
 
               <div className="flex flex-col gap-4 p-5">
@@ -661,11 +661,11 @@ export function AdminTenantDetailPage() {
                     className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#F5F6F8] px-3.5 py-2.5 text-xs font-semibold text-[#0B0D12] transition hover:bg-white"
                   >
                     <SlidersHorizontal className="h-3.5 w-3.5" />
-                    Đổi chế độ hoạt động
+                    Change operating mode
                   </button>
                   <p className="mt-1.5 text-[11px] text-[#6B7280]">
-                    Chuyển đổi cơ chế xử lý giữa RAG AI và Webhook. Hạn mức sử dụng được quản lý
-                    theo gói dịch vụ.
+                    Switch processing between RAG AI and Webhook. Usage limits are managed
+                    by the subscription plan.
                   </p>
                 </div>
 
@@ -673,7 +673,7 @@ export function AdminTenantDetailPage() {
                 {(canToggleLock || canDelete || canRestore) && (
                   <div className="flex flex-col gap-3 border-t border-white/[0.06] pt-4">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
-                      Trạng thái vòng đời
+                      Lifecycle status
                     </span>
 
                     {canToggleLock && (
@@ -690,19 +690,19 @@ export function AdminTenantDetailPage() {
                           {isSuspended ? (
                             <>
                               <Unlock className="h-3.5 w-3.5" />
-                              Mở khoá tenant
+                              Unsuspend tenant
                             </>
                           ) : (
                             <>
                               <Lock className="h-3.5 w-3.5" />
-                              Khoá tenant
+                              Suspend tenant
                             </>
                           )}
                         </button>
                         <p className="mt-1 text-[11px] text-[#6B7280]">
                           {isSuspended
-                            ? "Khôi phục quyền truy cập ngay cho toàn bộ thành viên."
-                            : "Chặn tạm thời mọi truy cập vào workspace cho tới khi mở khoá."}
+                            ? "Restore access for all members right away."
+                            : "Temporarily block all access to the workspace until it is unsuspended."}
                         </p>
                       </div>
                     )}
@@ -715,10 +715,10 @@ export function AdminTenantDetailPage() {
                           className="flex w-full items-center justify-center gap-2 rounded-lg border border-rose-500/30 bg-transparent px-3.5 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/10"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                          Xoá tenant
+                          Delete tenant
                         </button>
                         <p className="mt-1 text-[11px] text-[#6B7280]">
-                          Chuyển sang trạng thái chờ xoá, vẫn có thể khôi phục trong thời hạn.
+                          Moves the workspace to pending deletion. It can still be restored within the grace period.
                         </p>
                       </div>
                     )}
@@ -731,10 +731,10 @@ export function AdminTenantDetailPage() {
                           className="flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/15"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
-                          Khôi phục tenant
+                          Restore tenant
                         </button>
                         <p className="mt-1 text-[11px] text-[#6B7280]">
-                          Huỷ lịch xoá và đưa workspace trở lại trạng thái hoạt động.
+                          Cancel the scheduled deletion and make the workspace active again.
                         </p>
                       </div>
                     )}
@@ -749,13 +749,13 @@ export function AdminTenantDetailPage() {
       {/* Modals */}
       <ReasonConfirmModal
         open={activeModal === "status"}
-        title={isSuspended ? "Mở khoá tenant" : "Khoá tenant"}
+        title={isSuspended ? "Unsuspend tenant" : "Suspend tenant"}
         description={
           isSuspended
-            ? "Thành viên sẽ truy cập lại được workspace ngay."
-            : "Mọi request tới workspace này (trừ trang xem danh sách workspace) sẽ bị chặn cho tới khi mở khoá."
+            ? "Members will regain access to the workspace immediately."
+            : "Every request to this workspace (except the workspace list page) will be blocked until it is unsuspended."
         }
-        confirmText={isSuspended ? "Mở khoá" : "Khoá tenant"}
+        confirmText={isSuspended ? "Unsuspend" : "Suspend tenant"}
         danger={!isSuspended}
         loading={submitting}
         onCancel={closeModal}
@@ -765,38 +765,38 @@ export function AdminTenantDetailPage() {
               adminTenantService
                 .changeStatus(tenant.id, { status: isSuspended ? "ACTIVE" : "SUSPENDED", reason })
                 .then(() => undefined),
-            isSuspended ? "Đã mở khoá tenant" : "Đã khoá tenant",
+            isSuspended ? "Tenant unsuspended" : "Tenant suspended",
           )
         }
       />
 
       <ReasonConfirmModal
         open={activeModal === "delete"}
-        title="Xoá tenant"
-        description="Workspace sẽ chuyển sang trạng thái chờ xoá, thành viên bị chặn truy cập ngay. Có thể khôi phục trong thời hạn cho phép."
-        confirmText="Xoá tenant"
+        title="Delete tenant"
+        description="The workspace moves to pending deletion and members lose access immediately. It can be restored within the grace period."
+        confirmText="Delete tenant"
         danger
         loading={submitting}
         onCancel={closeModal}
         onConfirm={(reason) =>
           runAction(
             () => adminTenantService.delete(tenant.id, reason).then(() => undefined),
-            "Đã lên lịch xoá tenant",
+            "Tenant scheduled for deletion",
           )
         }
       />
 
       <ReasonConfirmModal
         open={activeModal === "restore"}
-        title="Khôi phục tenant"
-        description="Workspace trở lại trạng thái hoạt động, thành viên truy cập lại được ngay."
-        confirmText="Khôi phục"
+        title="Restore tenant"
+        description="The workspace becomes active again and members regain access immediately."
+        confirmText="Restore"
         loading={submitting}
         onCancel={closeModal}
         onConfirm={(reason) =>
           runAction(
             () => adminTenantService.restore(tenant.id, reason).then(() => undefined),
-            "Đã khôi phục tenant",
+            "Tenant restored",
           )
         }
       />
@@ -809,7 +809,7 @@ export function AdminTenantDetailPage() {
         onConfirm={(values) =>
           runAction(
             () => adminTenantService.updateQuota(tenant.id, values).then(() => undefined),
-            "Đã cập nhật chế độ hoạt động",
+            "Operating mode updated",
           )
         }
       />

@@ -10,9 +10,9 @@ const TONE_CLASS: Record<SlaTone, string> = {
 };
 
 const TONE_TEXT: Record<SlaTone, string> = {
-  ok: "đang chạy",
-  warning: "sắp trễ",
-  breached: "đã trễ",
+  ok: "running",
+  warning: "due soon",
+  breached: "breached",
 };
 
 /** Badge đếm ngược của mục tiêu SLA gấp nhất trong danh sách hội thoại. */
@@ -23,7 +23,7 @@ export function SlaBadge({ sla, now }: { sla?: SlaSummary | null; now: number })
   return (
     <span
       className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-px text-[10px] font-semibold tabular-nums ${TONE_CLASS[tone]}`}
-      title={`SLA ${METRIC_LABEL[sla.metric]}: ${TONE_TEXT[tone]}, hạn ${due}`}
+      title={`SLA ${METRIC_LABEL[sla.metric]}: ${TONE_TEXT[tone]}, due ${due}`}
       data-sla-tone={tone}
     >
       <span aria-hidden>⏱</span>

@@ -33,17 +33,17 @@ import { ChangeSystemRoleModal } from "@/components/admin/change-system-role-mod
 
 const STATUS_META: Record<UserStatus, { label: string; dot: string; badge: string }> = {
   ACTIVE: {
-    label: "Đang hoạt động",
+    label: "Active",
     dot: "bg-emerald-400",
     badge: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
   },
   SUSPENDED: {
-    label: "Đã khoá",
+    label: "Suspended",
     dot: "bg-rose-400",
     badge: "border-rose-500/30 bg-rose-500/10 text-rose-300",
   },
   PENDING_VERIFICATION: {
-    label: "Chờ xác minh",
+    label: "Pending verification",
     dot: "bg-amber-400",
     badge: "border-amber-500/30 bg-amber-500/10 text-amber-200",
   },
@@ -51,32 +51,32 @@ const STATUS_META: Record<UserStatus, { label: string; dot: string; badge: strin
 
 const ROLE_META: Record<SystemRole, { label: string; badge: string }> = {
   SUPER_ADMIN: {
-    label: "Quản trị cấp cao (SUPER_ADMIN)",
+    label: "Super admin (SUPER_ADMIN)",
     badge: "border-amber-400/30 bg-amber-500/10 text-amber-300",
   },
   SUPPORT_ADMIN: {
-    label: "Hỗ trợ vận hành (SUPPORT_ADMIN)",
+    label: "Support admin (SUPPORT_ADMIN)",
     badge: "border-sky-400/30 bg-sky-500/10 text-sky-300",
   },
   USER: {
-    label: "Người dùng (USER)",
+    label: "User (USER)",
     badge: "border-white/[0.1] bg-white/[0.04] text-[#9BA3B2]",
   },
 };
 
 const AUDIT_ACTION_LABELS: Record<string, string> = {
-  CREATE_ADMIN_ACCOUNT: "Tạo tài khoản vận hành",
-  CHANGE_SYSTEM_ROLE: "Đổi vai trò hệ thống",
-  SUSPEND_USER: "Khoá tài khoản",
-  ACTIVATE_USER: "Mở khoá tài khoản",
-  FORCE_LOGOUT: "Buộc đăng xuất",
-  SEND_PASSWORD_RESET: "Gửi mã đặt lại mật khẩu",
+  CREATE_ADMIN_ACCOUNT: "Create operator account",
+  CHANGE_SYSTEM_ROLE: "Change system role",
+  SUSPEND_USER: "Suspend account",
+  ACTIVATE_USER: "Unsuspend account",
+  FORCE_LOGOUT: "Force sign-out",
+  SEND_PASSWORD_RESET: "Send password reset code",
 };
 
 type ActiveModal = "role" | "status" | "logout" | "passwordReset" | null;
 
 function formatDate(value: string | null): string {
-  return value ? new Date(value).toLocaleString("vi-VN") : "Chưa ghi nhận";
+  return value ? new Date(value).toLocaleString("vi-VN") : "Not recorded";
 }
 
 function getInitials(firstName: string | null, lastName: string | null, email: string): string {
@@ -123,7 +123,7 @@ export function AdminUserDetailPage() {
         );
       }
     } catch (err) {
-      setLoadError(err instanceof ApiError ? err.message : "Không tải được thông tin người dùng");
+      setLoadError(err instanceof ApiError ? err.message : "Couldn't load user details");
     } finally {
       setLoading(false);
     }
@@ -144,7 +144,7 @@ export function AdminUserDetailPage() {
       closeModal();
       await loadDetail();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Thao tác thất bại, vui lòng thử lại");
+      toast.error(err instanceof ApiError ? err.message : "Action failed. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -158,7 +158,7 @@ export function AdminUserDetailPage() {
     return (
       <Alert
         type="error"
-        title="Không tải được thông tin người dùng"
+        title="Couldn't load user details"
         description={loadError || undefined}
         showIcon
       />
@@ -178,10 +178,10 @@ export function AdminUserDetailPage() {
     try {
       await navigator.clipboard.writeText(user.email);
       setCopiedEmail(true);
-      toast.success("Đã sao chép email");
+      toast.success("Email copied");
       setTimeout(() => setCopiedEmail(false), 1500);
     } catch {
-      toast.error("Không sao chép được email");
+      toast.error("Couldn't copy email");
     }
   };
 
@@ -202,7 +202,7 @@ export function AdminUserDetailPage() {
       ),
     },
     {
-      title: "Vai trò trong Workspace",
+      title: "Workspace role",
       dataIndex: "role",
       key: "role",
       render: (role: string) => (
@@ -212,7 +212,7 @@ export function AdminUserDetailPage() {
       ),
     },
     {
-      title: "Trạng thái",
+      title: "Status",
       dataIndex: "status",
       key: "status",
       render: (mStatus: string) => (
@@ -220,7 +220,7 @@ export function AdminUserDetailPage() {
       ),
     },
     {
-      title: "Tham gia lúc",
+      title: "Joined",
       dataIndex: "joinedAt",
       key: "joinedAt",
       render: (joinedAt: string) => (
@@ -269,7 +269,7 @@ export function AdminUserDetailPage() {
               <button
                 type="button"
                 onClick={() => void copyEmail()}
-                title="Sao chép email"
+                title="Copy email"
                 className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#8B93A1] transition-colors hover:bg-white/[0.06] hover:text-[#F5F6F8] cursor-pointer"
               >
                 {copiedEmail ? (
@@ -289,7 +289,7 @@ export function AdminUserDetailPage() {
           className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-transparent px-3 text-xs font-medium text-[#C8CFD9] transition-colors hover:border-white/[0.2] hover:bg-white/[0.04] hover:text-[#F5F6F8] disabled:opacity-50 cursor-pointer"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          <span>Làm mới</span>
+          <span>Refresh</span>
         </button>
       </div>
 
@@ -300,23 +300,23 @@ export function AdminUserDetailPage() {
           {/* Account Info */}
           <section className="rounded-xl border border-white/[0.08] bg-[#111318] p-5">
             <h2 className="mb-4 text-sm font-semibold text-[#F5F6F8] m-0">
-              Thông tin tài khoản
+              Account details
             </h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-3">
-                <div className="text-[11px] text-[#7D8594]">Họ và tên</div>
+                <div className="text-[11px] text-[#7D8594]">Full name</div>
                 <div className="mt-1 text-xs font-medium text-[#E2E7F0]">
-                  {fullName || "Chưa cập nhật"}
+                  {fullName || "Not set"}
                 </div>
               </div>
 
               <div className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-3">
-                <div className="text-[11px] text-[#7D8594]">ID tài khoản</div>
+                <div className="text-[11px] text-[#7D8594]">Account ID</div>
                 <div className="mt-1 truncate font-mono text-xs text-[#C8CFD9]">{user.id}</div>
               </div>
 
               <div className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-3">
-                <div className="text-[11px] text-[#7D8594]">Workspace hoạt động gần nhất</div>
+                <div className="text-[11px] text-[#7D8594]">Last active workspace</div>
                 <div className="mt-1 text-xs font-medium text-[#E2E7F0]">
                   {user.lastActiveTenantId ? (
                     <button
@@ -332,13 +332,13 @@ export function AdminUserDetailPage() {
                       <ArrowUpRight className="h-3.5 w-3.5 text-[#8B93A1]" />
                     </button>
                   ) : (
-                    <span className="text-[#7D8594]">Chưa có</span>
+                    <span className="text-[#7D8594]">None</span>
                   )}
                 </div>
               </div>
 
               <div className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-3">
-                <div className="text-[11px] text-[#7D8594]">Ngày tạo / Cập nhật</div>
+                <div className="text-[11px] text-[#7D8594]">Created / Updated</div>
                 <div className="mt-1 text-xs text-[#C8CFD9] tabular-nums">
                   {formatDate(user.createdAt)}
                 </div>
@@ -362,19 +362,19 @@ export function AdminUserDetailPage() {
                 type="warning"
                 showIcon
                 className="!mb-4"
-                title="Tạm thời chưa tải được danh sách workspace"
-                description="Dữ liệu workspace hiện chưa sẵn sàng. Vui lòng bấm Làm mới sau ít phút."
+                title="Couldn't load the workspace list right now"
+                description="Workspace data isn't available yet. Click Refresh in a few minutes."
               />
             )}
 
             {memberships.length === 0 && !membershipsUnavailable ? (
               <div className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-6 text-center">
                 <div className="text-xs font-medium text-[#C8CFD9]">
-                  Chưa có bản ghi thành viên trong membership-service
+                  No member records in membership-service
                 </div>
                 {user.lastActiveTenantId && (
                   <p className="mt-1.5 text-[11px] text-[#8B93A1] m-0">
-                    Tài khoản này có gắn Workspace gần nhất là{" "}
+                    This account's last active workspace is{" "}
                     <button
                       type="button"
                       onClick={() =>
@@ -386,7 +386,7 @@ export function AdminUserDetailPage() {
                     >
                       {user.lastActiveTenantId}
                     </button>{" "}
-                    (dữ liệu seed hoặc đã rời workspace).
+                    (seed data, or the user has left the workspace).
                   </p>
                 )}
               </div>
@@ -408,14 +408,14 @@ export function AdminUserDetailPage() {
                 <div className="flex items-center gap-2">
                   <History className="h-4 w-4 text-[#8B93A1]" />
                   <h2 className="text-sm font-semibold text-[#F5F6F8] m-0">
-                    Nhật ký quản trị trên tài khoản này
+                    Admin log for this account
                   </h2>
                 </div>
               </div>
 
               {recentAudits.length === 0 ? (
                 <div className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-4 text-xs text-[#8B93A1]">
-                  Chưa có thao tác quản trị nào được ghi nhận trên tài khoản này.
+                  No admin actions recorded on this account yet.
                 </div>
               ) : (
                 <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.06]">
@@ -429,8 +429,8 @@ export function AdminUserDetailPage() {
                           {AUDIT_ACTION_LABELS[item.action] ?? item.action}
                         </div>
                         <div className="mt-0.5 text-[11px] text-[#8B93A1]">
-                          Bởi <span className="text-[#C8CFD9]">{item.actorEmail ?? "Hệ thống"}</span>
-                          {item.reason ? ` · Lý do: "${item.reason}"` : ""}
+                          By <span className="text-[#C8CFD9]">{item.actorEmail ?? "System"}</span>
+                          {item.reason ? ` · Reason: "${item.reason}"` : ""}
                         </div>
                       </div>
                       <span className="text-[11px] text-[#7D8594] tabular-nums">
@@ -449,10 +449,10 @@ export function AdminUserDetailPage() {
           <section className="rounded-xl border border-white/[0.08] bg-[#111318] p-5 space-y-4">
             <div>
               <h2 className="text-sm font-semibold text-[#F5F6F8] m-0">
-                Hỗ trợ tài khoản
+                Account support
               </h2>
               <p className="mt-0.5 text-[11px] text-[#8B93A1] m-0">
-                Các thao tác hỗ trợ đăng nhập và bảo mật phiên
+                Sign-in support and session security actions
               </p>
             </div>
 
@@ -463,7 +463,7 @@ export function AdminUserDetailPage() {
                   onClick={() => setActiveModal("logout")}
                   className="flex h-9 w-full items-center justify-between rounded-lg border border-white/[0.12] bg-white/[0.03] px-3.5 text-xs font-medium text-[#E2E7F0] transition-colors hover:border-white/[0.22] hover:bg-white/[0.07] cursor-pointer"
                 >
-                  <span>Buộc đăng xuất mọi thiết bị</span>
+                  <span>Sign out of all devices</span>
                   <LogOut className="h-3.5 w-3.5 text-[#8B93A1]" />
                 </button>
               </div>
@@ -475,17 +475,17 @@ export function AdminUserDetailPage() {
                   onClick={() => setActiveModal("passwordReset")}
                   className="flex h-9 w-full items-center justify-between rounded-lg border border-white/[0.12] bg-white/[0.03] px-3.5 text-xs font-medium text-[#E2E7F0] transition-colors hover:border-white/[0.22] hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                 >
-                  <span>Gửi mã đặt lại mật khẩu</span>
+                  <span>Send password reset code</span>
                   <KeyRound className="h-3.5 w-3.5 text-[#8B93A1]" />
                 </button>
                 {!isCustomerAccount && (
                   <p className="mt-1 text-[11px] text-[#7D8594] m-0">
-                    Chỉ áp dụng cho tài khoản khách hàng (`USER`).
+                    Only for customer accounts (`USER`).
                   </p>
                 )}
                 {isCustomerAccount && isSuspended && (
                   <p className="mt-1 text-[11px] text-[#7D8594] m-0">
-                    Mở khoá tài khoản trước khi gửi mã đặt lại mật khẩu.
+                    Unsuspend the account before sending a password reset code.
                   </p>
                 )}
               </div>
@@ -495,10 +495,10 @@ export function AdminUserDetailPage() {
               <>
                 <div className="border-t border-white/[0.07] pt-4">
                   <h3 className="text-sm font-semibold text-[#F5F6F8] m-0">
-                    Quản trị &amp; Phân quyền
+                    Administration &amp; permissions
                   </h3>
                   <p className="mt-0.5 text-[11px] text-[#8B93A1] m-0">
-                    Chỉ dành cho SUPER_ADMIN, mọi thay đổi đều ghi vào Audit Log
+                    SUPER_ADMIN only. Every change is written to the Audit Log
                   </p>
                 </div>
 
@@ -510,17 +510,17 @@ export function AdminUserDetailPage() {
                       onClick={() => setActiveModal("role")}
                       className="flex h-9 w-full items-center justify-between rounded-lg border border-white/[0.12] bg-white/[0.03] px-3.5 text-xs font-medium text-[#E2E7F0] transition-colors hover:border-white/[0.22] hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
                     >
-                      <span>Đổi vai trò hệ thống</span>
+                      <span>Change system role</span>
                       <Shield className="h-3.5 w-3.5 text-[#8B93A1]" />
                     </button>
                     {isCustomerAccount && (
                       <p className="mt-1 text-[11px] text-[#7D8594] m-0">
-                        Tài khoản khách hàng không nâng trực tiếp lên admin. Hãy dùng nút &ldquo;Tạo tài khoản vận hành&rdquo; ở danh sách.
+                        Customer accounts can't be promoted to admin directly. Use the &ldquo;Create operator account&rdquo; button on the list.
                       </p>
                     )}
                     {isSelf && (
                       <p className="mt-1 text-[11px] text-[#7D8594] m-0">
-                        Không thể tự đổi vai trò của chính mình.
+                        You can't change your own role.
                       </p>
                     )}
                   </div>
@@ -536,7 +536,7 @@ export function AdminUserDetailPage() {
                           : "border-rose-500/35 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
                       }`}
                     >
-                      <span>{isSuspended ? "Mở khoá tài khoản" : "Khoá tài khoản"}</span>
+                      <span>{isSuspended ? "Unsuspend account" : "Suspend account"}</span>
                       {isSuspended ? (
                         <Unlock className="h-3.5 w-3.5" />
                       ) : (
@@ -559,20 +559,20 @@ export function AdminUserDetailPage() {
         onConfirm={(values) =>
           runAction(
             () => adminService.changeSystemRole(user.id, values).then(() => undefined),
-            "Đã đổi vai trò hệ thống",
+            "System role changed",
           )
         }
       />
 
       <ReasonConfirmModal
         open={activeModal === "status"}
-        title={isSuspended ? "Mở khoá tài khoản" : "Khoá tài khoản"}
+        title={isSuspended ? "Unsuspend account" : "Suspend account"}
         description={
           isSuspended
-            ? "Tài khoản sẽ đăng nhập lại được ngay."
-            : "Tài khoản bị đăng xuất khỏi mọi thiết bị ngay lập tức và không đăng nhập lại được cho tới khi mở khoá. Người dùng sẽ thấy thông báo tài khoản đã bị tạm khoá."
+            ? "The account will be able to sign in again immediately."
+            : "The account is signed out of every device immediately and can't sign in again until it is unsuspended. The user will see a notice that their account has been suspended."
         }
-        confirmText={isSuspended ? "Mở khoá" : "Khoá tài khoản"}
+        confirmText={isSuspended ? "Unsuspend" : "Suspend account"}
         danger={!isSuspended}
         loading={submitting}
         onCancel={closeModal}
@@ -582,34 +582,34 @@ export function AdminUserDetailPage() {
               adminService
                 .changeStatus(user.id, { status: isSuspended ? "ACTIVE" : "SUSPENDED", reason })
                 .then(() => undefined),
-            isSuspended ? "Đã mở khoá tài khoản" : "Đã khoá tài khoản",
+            isSuspended ? "Account unsuspended" : "Account suspended",
           )
         }
       />
 
       <ReasonConfirmModal
         open={activeModal === "logout"}
-        title="Buộc đăng xuất"
-        description="Đăng xuất tài khoản này khỏi mọi thiết bị ngay lập tức. Người dùng vẫn đăng nhập lại được bình thường."
-        confirmText="Buộc đăng xuất"
+        title="Force sign-out"
+        description="Sign this account out of every device immediately. The user can still sign in again as usual."
+        confirmText="Force sign-out"
         loading={submitting}
         onCancel={closeModal}
         onConfirm={(reason) =>
-          runAction(() => adminService.forceLogout(user.id, { reason }), "Đã buộc đăng xuất")
+          runAction(() => adminService.forceLogout(user.id, { reason }), "User signed out")
         }
       />
 
       <ReasonConfirmModal
         open={activeModal === "passwordReset"}
-        title="Gửi mã đặt lại mật khẩu"
-        description={`Gửi mã 6 số tới ${user.email}, hiệu lực 10 phút. Người dùng tự đặt mật khẩu mới ở trang "Quên mật khẩu" — bạn không thấy mã hay mật khẩu. Mã cũ chưa dùng (nếu có) mất hiệu lực.`}
-        confirmText="Gửi mã"
+        title="Send password reset code"
+        description={`Sends a 6-digit code to ${user.email}, valid for 10 minutes. The user sets a new password on the "Forgot password" page — you never see the code or the password. Any unused older code stops working.`}
+        confirmText="Send code"
         loading={submitting}
         onCancel={closeModal}
         onConfirm={(reason) =>
           runAction(
             () => adminService.sendPasswordReset(user.id, { reason }),
-            "Đã gửi mã đặt lại mật khẩu",
+            "Password reset code sent",
           )
         }
       />
