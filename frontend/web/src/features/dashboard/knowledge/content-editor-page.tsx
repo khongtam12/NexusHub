@@ -605,6 +605,7 @@ export function ContentEditorPage() {
                   <ContentVersionsPanel
                     contentId={content.id}
                     onRestored={load}
+                    refreshKey={content.updatedAt}
                     canRestore={canPublish && !isArchived}
                   />
                 ),
