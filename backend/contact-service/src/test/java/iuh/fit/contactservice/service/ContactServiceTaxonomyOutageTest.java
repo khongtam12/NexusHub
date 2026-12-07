@@ -126,7 +126,7 @@ class ContactServiceTaxonomyOutageTest {
         // Dropping the tag filter would list contacts the user did not ask for.
         when(taxonomyServiceClient.listEntityIdsForTag(anyString(), anyString(), anyString()))
                 .thenThrow(taxonomyUnavailable());
-        ContactSearchCriteria criteria = new ContactSearchCriteria(null, null, null, "tag-1", null, null);
+        ContactSearchCriteria criteria = new ContactSearchCriteria(null, null, null, List.of("tag-1"), null, null);
 
         assertThatThrownBy(() -> service.searchContacts(TENANT_ID, criteria, Pageable.ofSize(20)))
                 .isInstanceOfSatisfying(ResponseStatusException.class, e ->

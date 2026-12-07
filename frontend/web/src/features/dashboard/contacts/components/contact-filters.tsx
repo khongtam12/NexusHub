@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Select, Tag } from "antd";
 import { tagService, type TagResponse } from "@/services/tag.service";
 import type { ContactType } from "@/services/contact.service";
 import type { ContactFilterBarValue } from "../contact-list-params";
@@ -8,7 +9,6 @@ import type { ContactFilterBarValue } from "../contact-list-params";
 interface DropdownOption {
   value: string;
   label: string;
-  color?: string | null;
 }
 
 function FilterDropdown({
@@ -78,12 +78,7 @@ function FilterDropdown({
                   isSelected ? "bg-white/10 text-white" : "text-slate-300 hover:bg-white/5 hover:text-white"
                 }`}
               >
-                <span className="flex items-center gap-2">
-                  {opt.color && (
-                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: opt.color }} />
-                  )}
-                  {opt.label}
-                </span>
+                <span>{opt.label}</span>
                 {isSelected && <span className="font-bold text-orange-400">✓</span>}
               </button>
             );
@@ -123,13 +118,17 @@ export function ContactFilters({ value, onChange, lockedType }: ContactFiltersPr
     };
   }, []);
 
-  // A tag picked earlier (or from a ?tagId= link) may have been deleted since.
+  // Tags picked earlier (or from a ?tagId= link) may have been deleted since.
   useEffect(() => {
-    if (tags && value.tagId !== "ANY" && !tags.some((t) => t.id === value.tagId)) {
-      onChange({ ...value, tagId: "ANY" });
+    if (!tags) return;
+    const known = value.tagIds.filter((id) => tags.some((t) => t.id === id));
+    if (known.length !== value.tagIds.length) {
+      onChange({ ...value, tagIds: known });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tags, value.tagId]);
+  }, [tags, value.tagIds]);
+
+  const tagColor = (id: string) => tags?.find((t) => t.id === id)?.color || undefined;
 
   useEffect(() => {
     setSearchInput(value.search);
@@ -196,16 +195,27 @@ export function ContactFilters({ value, onChange, lockedType }: ContactFiltersPr
         ]}
       />
 
-      <FilterDropdown
-        label="Tag"
-        value={value.tagId}
-        onChange={(tagId) => onChange({ ...value, tagId })}
+      {/* Several tags match contacts carrying any of them. */}
+      <Select
+        mode="multiple"
+        allowClear
+        showSearch
+        optionFilterProp="label"
+        maxTagCount="responsive"
+        placeholder={tags !== null && tags.length === 0 ? "No contact tags yet" : "Tag is any"}
         disabled={tags !== null && tags.length === 0}
-        title={tags !== null && tags.length === 0 ? "No contact tags yet" : undefined}
-        options={[
-          { value: "ANY", label: "Any" },
-          ...(tags ?? []).map((t) => ({ value: t.id, label: t.name, color: t.color })),
-        ]}
+        loading={tags === null}
+        value={value.tagIds}
+        onChange={(tagIds: string[]) => onChange({ ...value, tagIds })}
+        options={(tags ?? []).map((t) => ({ value: t.id, label: t.name }))}
+        tagRender={({ label, value: tagId, closable, onClose }) => (
+          <Tag color={tagColor(tagId)} closable={closable} onClose={onClose} className="me-1">
+            {label}
+          </Tag>
+        )}
+        notFoundContent="No matching tags"
+        // Fills the rest of the filter row; wraps to its own line on narrow screens.
+        style={{ flex: "1 1 260px", minWidth: 260, maxWidth: 640 }}
       />
     </div>
   );

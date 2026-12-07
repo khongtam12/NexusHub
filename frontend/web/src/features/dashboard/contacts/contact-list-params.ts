@@ -18,7 +18,8 @@ export interface ContactFilterBarValue {
   search: string;
   status: string;
   type: string;
-  tagId: string;
+  /** Empty means any tag (no tag filter). */
+  tagIds: string[];
 }
 
 /** Filters shared by the list and the export, so both always show the same rows. */
@@ -37,7 +38,7 @@ export function buildContactListParams(
     status: filters.status !== "ANY" ? (filters.status as ContactStatus) : undefined,
     type: filters.type !== "ANY" ? (filters.type as ContactType) : undefined,
     q: filters.search.trim() || undefined,
-    tagId: filters.tagId !== "ANY" ? filters.tagId : undefined,
+    tagIds: filters.tagIds.length > 0 ? filters.tagIds : undefined,
     ...dayWindowParams(builtin),
   };
   if (builtin?.kind === "type") params.type = builtin.value;

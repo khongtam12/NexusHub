@@ -17,7 +17,7 @@ import type { ContactType } from "@/services/contact.service";
  * actual activity.
  *
  * `hideable: false` marks a filter as always pinned, cannot be hidden (like
- * "All Users"/"All Leads" in Intercom) - every filter is hideable by default.
+ * "Identified"/"Guests") - every filter is hideable by default.
  */
 export type BuiltinFilter = { key: string; label: string; hideable?: boolean } & (
   | { kind: "type"; value: ContactType }
@@ -26,8 +26,8 @@ export type BuiltinFilter = { key: string; label: string; hideable?: boolean } &
 );
 
 export const PEOPLE_BUILTIN_FILTERS: BuiltinFilter[] = [
-  { key: "all-users", label: "All users", kind: "type", value: "IDENTIFIED", hideable: false },
-  { key: "all-leads", label: "All leads", kind: "type", value: "GUEST", hideable: false },
+  { key: "all-users", label: "Identified", kind: "type", value: "IDENTIFIED", hideable: false },
+  { key: "all-leads", label: "Guests", kind: "type", value: "GUEST", hideable: false },
   {
     key: "active",
     label: "Recently active",

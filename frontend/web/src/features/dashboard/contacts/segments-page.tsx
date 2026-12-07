@@ -43,7 +43,7 @@ function summarizeRule(rule: SegmentRule | undefined, entityType: SegmentEntityT
 }
 
 /**
- * The list of "default segments" (New/Active/All Users...) is just a static
+ * The list of "default segments" (New/Active/Identified...) is just a static
  * client-side filter (builtin-filters.ts), not a row in the DB's segments
  * table - so it can only be shown/hidden here (a saved preference), not edited/deleted.
  */

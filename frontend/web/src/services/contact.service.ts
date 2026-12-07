@@ -54,7 +54,8 @@ export interface ContactFilterParams {
   status?: ContactStatus;
   type?: ContactType;
   q?: string;
-  tagId?: string;
+  /** Contacts carrying any of these tags. */
+  tagIds?: string[];
   /** Contacts created within the last N days (server clock). */
   createdWithinDays?: number;
   /** Contacts with activity within the last N days (server clock). */
@@ -158,7 +159,7 @@ function appendFilterParams(query: URLSearchParams, params: ContactFilterParams)
   if (params.status) query.append("status", params.status);
   if (params.type) query.append("type", params.type);
   if (params.q) query.append("q", params.q);
-  if (params.tagId) query.append("tagId", params.tagId);
+  params.tagIds?.forEach((tagId) => query.append("tagId", tagId));
   if (params.createdWithinDays !== undefined) query.append("createdWithinDays", String(params.createdWithinDays));
   if (params.activeWithinDays !== undefined) query.append("activeWithinDays", String(params.activeWithinDays));
 }

@@ -37,14 +37,14 @@ export function ContactsPage() {
   const builtinKey = searchParams.get("builtin");
   const contactIdParam = searchParams.get("contactId");
   const qParam = searchParams.get("q") || searchParams.get("search");
-  const tagIdParam = searchParams.get("tagId");
+  const tagIdParams = searchParams.getAll("tagId");
   const builtinFilter = PEOPLE_BUILTIN_FILTERS.find((f) => f.key === builtinKey) ?? null;
 
   const [filters, setFilters] = useState<ContactFiltersValue>({
     search: qParam || "",
     status: qParam ? "ANY" : "ACTIVE",
     type: "ANY",
-    tagId: tagIdParam || "ANY",
+    tagIds: tagIdParams,
   });
   const [page, setPage] = useState(0);
   const [contacts, setContacts] = useState<ContactResponse[]>([]);
@@ -126,7 +126,7 @@ export function ContactsPage() {
         setContacts(result.content);
         setTotalElements(result.totalElements);
       } else {
-        // Sidebar filters ("All users", "Recently active"...) narrow the regular
+        // Sidebar filters ("Identified", "Recently active"...) narrow the regular
         // list: the filter bar (search/status/type/tag) still applies on top.
         // "Any" status means exactly what the backend returns - the page
         // defaults to "Active" so MERGED contacts stay hidden unless asked for.
@@ -155,7 +155,7 @@ export function ContactsPage() {
   useEffect(() => {
     setPage(0);
     setSelectedRowKeys([]);
-  }, [filters.status, filters.type, filters.search, filters.tagId, segmentId, builtinKey]);
+  }, [filters.status, filters.type, filters.search, filters.tagIds, segmentId, builtinKey]);
 
   const handleExport = async () => {
     try {

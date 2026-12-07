@@ -37,9 +37,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -116,8 +118,8 @@ public class ContactService {
     @Transactional(readOnly = true)
     public Page<ContactResponse> searchContacts(String tenantId, ContactSearchCriteria criteria, Pageable pageable) {
         List<String> taggedIds = null;
-        if (criteria.tagId() != null) {
-            taggedIds = resolveTaggedContactIds(tenantId, criteria.tagId());
+        if (criteria.hasTagFilter()) {
+            taggedIds = resolveTaggedContactIds(tenantId, criteria.tagIds());
             if (taggedIds.isEmpty()) {
                 return Page.empty(pageable);
             }
@@ -136,16 +138,22 @@ public class ContactService {
     }
 
     /**
-     * Contact ids carrying the tag. Unlike tag display, a tag filter cannot degrade
+     * Contact ids carrying any of the tags. Unlike tag display, a tag filter cannot degrade
      * silently when taxonomy-service is down: dropping it would return contacts the
      * user did not ask for, so the request fails with 503 instead.
      */
-    private List<String> resolveTaggedContactIds(String tenantId, String tagId) {
+    private List<String> resolveTaggedContactIds(String tenantId, List<String> tagIds) {
+        Set<String> ids = new LinkedHashSet<>();
         try {
-            List<String> ids = taxonomyServiceClient.listEntityIdsForTag(tagId, tenantId, "CONTACT");
-            return ids == null ? List.of() : ids;
+            for (String tagId : tagIds) {
+                List<String> tagged = taxonomyServiceClient.listEntityIdsForTag(tagId, tenantId, "CONTACT");
+                if (tagged != null) {
+                    ids.addAll(tagged);
+                }
+            }
+            return List.copyOf(ids);
         } catch (FeignException e) {
-            log.warn("Could not resolve contacts for tag {} of tenant {}: {}", tagId, tenantId, e.getMessage());
+            log.warn("Could not resolve contacts for tags {} of tenant {}: {}", tagIds, tenantId, e.getMessage());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Tag filter is temporarily unavailable");
         }
     }
@@ -601,7 +609,7 @@ public class ContactService {
         if (segmentId != null && !segmentId.isBlank()) {
             contacts = contactRepository.findByIdIn(segmentService.resolveContactIds(tenantId, segmentId));
         } else {
-            List<String> taggedIds = criteria.tagId() == null ? null : resolveTaggedContactIds(tenantId, criteria.tagId());
+            List<String> taggedIds = criteria.hasTagFilter() ? resolveTaggedContactIds(tenantId, criteria.tagIds()) : null;
             contacts = taggedIds != null && taggedIds.isEmpty()
                     ? List.of()
                     : contactRepository.findAll(ContactSpecifications.matching(tenantId, criteria, taggedIds),

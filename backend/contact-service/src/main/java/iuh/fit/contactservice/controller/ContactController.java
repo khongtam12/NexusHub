@@ -45,12 +45,12 @@ public class ContactController {
             @RequestParam(required = false) ContactStatus status,
             @RequestParam(required = false) ContactType type,
             @RequestParam(required = false) String q,
-            @RequestParam(required = false) String tagId,
+            @RequestParam(name = "tagId", required = false) List<String> tagIds,
             @RequestParam(required = false) Integer createdWithinDays,
             @RequestParam(required = false) Integer activeWithinDays,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         return ResponseEntity.ok(contactService.searchContacts(tenantId,
-                criteria(status, type, q, tagId, createdWithinDays, activeWithinDays), pageable));
+                criteria(status, type, q, tagIds, createdWithinDays, activeWithinDays), pageable));
     }
 
     @PostMapping
@@ -65,11 +65,11 @@ public class ContactController {
             @RequestParam(required = false) ContactType type,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String segmentId,
-            @RequestParam(required = false) String tagId,
+            @RequestParam(name = "tagId", required = false) List<String> tagIds,
             @RequestParam(required = false) Integer createdWithinDays,
             @RequestParam(required = false) Integer activeWithinDays,
             HttpServletResponse response) throws IOException {
-        ContactSearchCriteria criteria = criteria(status, type, q, tagId, createdWithinDays, activeWithinDays);
+        ContactSearchCriteria criteria = criteria(status, type, q, tagIds, createdWithinDays, activeWithinDays);
         // setCharacterEncoding phai goi TRUOC getWriter(), neu khong Tomcat mac dinh
         // dung ISO-8859-1 va lam hong chu tieng Viet trong file CSV xuat ra.
         response.setCharacterEncoding("UTF-8");
@@ -234,12 +234,16 @@ public class ContactController {
 
 
     private static final int MAX_WITHIN_DAYS = 3650;
+    private static final int MAX_TAG_FILTERS = 20;
 
-    private static ContactSearchCriteria criteria(ContactStatus status, ContactType type, String q, String tagId,
-            Integer createdWithinDays, Integer activeWithinDays) {
+    private static ContactSearchCriteria criteria(ContactStatus status, ContactType type, String q,
+            List<String> tagIds, Integer createdWithinDays, Integer activeWithinDays) {
         requireDayWindow("createdWithinDays", createdWithinDays);
         requireDayWindow("activeWithinDays", activeWithinDays);
-        return new ContactSearchCriteria(status, type, q, tagId, createdWithinDays, activeWithinDays);
+        if (tagIds != null && tagIds.size() > MAX_TAG_FILTERS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "At most " + MAX_TAG_FILTERS + " tags can be filtered at once");
+        }
+        return new ContactSearchCriteria(status, type, q, tagIds, createdWithinDays, activeWithinDays);
     }
 
     private static void requireDayWindow(String name, Integer days) {

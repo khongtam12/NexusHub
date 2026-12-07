@@ -75,8 +75,8 @@ class ContactServiceSearchTest {
                 .id(invocation.<Contact>getArgument(0).getId()).build());
     }
 
-    private static ContactSearchCriteria withTag(String tagId) {
-        return new ContactSearchCriteria(null, null, null, tagId, null, null);
+    private static ContactSearchCriteria withTag(String... tagIds) {
+        return new ContactSearchCriteria(null, null, null, List.of(tagIds), null, null);
     }
 
     @SuppressWarnings("unchecked")
@@ -120,6 +120,20 @@ class ContactServiceSearchTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void severalTagsMatchContactsCarryingAnyOfThem() {
+        when(taxonomyServiceClient.listEntityIdsForTag("tag-1", TENANT_ID, "CONTACT")).thenReturn(List.of("c1", "c2"));
+        when(taxonomyServiceClient.listEntityIdsForTag("tag-2", TENANT_ID, "CONTACT")).thenReturn(List.of("c2", "c3"));
+        repositoryReturns(Contact.builder().id("c1").tenantId(TENANT_ID).build());
+
+        service.searchContacts(TENANT_ID, withTag("tag-1", "tag-2"), PAGE);
+
+        verify(taxonomyServiceClient).listEntityIdsForTag("tag-1", TENANT_ID, "CONTACT");
+        verify(taxonomyServiceClient).listEntityIdsForTag("tag-2", TENANT_ID, "CONTACT");
+        verify(contactRepository).findAll(any(Specification.class), any(Pageable.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void exportOfTagWithoutContactsWritesHeaderOnly() throws Exception {
         when(taxonomyServiceClient.listEntityIdsForTag("tag-1", TENANT_ID, "CONTACT")).thenReturn(List.of());
         StringWriter out = new StringWriter();
@@ -133,9 +147,10 @@ class ContactServiceSearchTest {
 
     @Test
     void blankTextFiltersAreTreatedAsAbsent() {
-        ContactSearchCriteria criteria = new ContactSearchCriteria(null, null, "  ", " ", null, null);
+        ContactSearchCriteria criteria = new ContactSearchCriteria(null, null, "  ", List.of(" ", "t1", " t1 "), null, null);
 
         assertThat(criteria.q()).isNull();
-        assertThat(criteria.tagId()).isNull();
+        assertThat(criteria.tagIds()).containsExactly("t1");
+        assertThat(new ContactSearchCriteria(null, null, null, null, null, null).hasTagFilter()).isFalse();
     }
 }
