@@ -25,7 +25,7 @@ export function ArticleRows({ tenantId, items, showSnippet = false }: ArticleRow
                 <span className="mt-1 line-clamp-2 block text-sm text-slate-500">{content.snippet}</span>
               )}
             </span>
-            <RightOutlined className="shrink-0 text-xs text-slate-300 transition group-hover:text-slate-600" />
+            <RightOutlined className="shrink-0 text-xs text-slate-300! transition group-hover:text-slate-600!" />
           </Link>
         </li>
       ))}

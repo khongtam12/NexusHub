@@ -76,7 +76,7 @@ export function HelpCenterCollectionPage({ tenantId, collectionSlug }: HelpCente
               trail={[{ label: category?.name ?? "Collection" }]}
             />
 
-            <FolderOutlined className="mt-8 block text-2xl text-slate-700" />
+            <FolderOutlined className="mt-8 block text-2xl text-slate-700!" />
             <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-950">
               {category?.name ?? "Collection"}
             </h1>

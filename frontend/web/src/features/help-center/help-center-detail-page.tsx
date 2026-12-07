@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Skeleton } from "antd";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type ExtraProps } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import rehypeSlug from "rehype-slug";
 import { formatServerTime, fromNowServer } from "@/lib/datetime";
 import { videoAwareMarkdownComponents } from "@/components/knowledge/video-embed-block";
 import { createSignedMarkdownImageRenderer } from "@/components/knowledge/signed-markdown-images";
@@ -13,6 +15,7 @@ import {
   knowledgePublicService,
   type HelpCenterCategory,
   type PublicContentDetail,
+  type PublicContentSummary,
 } from "@/services/knowledge-public.service";
 import { HelpCenterShell } from "./help-center-shell";
 import { HelpCenterBreadcrumb, type Crumb } from "./help-center-breadcrumb";
@@ -21,6 +24,10 @@ import { UUID_RE, collectionHref } from "./help-center-shared";
 import { HelpCenterFeedback, useRecordHelpCenterView } from "./help-center-feedback";
 import { HelpCenterFileCard } from "./help-center-file-card";
 import { HelpCenterPdfViewer, useWideScreen } from "./help-center-pdf-viewer";
+import { HelpCenterSidebar } from "./help-center-sidebar";
+import { HelpCenterToc, headingAnchorComponents, useArticleHeadings } from "./help-center-toc";
+import { HelpCenterArticleFooter } from "./help-center-article-footer";
+import { ARTICLE_TEXT_CLASS } from "./help-center-article-styles";
 
 /**
  * Decision D1: below the original file of a file-based article, keep the extracted text in a collapsed
@@ -28,8 +35,8 @@ import { HelpCenterPdfViewer, useWideScreen } from "./help-center-pdf-viewer";
  */
 const SHOW_TEXT_VERSION = true;
 
-const ARTICLE_TEXT_CLASS =
-  "text-base leading-7 text-slate-700 [&_a]:text-slate-950 [&_a]:underline [&_a]:underline-offset-2 [&_code]:rounded [&_code]:bg-slate-100 [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-sm [&_h1]:mt-8 [&_h1]:text-2xl [&_h1]:font-semibold [&_h1]:text-slate-950 [&_h2]:mt-8 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-slate-950 [&_h3]:mt-6 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-slate-950 [&_li]:mt-1 [&_ol]:mt-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mt-4 [&_pre]:mt-4 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-slate-950 [&_pre]:p-4 [&_pre]:text-slate-100 [&_ul]:mt-4 [&_ul]:list-disc [&_ul]:pl-6";
+const REMARK_PLUGINS = [remarkGfm];
+const REHYPE_PLUGINS = [rehypeSlug, rehypeExtractVideoFence];
 
 interface HelpCenterDetailPageProps {
   tenantId: string;
@@ -46,10 +53,20 @@ function HelpCenterArticle({ tenantId, contentId }: HelpCenterDetailPageProps) {
   const [fetchFailed, setFetchFailed] = useState(false);
   const error = invalidParams || fetchFailed;
   const [categories, setCategories] = useState<HelpCenterCategory[] | null>(null);
+  const [contents, setContents] = useState<PublicContentSummary[] | null>(null);
+  const articleRef = useRef<HTMLElement>(null);
   const attachments = content?.attachments;
   const isWideScreen = useWideScreen();
   const markdownComponents = useMemo(() => ({
     ...videoAwareMarkdownComponents,
+    table: ({ node, ...props }: ComponentPropsWithoutRef<"table"> & ExtraProps) => {
+      void node;
+      return (
+        <div className="mt-4 overflow-x-auto">
+          <table {...props} />
+        </div>
+      );
+    },
     a: ({ href, children }: ComponentPropsWithoutRef<"a">) => {
       const reference = parseKnowledgeAttachmentReference(href);
       if (!reference) return <a href={href}>{children}</a>;
@@ -82,11 +99,15 @@ function HelpCenterArticle({ tenantId, contentId }: HelpCenterDetailPageProps) {
     knowledgePublicService
       .listCategories(tenantId)
       .then(setCategories)
-      .catch(() => {
-      });
+      .catch(() => setCategories([]));
+    knowledgePublicService
+      .listContents(tenantId)
+      .then(setContents)
+      .catch(() => setContents([]));
   }, [tenantId, contentId, invalidParams]);
 
   useRecordHelpCenterView(tenantId, contentId, content !== null);
+  const headings = useArticleHeadings(articleRef, content && !content.originalFile ? content.body : undefined);
 
   if (error) {
     return (
@@ -120,56 +141,88 @@ function HelpCenterArticle({ tenantId, contentId }: HelpCenterDetailPageProps) {
     ? `Updated ${fromNowServer(content.updatedAt) ?? formatServerTime(content.updatedAt, "MMMM D, YYYY")}`
     : null;
 
+  const folderId = content.folderId ?? null;
+
   return (
     <HelpCenterShell tenantId={tenantId}>
-      <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
-        <HelpCenterBreadcrumb tenantId={tenantId} trail={trail} />
-
-        <h1 className="mt-8 text-3xl font-semibold tracking-tight text-slate-950">{content.title}</h1>
-
-        <div className="mt-5">
-          <HelpCenterByline
-            name={content.authorName}
-            avatarUrl={content.authorAvatarUrl}
-            secondLine={updatedLabel}
-            size={40}
+      <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12 lg:px-8 lg:py-10 xl:grid-cols-[15rem_minmax(0,1fr)_13rem]">
+        {categories && contents ? (
+          <HelpCenterSidebar
+            tenantId={tenantId}
+            categories={categories}
+            contents={contents}
+            activeFolderId={folderId}
+            activeContentId={contentId}
           />
-        </div>
-
-        {content.originalFile ? (
-          <section className="mt-10 space-y-6" aria-label="Document">
-            <HelpCenterFileCard
-              file={content.originalFile}
-              loadUrl={(mode) => knowledgePublicService.getOriginalFileUrl(tenantId, contentId, mode)}
-            />
-            {content.originalFile.previewable && content.originalFile.kind === "pdf" && isWideScreen && (
-              <HelpCenterPdfViewer title={content.title} loadViewUrl={loadOriginalViewUrl} />
-            )}
-            {SHOW_TEXT_VERSION && content.body.trim() && (
-              <details className="group rounded-xl border border-slate-200 bg-white">
-                <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium text-slate-700 hover:text-slate-950">
-                  Text version
-                  <span className="ml-2 text-xs font-normal text-slate-500">
-                    Extracted automatically. Layout and images may be missing.
-                  </span>
-                </summary>
-                <div className={`border-t border-slate-200 px-4 pb-4 ${ARTICLE_TEXT_CLASS}`}>
-                  <ReactMarkdown rehypePlugins={[rehypeExtractVideoFence]} components={markdownComponents}>
-                    {content.body}
-                  </ReactMarkdown>
-                </div>
-              </details>
-            )}
-          </section>
         ) : (
-        <article className={`mt-10 ${ARTICLE_TEXT_CLASS}`}>
-          <ReactMarkdown rehypePlugins={[rehypeExtractVideoFence]} components={markdownComponents}>
-            {content.body}
-          </ReactMarkdown>
-        </article>
+          <div className="hidden lg:block" />
         )}
 
-        <HelpCenterFeedback tenantId={tenantId} contentId={contentId} />
+        <div className="min-w-0 max-w-3xl">
+          <HelpCenterBreadcrumb tenantId={tenantId} trail={trail} />
+
+          <h1 className="mt-6 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">{content.title}</h1>
+
+          <div className="mt-5">
+            <HelpCenterByline
+              name={content.authorName}
+              avatarUrl={content.authorAvatarUrl}
+              secondLine={updatedLabel}
+              size={40}
+            />
+          </div>
+
+          {content.originalFile ? (
+            <section className="mt-10 space-y-6" aria-label="Document">
+              <HelpCenterFileCard
+                file={content.originalFile}
+                loadUrl={(mode) => knowledgePublicService.getOriginalFileUrl(tenantId, contentId, mode)}
+              />
+              {content.originalFile.previewable && content.originalFile.kind === "pdf" && isWideScreen && (
+                <HelpCenterPdfViewer title={content.title} loadViewUrl={loadOriginalViewUrl} />
+              )}
+              {SHOW_TEXT_VERSION && content.body.trim() && (
+                <details className="group rounded-xl border border-slate-200 bg-white">
+                  <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium text-slate-700 hover:text-slate-950">
+                    Text version
+                    <span className="ml-2 text-xs font-normal text-slate-500">
+                      Extracted automatically. Layout and images may be missing.
+                    </span>
+                  </summary>
+                  <div className={`border-t border-slate-200 px-4 pb-4 pt-4 ${ARTICLE_TEXT_CLASS}`}>
+                    <ReactMarkdown
+                      remarkPlugins={REMARK_PLUGINS}
+                      rehypePlugins={[rehypeExtractVideoFence]}
+                      components={markdownComponents}
+                    >
+                      {content.body}
+                    </ReactMarkdown>
+                  </div>
+                </details>
+              )}
+            </section>
+          ) : (
+            <article ref={articleRef} className={`mt-10 ${ARTICLE_TEXT_CLASS}`}>
+              <ReactMarkdown
+                remarkPlugins={REMARK_PLUGINS}
+                rehypePlugins={REHYPE_PLUGINS}
+                components={{ ...markdownComponents, ...headingAnchorComponents }}
+              >
+                {content.body}
+              </ReactMarkdown>
+            </article>
+          )}
+
+          <HelpCenterFeedback tenantId={tenantId} contentId={contentId} />
+
+          {contents && (
+            <HelpCenterArticleFooter tenantId={tenantId} contentId={contentId} folderId={folderId} contents={contents} />
+          )}
+        </div>
+
+        <div className="hidden xl:block">
+          <HelpCenterToc headings={headings} />
+        </div>
       </div>
     </HelpCenterShell>
   );

@@ -89,7 +89,7 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
   return (
     <HelpCenterShell
       tenantId={tenantId}
-      showHeadline
+      variant="home"
       searchValue={searchTerm}
       onSearchChange={setSearchTerm}
     >
@@ -139,7 +139,7 @@ function CategoryCard({ tenantId, category }: { tenantId: string; category: Help
       href={collectionHref(tenantId, category.folderId)}
       className="group flex items-start gap-5 rounded-2xl border border-black/10 bg-white px-6 py-6 transition hover:border-black/20 hover:shadow-sm"
     >
-      <FolderOutlined className="mt-1 text-2xl text-slate-700" />
+      <FolderOutlined className="mt-1 text-2xl text-slate-700!" />
       <div className="min-w-0 flex-1">
         <h2 className="text-base font-semibold text-slate-950">{category.name}</h2>
         <div className="mt-3">
@@ -150,7 +150,7 @@ function CategoryCard({ tenantId, category }: { tenantId: string; category: Help
           />
         </div>
       </div>
-      <RightOutlined className="mt-1 text-xs text-slate-300 transition group-hover:text-slate-600" />
+      <RightOutlined className="mt-1 text-xs text-slate-300! transition group-hover:text-slate-600!" />
     </Link>
   );
 }
