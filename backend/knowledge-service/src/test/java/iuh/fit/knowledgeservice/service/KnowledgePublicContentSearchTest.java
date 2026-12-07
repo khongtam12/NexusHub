@@ -5,6 +5,7 @@ import iuh.fit.knowledgeservice.mapper.KnowledgeMapper;
 import iuh.fit.knowledgeservice.model.ContentStatus;
 import iuh.fit.knowledgeservice.model.ContentType;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
+import iuh.fit.knowledgeservice.repository.HelpCenterArticleDailyViewsRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
 import org.junit.jupiter.api.Test;
@@ -38,10 +39,12 @@ class KnowledgePublicContentSearchTest {
     private HelpCenterSettingsService helpCenterSettingsService;
     @Mock
     private TeammateDirectory teammateDirectory;
+    @Mock
+    private HelpCenterArticleDailyViewsRepository dailyViewsRepository;
 
     private KnowledgePublicContentService service() {
         return new KnowledgePublicContentService(contentRepository, folderRepository, mapper,
-                helpCenterSettingsService, teammateDirectory);
+                helpCenterSettingsService, teammateDirectory, dailyViewsRepository);
     }
 
     @Test

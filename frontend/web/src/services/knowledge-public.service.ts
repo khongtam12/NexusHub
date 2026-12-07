@@ -50,6 +50,8 @@ export interface PublicHelpCenterSettings {
 export interface HelpCenterCategory {
   folderId: string | null;
   name: string;
+  description?: string | null;
+  icon?: string | null;
   articleCount: number;
   ownerName?: string | null;
   ownerAvatarUrl?: string | null;
@@ -116,6 +118,14 @@ class KnowledgePublicService {
       reason: details?.reason ?? null,
       comment: details?.comment ?? null,
     });
+  }
+
+  /** Most viewed articles of the last 30 days, at most 5. */
+  async listPopular(tenantId: string): Promise<PublicContentSummary[]> {
+    const response = await axios.get<PublicContentSummary[]>(
+      `${publicApiBaseUrl}/knowledge/public/${tenantId}/popular`
+    );
+    return response.data || [];
   }
 
   async getContent(tenantId: string, id: string): Promise<PublicContentDetail> {

@@ -10,5 +10,7 @@ import lombok.*;
 public class CreateFolderRequest {
     private String parentId;
     private String name;
+    private String description;
+    private String icon;
     private Integer sortOrder;
 }

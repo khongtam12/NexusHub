@@ -52,6 +52,11 @@ public class KnowledgePublicContentController {
         return ResponseEntity.ok(publicContentService.listPublicContent(tenantId));
     }
 
+    @GetMapping("/popular")
+    public ResponseEntity<List<PublicContentResponse>> listPopularContent(@PathVariable String tenantId) {
+        return ResponseEntity.ok(publicContentService.listPopularContent(tenantId));
+    }
+
     @GetMapping("/contents/{id}")
     public ResponseEntity<PublicContentResponse> getPublicContent(@PathVariable String tenantId,
             @PathVariable String id) {

@@ -138,7 +138,10 @@ export function HelpCenterShell({
           {children}
         </main>
 
-        <footer className="border-t border-slate-100 py-10 text-center text-sm text-slate-400">{settings.siteName}</footer>
+        <footer className="border-t border-slate-100 py-10 text-center text-sm text-slate-400">
+          <p className="font-medium text-slate-500">{settings.siteName}</p>
+          <p className="mt-1 text-xs">Powered by NexusHub</p>
+        </footer>
       </div>
     </ConfigProvider>
   );

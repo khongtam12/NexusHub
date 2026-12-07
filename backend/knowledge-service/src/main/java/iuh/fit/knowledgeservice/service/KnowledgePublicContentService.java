@@ -8,6 +8,7 @@ import iuh.fit.knowledgeservice.model.ContentStatus;
 import iuh.fit.knowledgeservice.model.ContentType;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.model.KnowledgeFolder;
+import iuh.fit.knowledgeservice.repository.HelpCenterArticleDailyViewsRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
 import org.springframework.data.domain.PageRequest;
@@ -16,6 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -31,21 +34,26 @@ public class KnowledgePublicContentService {
     static final int MAX_SEARCH_RESULTS = 50;
     private static final int SNIPPET_BEFORE = 60;
     private static final int SNIPPET_AFTER = 120;
+    static final int POPULAR_LIMIT = 5;
+    static final int POPULAR_WINDOW_DAYS = 30;
 
     private final KnowledgeContentRepository contentRepository;
     private final KnowledgeFolderRepository folderRepository;
     private final KnowledgeMapper mapper;
     private final HelpCenterSettingsService helpCenterSettingsService;
     private final TeammateDirectory teammateDirectory;
+    private final HelpCenterArticleDailyViewsRepository dailyViewsRepository;
 
     public KnowledgePublicContentService(KnowledgeContentRepository contentRepository,
             KnowledgeFolderRepository folderRepository, KnowledgeMapper mapper,
-            HelpCenterSettingsService helpCenterSettingsService, TeammateDirectory teammateDirectory) {
+            HelpCenterSettingsService helpCenterSettingsService, TeammateDirectory teammateDirectory,
+            HelpCenterArticleDailyViewsRepository dailyViewsRepository) {
         this.contentRepository = contentRepository;
         this.folderRepository = folderRepository;
         this.mapper = mapper;
         this.helpCenterSettingsService = helpCenterSettingsService;
         this.teammateDirectory = teammateDirectory;
+        this.dailyViewsRepository = dailyViewsRepository;
     }
 
     @Transactional(readOnly = true)
@@ -197,6 +205,8 @@ public class KnowledgePublicContentService {
             result.add(HelpCenterCategoryResponse.builder()
                     .folderId(folder.getId())
                     .name(folder.getName())
+                    .description(folder.getDescription())
+                    .icon(folder.getIcon())
                     .articleCount(count.intValue())
                     .ownerName(owner == null ? null : owner.name())
                     .ownerAvatarUrl(owner == null ? null : owner.avatarUrl())
@@ -218,6 +228,28 @@ public class KnowledgePublicContentService {
         }
 
         return result;
+    }
+
+    /**
+     * The most viewed Help Center articles over the last {@value #POPULAR_WINDOW_DAYS} days. Views of articles
+     * that are no longer public are ignored; articles nobody opened are not listed.
+     */
+    @Transactional(readOnly = true)
+    public List<PublicContentResponse> listPopularContent(String tenantId) {
+        Map<String, KnowledgeContent> contentsById = publicContents(tenantId).stream()
+                .collect(Collectors.toMap(KnowledgeContent::getId, c -> c));
+        if (contentsById.isEmpty()) {
+            return List.of();
+        }
+        LocalDate since = LocalDate.now(ZoneOffset.UTC).minusDays(POPULAR_WINDOW_DAYS - 1L);
+        return dailyViewsRepository.sumViewsByContent(tenantId, since).stream()
+                .filter(v -> v.getViews() != null && v.getViews() > 0 && contentsById.containsKey(v.getContentId()))
+                .sorted(Comparator.comparing(HelpCenterArticleDailyViewsRepository.ContentViewsProjection::getViews)
+                        .reversed()
+                        .thenComparing(v -> contentsById.get(v.getContentId()).getTitle()))
+                .limit(POPULAR_LIMIT)
+                .map(v -> mapper.toPublicContentSummaryResponse(contentsById.get(v.getContentId())))
+                .toList();
     }
 
     private List<KnowledgeContent> publicContents(String tenantId) {
