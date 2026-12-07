@@ -7,7 +7,7 @@ import {
   FilterOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
-import { KNOWLEDGE_LOCALES } from "../constants/locales";
+import { KNOWLEDGE_LOCALE_UI_ENABLED, KNOWLEDGE_LOCALES } from "../constants/locales";
 
 interface DropdownOption {
   value: string;
@@ -151,7 +151,7 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
     value.finEnabled,
     value.copilotEnabled,
     value.helpcenterEnabled,
-    value.locale,
+    KNOWLEDGE_LOCALE_UI_ENABLED ? value.locale : "ANY",
     value.reviewStatus,
   ].filter((v) => v !== "ANY").length;
 
@@ -297,23 +297,25 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
                 </select>
               </label>
 
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">Locale</span>
-                <select
-                  value={value.locale}
-                  onChange={(e) =>
-                    onChange({ ...value, locale: e.target.value })
-                  }
-                  className="w-full h-8 rounded-lg border border-slate-800 bg-[#090a0d] px-2.5 text-xs text-white outline-none focus:border-orange-500/50 cursor-pointer"
-                >
-                  <option value="ANY">Any</option>
-                  {KNOWLEDGE_LOCALES.map((loc) => (
-                    <option key={loc.value} value={loc.value}>
-                      {loc.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {KNOWLEDGE_LOCALE_UI_ENABLED && (
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-slate-400">Locale</span>
+                  <select
+                    value={value.locale}
+                    onChange={(e) =>
+                      onChange({ ...value, locale: e.target.value })
+                    }
+                    className="w-full h-8 rounded-lg border border-slate-800 bg-[#090a0d] px-2.5 text-xs text-white outline-none focus:border-orange-500/50 cursor-pointer"
+                  >
+                    <option value="ANY">Any</option>
+                    {KNOWLEDGE_LOCALES.map((loc) => (
+                      <option key={loc.value} value={loc.value}>
+                        {loc.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
 
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-400">

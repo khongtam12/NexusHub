@@ -4,6 +4,11 @@
 // `locale` là String tự do (không enum -- lý do ở tài liệu trên), nên thêm
 // ngôn ngữ mới ở đây là đủ, không cần đổi gì phía backend hay component nào
 // đang đọc từ hằng số này.
+// Multi-language articles (translations, locale picker/filter/label) are not
+// finished: every locale-related control in the dashboard is hidden while this
+// is false. Flip to true to bring them all back.
+export const KNOWLEDGE_LOCALE_UI_ENABLED = false;
+
 export interface KnowledgeLocaleOption {
   value: string;
   label: string;

@@ -18,6 +18,7 @@ import { ContentTable } from "./components/content-table";
 import { BulkActionToolbar } from "./components/bulk-action-toolbar";
 import { NewContentEntryModal } from "./components/new-content-entry-modal";
 import { SavedViewsDropdown } from "./components/saved-views-dropdown";
+import { KNOWLEDGE_LOCALE_UI_ENABLED } from "./constants/locales";
 
 const PAGE_SIZE = 20;
 const DEEP_LINK_TYPES = new Set([
@@ -181,7 +182,8 @@ export function KnowledgePage() {
         filters.helpcenterEnabled !== "ANY"
           ? filters.helpcenterEnabled === "true"
           : undefined,
-      locale: filters.locale !== "ANY" ? filters.locale : undefined,
+      // A saved view may still carry a locale; ignore it while the filter is hidden.
+      locale: KNOWLEDGE_LOCALE_UI_ENABLED && filters.locale !== "ANY" ? filters.locale : undefined,
       reviewStatus:
         filters.reviewStatus !== "ANY"
           ? (filters.reviewStatus as ContentSummaryResponse["reviewStatus"])

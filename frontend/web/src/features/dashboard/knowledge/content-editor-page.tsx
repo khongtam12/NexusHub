@@ -22,6 +22,7 @@ import { ContentMetadataPanel } from "./components/content-metadata-panel";
 import { KnowledgeAuthorityField } from "./components/knowledge-authority-field";
 import { ContentTagsPanel } from "./components/content-tags-panel";
 import { ContentTranslationsPanel } from "./components/content-translations-panel";
+import { KNOWLEDGE_LOCALE_UI_ENABLED } from "./constants/locales";
 import { ContentVersionsPanel } from "./components/content-versions-panel";
 import { PdfOriginalPreview } from "./components/pdf-original-preview";
 import { FaqDraftDialog } from "./components/faq-draft-dialog";
@@ -588,11 +589,15 @@ export function ContentEditorPage() {
                 label: "Tags",
                 children: <ContentTagsPanel contentId={content.id} disabled={!editableFields} />,
               },
-              {
-                key: "translations",
-                label: "Translations",
-                children: <ContentTranslationsPanel content={content} disabled={!editableFields} />,
-              },
+              ...(KNOWLEDGE_LOCALE_UI_ENABLED
+                ? [
+                    {
+                      key: "translations",
+                      label: "Translations",
+                      children: <ContentTranslationsPanel content={content} disabled={!editableFields} />,
+                    },
+                  ]
+                : []),
               {
                 key: "versions",
                 label: "History",
