@@ -61,7 +61,7 @@ export function HelpCenterCollectionPage({ tenantId, collectionSlug }: HelpCente
   const isLoading = contents === null || categories === null;
 
   return (
-    <HelpCenterShell tenantId={tenantId}>
+    <HelpCenterShell tenantId={tenantId} pageTitle={category?.name ?? (isLoading ? undefined : "Collection")}>
       <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12 lg:px-8 lg:py-10">
         {!error && !isLoading && contents && categories ? (
           <HelpCenterSidebar

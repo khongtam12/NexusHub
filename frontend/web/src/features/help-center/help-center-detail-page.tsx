@@ -111,7 +111,7 @@ function HelpCenterArticle({ tenantId, contentId }: HelpCenterDetailPageProps) {
 
   if (error) {
     return (
-      <HelpCenterShell tenantId={tenantId}>
+      <HelpCenterShell tenantId={tenantId} pageTitle="Article not found">
         <div className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6 lg:px-8">
           <h1 className="text-xl font-semibold text-slate-950">Article not found</h1>
           <p className="mt-2 text-sm text-slate-500">
@@ -144,7 +144,7 @@ function HelpCenterArticle({ tenantId, contentId }: HelpCenterDetailPageProps) {
   const folderId = content.folderId ?? null;
 
   return (
-    <HelpCenterShell tenantId={tenantId}>
+    <HelpCenterShell tenantId={tenantId} pageTitle={content.title}>
       <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12 lg:px-8 lg:py-10 xl:grid-cols-[15rem_minmax(0,1fr)_13rem]">
         {categories && contents ? (
           <HelpCenterSidebar

@@ -123,4 +123,53 @@ class HelpCenterSettingsServiceTest {
         assertEquals(400, ex.getStatusCode().value());
         verify(settingsRepository, never()).save(any());
     }
+
+    @Test
+    void update_logoAndColor_areSavedAndShownPublicly() {
+        service = service();
+        HelpCenterSettings existing = HelpCenterSettings.builder()
+                .id("s1").tenantId("t1").siteName("Acme").primaryColor("#111111").build();
+        when(settingsRepository.findByTenantId("t1")).thenReturn(Optional.of(existing));
+        when(settingsRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        HelpCenterSettingsResponse response = service.update("t1", "user-1", UpdateHelpCenterSettingsRequest.builder()
+                .logoUrl(" https://cdn.example.com/logo.png ").primaryColor("#EA580C").build());
+
+        assertEquals("https://cdn.example.com/logo.png", response.getLogoUrl());
+        assertEquals("#ea580c", response.getPrimaryColor());
+        PublicHelpCenterSettingsResponse publicSettings = service.getForPublic("t1");
+        assertEquals("https://cdn.example.com/logo.png", publicSettings.getLogoUrl());
+        assertEquals("#ea580c", publicSettings.getPrimaryColor());
+    }
+
+    @Test
+    void update_emptyLogo_removesIt() {
+        service = service();
+        HelpCenterSettings existing = HelpCenterSettings.builder()
+                .id("s1").tenantId("t1").siteName("Acme").primaryColor("#111111")
+                .logoUrl("https://cdn.example.com/logo.png").build();
+        when(settingsRepository.findByTenantId("t1")).thenReturn(Optional.of(existing));
+        when(settingsRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertNull(service.update("t1", "user-1",
+                UpdateHelpCenterSettingsRequest.builder().logoUrl("").build()).getLogoUrl());
+    }
+
+    @Test
+    void update_badLogoOrColor_throwsBadRequest() {
+        service = service();
+        when(settingsRepository.findByTenantId("t1"))
+                .thenReturn(Optional.of(HelpCenterSettings.builder()
+                        .tenantId("t1").siteName("x").primaryColor("#000000").build()));
+
+        for (String logo : new String[]{"javascript:alert(1)", "/relative/logo.png", "data:image/png;base64,AA"}) {
+            assertThrows(ResponseStatusException.class, () -> service.update("t1", "u",
+                    UpdateHelpCenterSettingsRequest.builder().logoUrl(logo).build()), logo);
+        }
+        for (String color : new String[]{"red", "#fff", "#12345g", "ea580c"}) {
+            assertThrows(ResponseStatusException.class, () -> service.update("t1", "u",
+                    UpdateHelpCenterSettingsRequest.builder().primaryColor(color).build()), color);
+        }
+        verify(settingsRepository, never()).save(any());
+    }
 }

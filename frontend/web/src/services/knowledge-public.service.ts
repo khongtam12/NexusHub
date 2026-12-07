@@ -45,6 +45,9 @@ export interface PublicContentDetail extends PublicContentSummary {
 export interface PublicHelpCenterSettings {
   siteName: string;
   tagline?: string | null;
+  logoUrl?: string | null;
+  /** `#rrggbb`, used for the home page hero. */
+  primaryColor?: string | null;
 }
 
 export interface HelpCenterCategory {

@@ -6,6 +6,7 @@ import { ConfigProvider, theme } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
 import { knowledgePublicService, type PublicHelpCenterSettings } from "@/services/knowledge-public.service";
 import { HelpCenterSearch, ShortcutHint, useSearchShortcut } from "./help-center-search";
+import { brandColor, isLightColor } from "./help-center-brand";
 
 /**
  * The Help Center is a light, public page inside an app whose antd theme is dark: start from antd's light
@@ -32,6 +33,8 @@ interface HelpCenterShellProps {
   tenantId: string;
   children: ReactNode;
   variant?: HelpCenterShellVariant;
+  /** Shown in the browser tab before the site name, e.g. the article title. */
+  pageTitle?: string;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
 }
@@ -40,6 +43,7 @@ export function HelpCenterShell({
   tenantId,
   children,
   variant = "docs",
+  pageTitle,
   searchValue = "",
   onSearchChange,
 }: HelpCenterShellProps) {
@@ -53,6 +57,22 @@ export function HelpCenterShell({
       });
   }, [tenantId]);
 
+  useEffect(() => {
+    document.title = pageTitle ? `${pageTitle} | ${settings.siteName}` : settings.siteName;
+  }, [pageTitle, settings.siteName]);
+
+  const heroColor = brandColor(settings.primaryColor);
+  const heroIsLight = isLightColor(heroColor);
+  const brand = (
+    <span className="flex min-w-0 items-center gap-2.5">
+      {settings.logoUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={settings.logoUrl} alt="" className="h-8 w-auto max-w-[8rem] shrink-0 object-contain" />
+      )}
+      <span className="truncate">{settings.siteName}</span>
+    </span>
+  );
+
   return (
     <ConfigProvider theme={LIGHT_THEME}>
       <div className="flex min-h-screen flex-col bg-white text-slate-900">
@@ -64,10 +84,16 @@ export function HelpCenterShell({
         </a>
 
         {variant === "home" ? (
-          <header className="bg-slate-950 text-white">
+          <header
+            style={{ backgroundColor: heroColor }}
+            className={heroIsLight ? "text-slate-950" : "text-white"}
+          >
             <div className="mx-auto w-full max-w-5xl px-4 pb-12 pt-6 sm:px-6 lg:px-8">
-              <Link href={`/help/${tenantId}`} className="text-sm font-semibold tracking-tight hover:opacity-80">
-                {settings.siteName}
+              <Link
+                href={`/help/${tenantId}`}
+                className="inline-flex text-sm font-semibold tracking-tight hover:opacity-80"
+              >
+                {brand}
               </Link>
               {settings.tagline && (
                 <h1 className="mx-auto mt-10 max-w-2xl text-center text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -75,7 +101,7 @@ export function HelpCenterShell({
                 </h1>
               )}
               <div className="mx-auto mt-8 max-w-xl">
-                <HeroSearch value={searchValue} onChange={onSearchChange} />
+                <HeroSearch value={searchValue} onChange={onSearchChange} light={heroIsLight} />
               </div>
             </div>
           </header>
@@ -84,9 +110,9 @@ export function HelpCenterShell({
             <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 sm:flex-nowrap sm:px-6 lg:px-8">
               <Link
                 href={`/help/${tenantId}`}
-                className="shrink-0 text-base font-semibold tracking-tight text-slate-950 hover:opacity-80"
+                className="min-w-0 shrink-0 text-base font-semibold tracking-tight text-slate-950 hover:opacity-80"
               >
-                {settings.siteName}
+                {brand}
               </Link>
               <div className="w-full sm:ml-auto sm:max-w-sm">
                 <HelpCenterSearch tenantId={tenantId} />
@@ -108,13 +134,26 @@ export function HelpCenterShell({
   );
 }
 
-function HeroSearch({ value, onChange }: { value: string; onChange?: (value: string) => void }) {
+function HeroSearch({
+  value,
+  onChange,
+  light,
+}: {
+  value: string;
+  onChange?: (value: string) => void;
+  /** The hero background is light, so the field uses dark text. */
+  light: boolean;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
   useSearchShortcut(inputRef);
 
   return (
-    <div className="flex items-center gap-3 rounded-2xl bg-white/10 px-5 py-3.5 transition focus-within:bg-white/15">
-      <SearchOutlined className="text-white/60!" />
+    <div
+      className={`flex items-center gap-3 rounded-2xl px-5 py-3.5 transition ${
+        light ? "bg-white/70 focus-within:bg-white" : "bg-white/10 focus-within:bg-white/15"
+      }`}
+    >
+      <SearchOutlined className={light ? "text-slate-500!" : "text-white/60!"} />
       <input
         ref={inputRef}
         type="search"
@@ -122,9 +161,11 @@ function HeroSearch({ value, onChange }: { value: string; onChange?: (value: str
         onChange={(e) => onChange?.(e.target.value)}
         placeholder="Search for articles…"
         aria-label="Search for articles"
-        className="w-full bg-transparent text-base text-white placeholder:text-white/60 focus:outline-none"
+        className={`w-full bg-transparent text-base focus:outline-none ${
+          light ? "text-slate-950 placeholder:text-slate-500" : "text-white placeholder:text-white/60"
+        }`}
       />
-      <ShortcutHint tone="dark" />
+      <ShortcutHint tone={light ? "light" : "dark"} />
     </div>
   );
 }

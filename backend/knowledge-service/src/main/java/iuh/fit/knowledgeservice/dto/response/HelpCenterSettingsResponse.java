@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
 public class HelpCenterSettingsResponse {
     private String siteName;
     private String tagline;
+    private String logoUrl;
+    private String primaryColor;
     private LocalDateTime updatedAt;
     private String updatedBy;
 }
