@@ -74,6 +74,7 @@ function formatBytes(bytes: number): string {
 interface CreateSourceModalProps {
   initialConnectorKind?: ConnectorKind;
   lockConnectorKind?: boolean;
+  initialFolderId?: string | null;
   onClose: () => void;
   onCreated: (
     sourceId?: string,
@@ -182,6 +183,7 @@ function FileRow({
 export function CreateSourceModal({
   initialConnectorKind,
   lockConnectorKind,
+  initialFolderId,
   onClose,
   onCreated,
 }: CreateSourceModalProps) {
@@ -519,6 +521,7 @@ export function CreateSourceModal({
         onFinish={handleFinish}
         initialValues={{
           connectorKind: initialConnectorKind ?? "WEBSITE_CRAWL",
+          folderId: initialFolderId ?? undefined,
           contentType: "PUBLIC_ARTICLE",
           mode: "SINGLE_PAGE",
           maxPages: 50,
