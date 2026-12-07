@@ -8,6 +8,7 @@ import {
   SearchOutlined,
 } from "@ant-design/icons";
 import { KNOWLEDGE_LOCALE_UI_ENABLED, KNOWLEDGE_LOCALES } from "../constants/locales";
+import { tagService, type TagResponse } from "@/services/tag.service";
 
 interface DropdownOption {
   value: string;
@@ -100,6 +101,7 @@ export interface ContentFiltersValue {
   locale: string;
   reviewStatus: string;
   connectorKind: string;
+  tagId: string;
 }
 
 export const DEFAULT_CONTENT_FILTERS: ContentFiltersValue = {
@@ -112,6 +114,7 @@ export const DEFAULT_CONTENT_FILTERS: ContentFiltersValue = {
   locale: "ANY",
   reviewStatus: "ANY",
   connectorKind: "ANY",
+  tagId: "ANY",
 };
 
 interface ContentFiltersProps {
@@ -123,6 +126,28 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
   const [searchInput, setSearchInput] = useState(value.search);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const [tags, setTags] = useState<TagResponse[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    tagService
+      .listTags("KNOWLEDGE_CONTENT")
+      .then((list) => {
+        if (!cancelled) setTags(list);
+      })
+      .catch((err) => console.error("Failed to load knowledge tags", err));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // A tag picked earlier (or kept in a saved view) may have been deleted since.
+  useEffect(() => {
+    if (tags && value.tagId !== "ANY" && !tags.some((t) => t.id === value.tagId)) {
+      onChange({ ...value, tagId: "ANY" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tags, value.tagId]);
 
   useEffect(() => {
     setSearchInput(value.search);
@@ -214,6 +239,19 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
           { value: "GITHUB", label: "GitHub" },
         ]}
       />
+
+      {/* Hidden while there are no tags, but never while a tag filter is active. */}
+      {((tags?.length ?? 0) > 0 || value.tagId !== "ANY") && (
+        <FilterDropdown
+          label="Tag"
+          value={value.tagId}
+          onChange={(tagId) => onChange({ ...value, tagId })}
+          options={[
+            { value: "ANY", label: "Any" },
+            ...(tags ?? []).map((t) => ({ value: t.id, label: t.name })),
+          ]}
+        />
+      )}
 
       <div ref={moreRef} className="relative">
         <button

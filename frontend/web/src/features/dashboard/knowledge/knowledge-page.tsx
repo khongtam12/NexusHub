@@ -136,6 +136,7 @@ export function KnowledgePage() {
       finEnabled: seedBoolParam("finEnabled"),
       copilotEnabled: seedBoolParam("copilotEnabled"),
       helpcenterEnabled: seedBoolParam("helpcenterEnabled"),
+      tagId: searchParams.get("tagId") || DEFAULT_CONTENT_FILTERS.tagId,
     };
   });
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
@@ -192,6 +193,7 @@ export function KnowledgePage() {
         filters.connectorKind !== "ANY"
           ? (filters.connectorKind as ContentSectionParams["connectorKind"])
           : undefined,
+      tagId: filters.tagId !== "ANY" ? filters.tagId : undefined,
       folderId: folderId || undefined,
       sort: "updatedAt,desc",
     }),

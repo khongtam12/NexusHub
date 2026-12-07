@@ -19,6 +19,7 @@ interface SavedFilterJson {
   locale?: string;
   reviewStatus?: string;
   connectorKind?: string;
+  tagId?: string;
 }
 
 function toFilterJson(value: ContentFiltersValue): string {
@@ -32,6 +33,7 @@ function toFilterJson(value: ContentFiltersValue): string {
   if (value.locale !== "ANY") payload.locale = value.locale;
   if (value.reviewStatus !== "ANY") payload.reviewStatus = value.reviewStatus;
   if (value.connectorKind !== "ANY") payload.connectorKind = value.connectorKind;
+  if (value.tagId !== "ANY") payload.tagId = value.tagId;
   return JSON.stringify(payload);
 }
 
@@ -48,6 +50,7 @@ function fromFilterJson(raw: string): ContentFiltersValue {
       locale: parsed.locale ?? "ANY",
       reviewStatus: parsed.reviewStatus ?? "ANY",
       connectorKind: parsed.connectorKind ?? "ANY",
+      tagId: parsed.tagId ?? "ANY",
     };
   } catch {
     return DEFAULT_CONTENT_FILTERS;

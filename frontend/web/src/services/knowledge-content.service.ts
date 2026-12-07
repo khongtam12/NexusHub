@@ -104,6 +104,7 @@ export interface SearchContentParams {
   sourceId?: string;
   connectorKind?: ConnectorKind;
   hasPendingChange?: boolean;
+  tagId?: string;
   page?: number;
   size?: number;
   sort?: string;
