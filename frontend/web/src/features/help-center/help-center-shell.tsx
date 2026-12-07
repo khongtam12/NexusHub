@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ConfigProvider, theme } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
 import { knowledgePublicService, type PublicHelpCenterSettings } from "@/services/knowledge-public.service";
+import { HelpCenterSearch, ShortcutHint, useSearchShortcut } from "./help-center-search";
 
 /**
  * The Help Center is a light, public page inside an app whose antd theme is dark: start from antd's light
@@ -22,7 +22,10 @@ const DEFAULT_SETTINGS: PublicHelpCenterSettings = {
   tagline: "Browse articles and guides.",
 };
 
-/** `home`: large hero with the tagline and search. `docs`: slim sticky header for collections and articles. */
+/**
+ * `home`: large hero whose search shows results on the page itself (`searchValue` / `onSearchChange`).
+ * `docs`: slim sticky header for collections and articles, whose search suggests articles as you type.
+ */
 export type HelpCenterShellVariant = "home" | "docs";
 
 interface HelpCenterShellProps {
@@ -37,12 +40,10 @@ export function HelpCenterShell({
   tenantId,
   children,
   variant = "docs",
-  searchValue,
+  searchValue = "",
   onSearchChange,
 }: HelpCenterShellProps) {
-  const router = useRouter();
   const [settings, setSettings] = useState<PublicHelpCenterSettings>(DEFAULT_SETTINGS);
-  const [localSearch, setLocalSearch] = useState(searchValue ?? "");
 
   useEffect(() => {
     knowledgePublicService
@@ -51,50 +52,6 @@ export function HelpCenterShell({
       .catch(() => {
       });
   }, [tenantId]);
-
-  const isControlled = typeof onSearchChange === "function";
-  const value = isControlled ? searchValue ?? "" : localSearch;
-
-  const handleChange = (next: string) => {
-    if (isControlled) {
-      onSearchChange!(next);
-      return;
-    }
-    setLocalSearch(next);
-  };
-
-  const handleSubmit = () => {
-    if (isControlled) return;
-    const term = localSearch.trim();
-    router.push(term ? `/help/${tenantId}?q=${encodeURIComponent(term)}` : `/help/${tenantId}`);
-  };
-
-  const searchInput = (tone: "dark" | "light") => (
-    <div
-      className={
-        tone === "dark"
-          ? "flex items-center gap-3 rounded-2xl bg-white/10 px-5 py-3.5 transition focus-within:bg-white/15"
-          : "flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 transition focus-within:border-slate-400 focus-within:bg-white"
-      }
-    >
-      <SearchOutlined className={tone === "dark" ? "text-white/60!" : "text-slate-400!"} />
-      <input
-        type="search"
-        value={value}
-        onChange={(e) => handleChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") handleSubmit();
-        }}
-        placeholder="Search for articles…"
-        aria-label="Search for articles"
-        className={
-          tone === "dark"
-            ? "w-full bg-transparent text-base text-white placeholder:text-white/60 focus:outline-none"
-            : "w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
-        }
-      />
-    </div>
-  );
 
   return (
     <ConfigProvider theme={LIGHT_THEME}>
@@ -117,7 +74,9 @@ export function HelpCenterShell({
                   {settings.tagline}
                 </h1>
               )}
-              <div className="mx-auto mt-8 max-w-xl">{searchInput("dark")}</div>
+              <div className="mx-auto mt-8 max-w-xl">
+                <HeroSearch value={searchValue} onChange={onSearchChange} />
+              </div>
             </div>
           </header>
         ) : (
@@ -129,7 +88,9 @@ export function HelpCenterShell({
               >
                 {settings.siteName}
               </Link>
-              <div className="w-full sm:ml-auto sm:max-w-sm">{searchInput("light")}</div>
+              <div className="w-full sm:ml-auto sm:max-w-sm">
+                <HelpCenterSearch tenantId={tenantId} />
+              </div>
             </div>
           </header>
         )}
@@ -144,5 +105,26 @@ export function HelpCenterShell({
         </footer>
       </div>
     </ConfigProvider>
+  );
+}
+
+function HeroSearch({ value, onChange }: { value: string; onChange?: (value: string) => void }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  useSearchShortcut(inputRef);
+
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-white/10 px-5 py-3.5 transition focus-within:bg-white/15">
+      <SearchOutlined className="text-white/60!" />
+      <input
+        ref={inputRef}
+        type="search"
+        value={value}
+        onChange={(e) => onChange?.(e.target.value)}
+        placeholder="Search for articles…"
+        aria-label="Search for articles"
+        className="w-full bg-transparent text-base text-white placeholder:text-white/60 focus:outline-none"
+      />
+      <ShortcutHint tone="dark" />
+    </div>
   );
 }

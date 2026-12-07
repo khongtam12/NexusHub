@@ -119,7 +119,7 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
               {visibleResults.length === 0 ? (
                 <Empty description="No articles match your search" />
               ) : (
-                <ArticleRows tenantId={tenantId} items={visibleResults} showSnippet />
+                <ArticleRows tenantId={tenantId} items={visibleResults} showSnippet highlight={searchResults.term} />
               )}
             </>
           )

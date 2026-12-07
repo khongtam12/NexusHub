@@ -24,6 +24,7 @@
     "@uiw/react-md-editor": "^4.1.1",
     "antd": "^6.6.1",
     "axios": "^1.18.1",
+    "cmdk": "^1.1.1",
     "dayjs": "^1.11.23",
     "dompurify": "^3.4.15",
     "emoji-picker-react": "^4.19.1",
