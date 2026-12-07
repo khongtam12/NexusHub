@@ -1,4 +1,3 @@
-import type { SegmentRule } from "@/services/segment.service";
 import type { ContactType } from "@/services/contact.service";
 
 /**
@@ -10,8 +9,7 @@ import type { ContactType } from "@/services/contact.service";
  *    N days, resolved by the backend against its own clock (createdWithinDays /
  *    activeWithinDays) so it matches the segment engine's NOW-Nd;
  *  - "all" adds nothing.
- * "rule" still goes through segmentService.previewRule and is only used by the
- * Company filters until they move to "window" as well.
+ * Company filters work the same way on the company list API (search + window).
  *
  * Company has no real "activity" (last activity) field in the backend -
  * Company's "Active" temporarily uses createdAt within 7 days as a proxy
@@ -24,7 +22,6 @@ import type { ContactType } from "@/services/contact.service";
 export type BuiltinFilter = { key: string; label: string; hideable?: boolean } & (
   | { kind: "type"; value: ContactType }
   | { kind: "window"; field: "createdAt" | "lastActivityAt"; days: number }
-  | { kind: "rule"; rule: SegmentRule }
   | { kind: "all" }
 );
 
@@ -49,22 +46,6 @@ export const PEOPLE_BUILTIN_FILTERS: BuiltinFilter[] = [
 
 export const COMPANY_BUILTIN_FILTERS: BuiltinFilter[] = [
   { key: "all-companies", label: "All companies", kind: "all", hideable: false },
-  {
-    key: "active",
-    label: "Recently active",
-    kind: "rule",
-    rule: {
-      operator: "AND",
-      conditions: [{ type: "FIELD", field: "createdAt", comparator: "GREATER_THAN", value: "NOW-7d" }],
-    },
-  },
-  {
-    key: "new",
-    label: "New",
-    kind: "rule",
-    rule: {
-      operator: "AND",
-      conditions: [{ type: "FIELD", field: "createdAt", comparator: "GREATER_THAN", value: "NOW-30d" }],
-    },
-  },
+  { key: "active", label: "Recently active", kind: "window", field: "createdAt", days: 7 },
+  { key: "new", label: "New", kind: "window", field: "createdAt", days: 30 },
 ];

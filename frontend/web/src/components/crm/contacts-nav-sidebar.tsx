@@ -42,23 +42,18 @@ async function countForBuiltin(entityType: "CONTACT" | "COMPANY", filter: Builti
     return page?.totalElements ?? 0;
   }
   if (filter.kind === "window") {
-    if (entityType !== "CONTACT") return 0;
-    const page = await contactService
-      .listContacts({ tenantId, ...dayWindowParams(filter), size: 1 })
-      .catch(() => null);
+    const page =
+      entityType === "CONTACT"
+        ? await contactService.listContacts({ tenantId, ...dayWindowParams(filter), size: 1 }).catch(() => null)
+        : await companyService.listCompanies({ ...dayWindowParams(filter), size: 1 }).catch(() => null);
     return page?.totalElements ?? 0;
   }
-  if (filter.kind === "all") {
-    if (entityType === "CONTACT") {
-      const page = await contactService.listContacts({ tenantId, size: 1 }).catch(() => null);
-      return page?.totalElements ?? 0;
-    }
-    const page = await companyService.listCompanies({ size: 1 }).catch(() => null);
+  // kind === "all"
+  if (entityType === "CONTACT") {
+    const page = await contactService.listContacts({ tenantId, size: 1 }).catch(() => null);
     return page?.totalElements ?? 0;
   }
-  const page = await segmentService
-    .previewRule({ entityType, rule: filter.rule }, { size: 1 })
-    .catch(() => null);
+  const page = await companyService.listCompanies({ size: 1 }).catch(() => null);
   return page?.totalElements ?? 0;
 }
 
