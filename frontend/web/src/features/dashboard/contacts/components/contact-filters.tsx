@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { tagService, type TagResponse } from "@/services/tag.service";
+import type { ContactType } from "@/services/contact.service";
+import type { ContactFilterBarValue } from "../contact-list-params";
 
 interface DropdownOption {
   value: string;
   label: string;
+  color?: string | null;
 }
 
 function FilterDropdown({
@@ -12,11 +16,15 @@ function FilterDropdown({
   value,
   options,
   onChange,
+  disabled = false,
+  title,
 }: {
   label: string;
   value: string;
   options: DropdownOption[];
   onChange: (val: string) => void;
+  disabled?: boolean;
+  title?: string;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -37,8 +45,10 @@ function FilterDropdown({
     <div ref={ref} className="relative">
       <button
         type="button"
+        disabled={disabled}
+        title={title}
         onClick={() => setOpen((o) => !o)}
-        className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+        className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${
           value !== "ANY"
             ? "border-orange-500/40 bg-orange-500/10 text-orange-300"
             : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
@@ -52,8 +62,8 @@ function FilterDropdown({
         </svg>
       </button>
 
-      {open && (
-        <div className="absolute left-0 top-full z-50 mt-1.5 min-w-[160px] rounded-xl border border-white/10 bg-[#12131a] p-1.5 shadow-2xl backdrop-blur-xl">
+      {open && !disabled && (
+        <div className="absolute left-0 top-full z-50 mt-1.5 max-h-72 min-w-[160px] overflow-y-auto rounded-xl border border-white/10 bg-[#12131a] p-1.5 shadow-2xl backdrop-blur-xl">
           {options.map((opt) => {
             const isSelected = value === opt.value;
             return (
@@ -68,7 +78,12 @@ function FilterDropdown({
                   isSelected ? "bg-white/10 text-white" : "text-slate-300 hover:bg-white/5 hover:text-white"
                 }`}
               >
-                <span>{opt.label}</span>
+                <span className="flex items-center gap-2">
+                  {opt.color && (
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: opt.color }} />
+                  )}
+                  {opt.label}
+                </span>
                 {isSelected && <span className="font-bold text-orange-400">✓</span>}
               </button>
             );
@@ -79,20 +94,42 @@ function FilterDropdown({
   );
 }
 
-export interface ContactFiltersValue {
-  search: string;
-  status: string;
-  type: string;
-}
+export type ContactFiltersValue = ContactFilterBarValue;
 
 interface ContactFiltersProps {
   value: ContactFiltersValue;
   onChange: (next: ContactFiltersValue) => void;
+  /** Set by a "type" sidebar filter: the Type dropdown shows it and cannot change. */
+  lockedType?: ContactType;
 }
 
-export function ContactFilters({ value, onChange }: ContactFiltersProps) {
+const TYPE_LABELS: Record<ContactType, string> = { GUEST: "Guest", IDENTIFIED: "Identified" };
+
+export function ContactFilters({ value, onChange, lockedType }: ContactFiltersProps) {
   const [searchInput, setSearchInput] = useState(value.search);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [tags, setTags] = useState<TagResponse[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    tagService
+      .listTags("CONTACT")
+      .then((list) => {
+        if (!cancelled) setTags(list);
+      })
+      .catch((err) => console.error("Failed to load contact tags", err));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // A tag picked earlier (or from a ?tagId= link) may have been deleted since.
+  useEffect(() => {
+    if (tags && value.tagId !== "ANY" && !tags.some((t) => t.id === value.tagId)) {
+      onChange({ ...value, tagId: "ANY" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tags, value.tagId]);
 
   useEffect(() => {
     setSearchInput(value.search);
@@ -140,6 +177,7 @@ export function ContactFilters({ value, onChange }: ContactFiltersProps) {
         options={[
           { value: "ANY", label: "Any" },
           { value: "ACTIVE", label: "Active" },
+          { value: "ARCHIVED", label: "Archived" },
           { value: "MERGED", label: "Merged" },
           { value: "BLOCKED", label: "Blocked" },
         ]}
@@ -147,12 +185,26 @@ export function ContactFilters({ value, onChange }: ContactFiltersProps) {
 
       <FilterDropdown
         label="Type"
-        value={value.type}
+        value={lockedType ?? value.type}
         onChange={(type) => onChange({ ...value, type })}
+        disabled={lockedType !== undefined}
+        title={lockedType ? `This view only shows ${TYPE_LABELS[lockedType]} contacts` : undefined}
         options={[
           { value: "ANY", label: "Any" },
-          { value: "GUEST", label: "Guest" },
-          { value: "IDENTIFIED", label: "Identified" },
+          { value: "GUEST", label: TYPE_LABELS.GUEST },
+          { value: "IDENTIFIED", label: TYPE_LABELS.IDENTIFIED },
+        ]}
+      />
+
+      <FilterDropdown
+        label="Tag"
+        value={value.tagId}
+        onChange={(tagId) => onChange({ ...value, tagId })}
+        disabled={tags !== null && tags.length === 0}
+        title={tags !== null && tags.length === 0 ? "No contact tags yet" : undefined}
+        options={[
+          { value: "ANY", label: "Any" },
+          ...(tags ?? []).map((t) => ({ value: t.id, label: t.name, color: t.color })),
         ]}
       />
     </div>

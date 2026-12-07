@@ -2,11 +2,16 @@ import type { SegmentRule } from "@/services/segment.service";
 import type { ContactType } from "@/services/contact.service";
 
 /**
- * Fixed client-side filters (no real Segment is created in the DB) -
- * "type" reuses the existing list API (contactService.listContacts), "all"
- * is an unfiltered list, "rule" needs a condition-based query (e.g. a
- * lastActivityAt/createdAt time window) so it goes through
- * segmentService.previewRule (real Contact/Company fields only, nothing made up).
+ * Fixed sidebar filters (no real Segment is created in the DB). Every People
+ * filter maps onto the regular contact list API, so the search/status/type/tag
+ * bar keeps working on top of it:
+ *  - "type" pins the contact type (the Type dropdown is locked to it);
+ *  - "window" keeps rows whose createdAt/lastActivityAt falls within the last
+ *    N days, resolved by the backend against its own clock (createdWithinDays /
+ *    activeWithinDays) so it matches the segment engine's NOW-Nd;
+ *  - "all" adds nothing.
+ * "rule" still goes through segmentService.previewRule and is only used by the
+ * Company filters until they move to "window" as well.
  *
  * Company has no real "activity" (last activity) field in the backend -
  * Company's "Active" temporarily uses createdAt within 7 days as a proxy
@@ -18,6 +23,7 @@ import type { ContactType } from "@/services/contact.service";
  */
 export type BuiltinFilter = { key: string; label: string; hideable?: boolean } & (
   | { kind: "type"; value: ContactType }
+  | { kind: "window"; field: "createdAt" | "lastActivityAt"; days: number }
   | { kind: "rule"; rule: SegmentRule }
   | { kind: "all" }
 );
@@ -28,20 +34,16 @@ export const PEOPLE_BUILTIN_FILTERS: BuiltinFilter[] = [
   {
     key: "active",
     label: "Recently active",
-    kind: "rule",
-    rule: {
-      operator: "AND",
-      conditions: [{ type: "FIELD", field: "lastActivityAt", comparator: "GREATER_THAN", value: "NOW-7d" }],
-    },
+    kind: "window",
+    field: "lastActivityAt",
+    days: 7,
   },
   {
     key: "new",
     label: "New",
-    kind: "rule",
-    rule: {
-      operator: "AND",
-      conditions: [{ type: "FIELD", field: "createdAt", comparator: "GREATER_THAN", value: "NOW-7d" }],
-    },
+    kind: "window",
+    field: "createdAt",
+    days: 7,
   },
 ];
 

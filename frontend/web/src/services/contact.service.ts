@@ -49,11 +49,20 @@ export interface PageResponse<T> {
   last: boolean;
 }
 
-export interface ListContactsParams {
-  tenantId: string;
+/** Optional list/export filters; they combine with AND. */
+export interface ContactFilterParams {
   status?: ContactStatus;
   type?: ContactType;
   q?: string;
+  tagId?: string;
+  /** Contacts created within the last N days (server clock). */
+  createdWithinDays?: number;
+  /** Contacts with activity within the last N days (server clock). */
+  activeWithinDays?: number;
+}
+
+export interface ListContactsParams extends ContactFilterParams {
+  tenantId: string;
   page?: number;
   size?: number;
 }
@@ -141,20 +150,24 @@ export interface ImportCommitResult {
   errors: { rowIndex: number; message: string }[];
 }
 
-export interface ExportContactsParams {
-  status?: ContactStatus;
-  type?: ContactType;
-  q?: string;
+export interface ExportContactsParams extends ContactFilterParams {
   segmentId?: string;
+}
+
+function appendFilterParams(query: URLSearchParams, params: ContactFilterParams): void {
+  if (params.status) query.append("status", params.status);
+  if (params.type) query.append("type", params.type);
+  if (params.q) query.append("q", params.q);
+  if (params.tagId) query.append("tagId", params.tagId);
+  if (params.createdWithinDays !== undefined) query.append("createdWithinDays", String(params.createdWithinDays));
+  if (params.activeWithinDays !== undefined) query.append("activeWithinDays", String(params.activeWithinDays));
 }
 
 class ContactService {
   async listContacts(params: ListContactsParams): Promise<PageResponse<ContactResponse>> {
     const query = new URLSearchParams();
     query.append("tenantId", params.tenantId);
-    if (params.status) query.append("status", params.status);
-    if (params.type) query.append("type", params.type);
-    if (params.q) query.append("q", params.q);
+    appendFilterParams(query, params);
     if (params.page !== undefined) query.append("page", String(params.page));
     if (params.size !== undefined) query.append("size", String(params.size));
 
@@ -279,9 +292,7 @@ class ContactService {
   /** Tra ve Blob de UI tu tao link tai file (backend can X-Tenant-Id header, khong the dung <a href> tho). */
   async exportContacts(params: ExportContactsParams): Promise<Blob> {
     const query = new URLSearchParams();
-    if (params.status) query.append("status", params.status);
-    if (params.type) query.append("type", params.type);
-    if (params.q) query.append("q", params.q);
+    appendFilterParams(query, params);
     if (params.segmentId) query.append("segmentId", params.segmentId);
 
     const response = await apiClient.get(`/contacts/export?${query.toString()}`, {

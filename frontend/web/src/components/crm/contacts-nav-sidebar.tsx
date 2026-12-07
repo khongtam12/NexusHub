@@ -12,6 +12,7 @@ import { contactService } from "@/services/contact.service";
 import { companyService } from "@/services/company.service";
 import { segmentService, type SegmentResponse } from "@/services/segment.service";
 import { PEOPLE_BUILTIN_FILTERS, COMPANY_BUILTIN_FILTERS, type BuiltinFilter } from "@/features/dashboard/contacts/builtin-filters";
+import { dayWindowParams } from "@/features/dashboard/contacts/contact-list-params";
 
 interface NavRow {
   key: string;
@@ -37,6 +38,13 @@ async function countForBuiltin(entityType: "CONTACT" | "COMPANY", filter: Builti
     if (entityType !== "CONTACT") return 0;
     const page = await contactService
       .listContacts({ tenantId, type: filter.value, size: 1 })
+      .catch(() => null);
+    return page?.totalElements ?? 0;
+  }
+  if (filter.kind === "window") {
+    if (entityType !== "CONTACT") return 0;
+    const page = await contactService
+      .listContacts({ tenantId, ...dayWindowParams(filter), size: 1 })
       .catch(() => null);
     return page?.totalElements ?? 0;
   }
