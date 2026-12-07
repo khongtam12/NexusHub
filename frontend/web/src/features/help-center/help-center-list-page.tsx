@@ -11,6 +11,7 @@ import {
   type PublicContentSummary,
 } from "@/services/knowledge-public.service";
 import { HelpCenterShell } from "./help-center-shell";
+import { HelpCenterNotFound } from "./help-center-not-found";
 import { ArticleRows } from "./help-center-article-rows";
 import { UUID_RE, articleCountLabel, articleHref, collectionHref, sortByPublishedDesc } from "./help-center-shared";
 
@@ -84,10 +85,12 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
   if (error) {
     return (
       <HelpCenterShell tenantId={tenantId}>
-        <div className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6 lg:px-8">
-          <h2 className="text-xl font-semibold text-slate-950">Help center not found</h2>
-          <p className="mt-2 text-sm text-slate-500">This link is invalid or the workspace doesn&apos;t exist.</p>
-        </div>
+        <HelpCenterNotFound
+          tenantId={tenantId}
+          title="Help Center not found"
+          description="This link is invalid or the workspace doesn't exist."
+          offerHome={false}
+        />
       </HelpCenterShell>
     );
   }

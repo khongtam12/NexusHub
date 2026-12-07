@@ -22,13 +22,13 @@ export function HelpCenterSidebar(props: HelpCenterSidebarProps) {
 
   return (
     <>
-      <aside className="hidden lg:block" aria-label="Help Center navigation">
+      <aside className="hidden lg:block print:hidden" aria-label="Help Center navigation">
         <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pb-8 pr-2">
           <SidebarTree {...props} />
         </div>
       </aside>
 
-      <div className="mb-6 lg:hidden">
+      <div className="mb-6 lg:hidden print:hidden">
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}

@@ -13,6 +13,7 @@ import { HelpCenterBreadcrumb } from "./help-center-breadcrumb";
 import { HelpCenterByline } from "./help-center-byline";
 import { ArticleRows } from "./help-center-article-rows";
 import { HelpCenterSidebar } from "./help-center-sidebar";
+import { HelpCenterNotFound } from "./help-center-not-found";
 import {
   UUID_RE,
   UNCATEGORIZED_SLUG,
@@ -59,11 +60,25 @@ export function HelpCenterCollectionPage({ tenantId, collectionSlug }: HelpCente
   );
 
   const isLoading = contents === null || categories === null;
+  // A well-formed link to a collection that is gone, or no longer has any public article.
+  const missing = !isLoading && !category && items.length === 0;
+
+  if (error || missing) {
+    return (
+      <HelpCenterShell tenantId={tenantId} pageTitle="Collection not found">
+        <HelpCenterNotFound
+          tenantId={tenantId}
+          title="Collection not found"
+          description="This collection doesn't exist or has no published articles."
+        />
+      </HelpCenterShell>
+    );
+  }
 
   return (
     <HelpCenterShell tenantId={tenantId} pageTitle={category?.name ?? (isLoading ? undefined : "Collection")}>
       <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12 lg:px-8 lg:py-10">
-        {!error && !isLoading && contents && categories ? (
+        {!isLoading && contents && categories ? (
           <HelpCenterSidebar
             key={collectionSlug}
             tenantId={tenantId}
@@ -76,12 +91,7 @@ export function HelpCenterCollectionPage({ tenantId, collectionSlug }: HelpCente
         )}
 
         <div className="min-w-0 max-w-3xl">
-          {error ? (
-            <>
-              <HelpCenterBreadcrumb tenantId={tenantId} trail={[{ label: "Collection" }]} />
-              <p className="mt-8 text-sm text-slate-500">This collection link is invalid.</p>
-            </>
-          ) : isLoading ? (
+          {isLoading ? (
             <Skeleton active paragraph={{ rows: 6 }} />
           ) : (
             <>

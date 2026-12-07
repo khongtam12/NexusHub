@@ -28,6 +28,8 @@ import { HelpCenterSidebar } from "./help-center-sidebar";
 import { HelpCenterToc, headingAnchorComponents, useArticleHeadings } from "./help-center-toc";
 import { HelpCenterArticleFooter } from "./help-center-article-footer";
 import { ARTICLE_TEXT_CLASS } from "./help-center-article-styles";
+import { HelpCenterNotFound } from "./help-center-not-found";
+import { BackToTop } from "./help-center-back-to-top";
 
 /**
  * Decision D1: below the original file of a file-based article, keep the extracted text in a collapsed
@@ -112,12 +114,11 @@ function HelpCenterArticle({ tenantId, contentId }: HelpCenterDetailPageProps) {
   if (error) {
     return (
       <HelpCenterShell tenantId={tenantId} pageTitle="Article not found">
-        <div className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6 lg:px-8">
-          <h1 className="text-xl font-semibold text-slate-950">Article not found</h1>
-          <p className="mt-2 text-sm text-slate-500">
-            This article doesn&apos;t exist or is no longer published.
-          </p>
-        </div>
+        <HelpCenterNotFound
+          tenantId={tenantId}
+          title="Article not found"
+          description="This article doesn't exist or is no longer published."
+        />
       </HelpCenterShell>
     );
   }
@@ -145,7 +146,7 @@ function HelpCenterArticle({ tenantId, contentId }: HelpCenterDetailPageProps) {
 
   return (
     <HelpCenterShell tenantId={tenantId} pageTitle={content.title}>
-      <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12 lg:px-8 lg:py-10 xl:grid-cols-[15rem_minmax(0,1fr)_13rem]">
+      <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12 lg:px-8 lg:py-10 xl:grid-cols-[15rem_minmax(0,1fr)_13rem] print:block print:max-w-none print:p-0">
         {categories && contents ? (
           <HelpCenterSidebar
             tenantId={tenantId}
@@ -155,11 +156,13 @@ function HelpCenterArticle({ tenantId, contentId }: HelpCenterDetailPageProps) {
             activeContentId={contentId}
           />
         ) : (
-          <div className="hidden lg:block" />
+          <div className="hidden lg:block print:hidden" />
         )}
 
-        <div className="min-w-0 max-w-3xl">
-          <HelpCenterBreadcrumb tenantId={tenantId} trail={trail} />
+        <div className="min-w-0 max-w-3xl print:max-w-none">
+          <div className="print:hidden">
+            <HelpCenterBreadcrumb tenantId={tenantId} trail={trail} />
+          </div>
 
           <h1 className="mt-6 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">{content.title}</h1>
 
@@ -213,17 +216,20 @@ function HelpCenterArticle({ tenantId, contentId }: HelpCenterDetailPageProps) {
             </article>
           )}
 
-          <HelpCenterFeedback tenantId={tenantId} contentId={contentId} />
+          <div className="print:hidden">
+            <HelpCenterFeedback tenantId={tenantId} contentId={contentId} />
 
-          {contents && (
-            <HelpCenterArticleFooter tenantId={tenantId} contentId={contentId} folderId={folderId} contents={contents} />
-          )}
+            {contents && (
+              <HelpCenterArticleFooter tenantId={tenantId} contentId={contentId} folderId={folderId} contents={contents} />
+            )}
+          </div>
         </div>
 
-        <div className="hidden xl:block">
+        <div className="hidden xl:block print:hidden">
           <HelpCenterToc headings={headings} />
         </div>
       </div>
+      <BackToTop />
     </HelpCenterShell>
   );
 }

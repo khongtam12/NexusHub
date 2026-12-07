@@ -86,7 +86,7 @@ export function HelpCenterShell({
         {variant === "home" ? (
           <header
             style={{ backgroundColor: heroColor }}
-            className={heroIsLight ? "text-slate-950" : "text-white"}
+            className={`print:hidden ${heroIsLight ? "text-slate-950" : "text-white"}`}
           >
             <div className="mx-auto w-full max-w-5xl px-4 pb-12 pt-6 sm:px-6 lg:px-8">
               <Link
@@ -106,7 +106,7 @@ export function HelpCenterShell({
             </div>
           </header>
         ) : (
-          <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+          <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur print:hidden">
             <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 sm:flex-nowrap sm:px-6 lg:px-8">
               <Link
                 href={`/help/${tenantId}`}
@@ -125,7 +125,7 @@ export function HelpCenterShell({
           {children}
         </main>
 
-        <footer className="border-t border-slate-100 py-10 text-center text-sm text-slate-400">
+        <footer className="border-t border-slate-100 py-10 text-center text-sm text-slate-400 print:hidden">
           <p className="font-medium text-slate-500">{settings.siteName}</p>
           <p className="mt-1 text-xs">Powered by NexusHub</p>
         </footer>
