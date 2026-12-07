@@ -979,6 +979,14 @@ export function CreateSourceModal({
             Content from this source will be published and used to respond to
             customers without manual approval.
           </div>
+          {connectorKind === "WEBSITE_CRAWL" && (
+            <div className="-mt-2 mb-4 rounded-lg border border-slate-700/60 bg-slate-800/30 px-3 py-2.5 text-xs leading-5 text-slate-300">
+              Every page is checked before it is added. Sign-in screens, bot
+              checks and pages with almost no text are skipped. Pages that look
+              incomplete, such as very short pages or link lists, are kept as
+              drafts for you to review, even when automatic publishing is on.
+            </div>
+          )}
 
           <Form.Item
             shouldUpdate={(prev, cur) => prev.autoPublish !== cur.autoPublish}
