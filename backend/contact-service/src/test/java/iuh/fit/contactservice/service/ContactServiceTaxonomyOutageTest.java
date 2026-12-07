@@ -3,6 +3,7 @@ package iuh.fit.contactservice.service;
 import feign.FeignException;
 import feign.Request;
 import iuh.fit.contactservice.client.TaxonomyServiceClient;
+import iuh.fit.contactservice.dto.request.ContactSearchCriteria;
 import iuh.fit.contactservice.dto.response.ContactResponse;
 import iuh.fit.contactservice.dto.response.TagResponse;
 import iuh.fit.contactservice.mapper.ContactMapper;
@@ -19,14 +20,19 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -113,5 +119,17 @@ class ContactServiceTaxonomyOutageTest {
 
         assertThat(contacts).singleElement().satisfies(contact ->
                 assertThat(contact.getTags()).containsExactly(tag));
+    }
+
+    @Test
+    void tagFilterFailsLoudlyWhenTaxonomyIsDown() {
+        // Dropping the tag filter would list contacts the user did not ask for.
+        when(taxonomyServiceClient.listEntityIdsForTag(anyString(), anyString(), anyString()))
+                .thenThrow(taxonomyUnavailable());
+        ContactSearchCriteria criteria = new ContactSearchCriteria(null, null, null, "tag-1", null, null);
+
+        assertThatThrownBy(() -> service.searchContacts(TENANT_ID, criteria, Pageable.ofSize(20)))
+                .isInstanceOfSatisfying(ResponseStatusException.class, e ->
+                        assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }
 }

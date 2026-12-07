@@ -1,6 +1,7 @@
 package iuh.fit.contactservice.controller;
 
 import iuh.fit.contactservice.dto.request.BulkTargetRequest;
+import iuh.fit.contactservice.dto.request.ContactSearchCriteria;
 import iuh.fit.contactservice.dto.request.CreateContactNoteRequest;
 import iuh.fit.contactservice.dto.request.CreateContactRequest;
 import iuh.fit.contactservice.dto.request.CreateGuestContactRequest;
@@ -20,8 +21,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
 import java.util.List;
@@ -42,8 +45,12 @@ public class ContactController {
             @RequestParam(required = false) ContactStatus status,
             @RequestParam(required = false) ContactType type,
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) String tagId,
+            @RequestParam(required = false) Integer createdWithinDays,
+            @RequestParam(required = false) Integer activeWithinDays,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return ResponseEntity.ok(contactService.searchContacts(tenantId, status, type, q, pageable));
+        return ResponseEntity.ok(contactService.searchContacts(tenantId,
+                criteria(status, type, q, tagId, createdWithinDays, activeWithinDays), pageable));
     }
 
     @PostMapping
@@ -58,7 +65,11 @@ public class ContactController {
             @RequestParam(required = false) ContactType type,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String segmentId,
+            @RequestParam(required = false) String tagId,
+            @RequestParam(required = false) Integer createdWithinDays,
+            @RequestParam(required = false) Integer activeWithinDays,
             HttpServletResponse response) throws IOException {
+        ContactSearchCriteria criteria = criteria(status, type, q, tagId, createdWithinDays, activeWithinDays);
         // setCharacterEncoding phai goi TRUOC getWriter(), neu khong Tomcat mac dinh
         // dung ISO-8859-1 va lam hong chu tieng Viet trong file CSV xuat ra.
         response.setCharacterEncoding("UTF-8");
@@ -67,7 +78,7 @@ public class ContactController {
         // Ghi BOM UTF-8 de Excel (nguoi dung Windows) tu nhan dien encoding thay vi
         // doan sai va hien thi chu tieng Viet thanh ky tu la.
         response.getWriter().write('\uFEFF');
-        contactService.exportContacts(tenantId, status, type, q, segmentId, response.getWriter());
+        contactService.exportContacts(tenantId, criteria, segmentId, response.getWriter());
     }
 
     @PostMapping("/bulk/archive")
@@ -221,4 +232,20 @@ public class ContactController {
         return ResponseEntity.ok(contactId);
     }
 
+
+    private static final int MAX_WITHIN_DAYS = 3650;
+
+    private static ContactSearchCriteria criteria(ContactStatus status, ContactType type, String q, String tagId,
+            Integer createdWithinDays, Integer activeWithinDays) {
+        requireDayWindow("createdWithinDays", createdWithinDays);
+        requireDayWindow("activeWithinDays", activeWithinDays);
+        return new ContactSearchCriteria(status, type, q, tagId, createdWithinDays, activeWithinDays);
+    }
+
+    private static void requireDayWindow(String name, Integer days) {
+        if (days != null && (days < 1 || days > MAX_WITHIN_DAYS)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    name + " must be between 1 and " + MAX_WITHIN_DAYS);
+        }
+    }
 }
