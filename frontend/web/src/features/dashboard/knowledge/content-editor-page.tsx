@@ -55,7 +55,7 @@ function EditorAttachmentLink({ href, children }: ComponentPropsWithoutRef<"a">)
           link.click();
           link.remove();
         } catch {
-          toast.error("Không tải được tệp đính kèm.");
+          toast.error("Couldn't load the attachment.");
         } finally {
           setLoading(false);
         }
@@ -310,7 +310,7 @@ export function ContentEditorPage() {
       const { body: resolvedBody, failed } = await uploadRegistry.resolve(currentBody, content.id, setUploadProgress);
       if (resolvedBody !== currentBody) setBody(resolvedBody);
       if (failed.length > 0) {
-        toast.error(`Không tải lên được: ${failed.join(", ")} -- thử lưu lại`);
+        toast.error(`Upload failed: ${failed.join(", ")}. Try saving again.`);
         return null;
       }
       return resolvedBody;
@@ -431,7 +431,7 @@ export function ContentEditorPage() {
             <span className="flex items-center gap-2 text-xs text-sky-300">
               <Spin size="small" />
               <span className="max-w-[22rem] truncate">
-                Đang tải lên {uploadProgress.fileName}
+                Uploading {uploadProgress.fileName}
                 {uploadProgress.total > 1 && ` (${uploadProgress.index}/${uploadProgress.total})`} —{" "}
                 {uploadProgress.percent}%
               </span>

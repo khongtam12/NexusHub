@@ -88,7 +88,7 @@ export function ContentVersionsPanel({ contentId, onRestored, canRestore, refres
                   onClick={() =>
                     modal.confirm({
                       title: `Restore to "${v.titleSnapshot}"?`,
-                      content: "Nội dung hiện tại sẽ bị thay bằng bản này. Có thể restore lại bản khác sau.",
+                      content: "The current content will be replaced by this version. You can restore another version later.",
                       okText: "Restore",
                       onOk: () => handleRestore(v),
                     })
