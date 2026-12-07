@@ -19,7 +19,7 @@ import {
   type SegmentRule,
 } from "@/services/segment.service";
 import { PEOPLE_BUILTIN_FILTERS, COMPANY_BUILTIN_FILTERS, type BuiltinFilter } from "./builtin-filters";
-import { SegmentRuleBuilder } from "./components/segment-rule-builder";
+import { findSegmentRuleProblem, SegmentRuleBuilder } from "./components/segment-rule-builder";
 
 const EMPTY_RULE: SegmentRule = { operator: "AND", conditions: [] };
 
@@ -176,16 +176,9 @@ function CustomSegmentList({ entityType }: { entityType: SegmentEntityType }) {
       toast.error("Enter a segment name");
       return;
     }
-    const unaryComparators = new Set(["IS_KNOWN", "IS_UNKNOWN"]);
-    const hasIncompleteCondition = (formRule.conditions || []).some(
-      (cond) =>
-        !cond.field ||
-        !cond.comparator ||
-        (!unaryComparators.has(cond.comparator) &&
-          (cond.value === undefined || cond.value === null || String(cond.value).trim() === "")),
-    );
-    if (hasIncompleteCondition) {
-      toast.error("Please fill in all segment condition values");
+    const ruleProblem = findSegmentRuleProblem(formRule);
+    if (ruleProblem) {
+      toast.error(ruleProblem);
       return;
     }
     try {

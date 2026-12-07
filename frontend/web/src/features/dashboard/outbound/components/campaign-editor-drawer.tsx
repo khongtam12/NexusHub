@@ -10,7 +10,7 @@ import { PERMISSIONS } from "@/constants/permission-keys";
 import { channelService, type ChannelResponse, type EmailChannelResponse } from "@/services/channel.service";
 import { conversationService, type TeamInboxItem } from "@/services/conversation.service";
 import { segmentService, type SegmentResponse, type SegmentRule } from "@/services/segment.service";
-import { SegmentRuleBuilder } from "@/features/dashboard/contacts/components/segment-rule-builder";
+import { findSegmentRuleProblem, SegmentRuleBuilder } from "@/features/dashboard/contacts/components/segment-rule-builder";
 import {
   outboundService,
   type AudiencePreview,
@@ -49,7 +49,6 @@ function snapshot(fields: {
 }
 
 const EMPTY_SEGMENT_RULE: SegmentRule = { operator: "AND", conditions: [] };
-const UNARY_COMPARATORS = new Set(["IS_KNOWN", "IS_UNKNOWN"]);
 
 interface CampaignEditorDrawerProps {
   open: boolean;
@@ -278,15 +277,9 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, canSendEmail, o
       toast.error("Enter a segment name");
       return;
     }
-    const hasIncompleteCondition = (segmentRule.conditions || []).some(
-      (cond) =>
-        !cond.field ||
-        !cond.comparator ||
-        (!UNARY_COMPARATORS.has(cond.comparator) &&
-          (cond.value === undefined || cond.value === null || String(cond.value).trim() === "")),
-    );
-    if (hasIncompleteCondition) {
-      toast.error("Please fill in all segment condition values");
+    const ruleProblem = findSegmentRuleProblem(segmentRule);
+    if (ruleProblem) {
+      toast.error(ruleProblem);
       return;
     }
     try {

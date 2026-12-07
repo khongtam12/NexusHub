@@ -34,6 +34,18 @@ public final class SegmentQueryBuilder {
         if (rule == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rule must not be null");
         }
+        // An empty root group means "no filter": the segment targets every record of the tenant.
+        if (rule.getConditions() != null && rule.getConditions().isEmpty()) {
+            return new SqlFragment("1 = 1", List.of());
+        }
+        return buildNode(rule, fieldRegistry, tagMatchedIds, objectMapper, attributeDataTypes);
+    }
+
+    private static SqlFragment buildNode(SegmentRule rule, Map<String, SegmentFieldRegistry.FieldMeta> fieldRegistry,
+            Map<String, List<String>> tagMatchedIds, ObjectMapper objectMapper, Map<String, String> attributeDataTypes) {
+        if (rule == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Rule must not be null");
+        }
         if (rule.getConditions() != null) {
             return buildGroup(rule, fieldRegistry, tagMatchedIds, objectMapper, attributeDataTypes);
         }
@@ -52,7 +64,7 @@ public final class SegmentQueryBuilder {
         String joiner = " " + rule.getOperator() + " ";
         String sql = rule.getConditions().stream()
                 .map(child -> {
-                    SqlFragment f = build(child, fieldRegistry, tagMatchedIds, om, attributeDataTypes);
+                    SqlFragment f = buildNode(child, fieldRegistry, tagMatchedIds, om, attributeDataTypes);
                     params.addAll(f.params());
                     return "(" + f.sql() + ")";
                 })
