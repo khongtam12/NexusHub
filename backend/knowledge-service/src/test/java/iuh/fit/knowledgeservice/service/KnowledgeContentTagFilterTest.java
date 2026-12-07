@@ -75,7 +75,7 @@ class KnowledgeContentTagFilterTest {
 
     private PageResponse<ContentSummaryResponse> search(String tagId) {
         return service().searchContent("t1", null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, tagId, 0, 20, null);
+                null, null, null, null, null, null, null, tagId, 0, 20, null);
     }
 
     @Test

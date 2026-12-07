@@ -19,6 +19,7 @@ import { BulkActionToolbar } from "./components/bulk-action-toolbar";
 import { NewContentEntryModal } from "./components/new-content-entry-modal";
 import { SavedViewsDropdown } from "./components/saved-views-dropdown";
 import { KNOWLEDGE_LOCALE_UI_ENABLED } from "./constants/locales";
+import { QUALITY_FLAGGED_FILTER } from "./lib/crawl-quality";
 
 const PAGE_SIZE = 20;
 const DEEP_LINK_TYPES = new Set([
@@ -137,6 +138,10 @@ export function KnowledgePage() {
       copilotEnabled: seedBoolParam("copilotEnabled"),
       helpcenterEnabled: seedBoolParam("helpcenterEnabled"),
       tagId: searchParams.get("tagId") || DEFAULT_CONTENT_FILTERS.tagId,
+      reviewStatus:
+        searchParams.get("review") === "quality"
+          ? QUALITY_FLAGGED_FILTER
+          : DEFAULT_CONTENT_FILTERS.reviewStatus,
     };
   });
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
@@ -186,9 +191,12 @@ export function KnowledgePage() {
       // A saved view may still carry a locale; ignore it while the filter is hidden.
       locale: KNOWLEDGE_LOCALE_UI_ENABLED && filters.locale !== "ANY" ? filters.locale : undefined,
       reviewStatus:
-        filters.reviewStatus !== "ANY"
+        filters.reviewStatus !== "ANY" &&
+        filters.reviewStatus !== QUALITY_FLAGGED_FILTER
           ? (filters.reviewStatus as ContentSummaryResponse["reviewStatus"])
           : undefined,
+      qualityFlagged:
+        filters.reviewStatus === QUALITY_FLAGGED_FILTER ? true : undefined,
       connectorKind:
         filters.connectorKind !== "ANY"
           ? (filters.connectorKind as ContentSectionParams["connectorKind"])

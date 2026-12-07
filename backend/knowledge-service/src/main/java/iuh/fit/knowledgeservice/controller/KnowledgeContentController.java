@@ -96,6 +96,7 @@ public class KnowledgeContentController {
             @RequestParam(required = false) String sourceId,
             @RequestParam(required = false) ConnectorKind connectorKind,
             @RequestParam(required = false) Boolean hasPendingChange,
+            @RequestParam(required = false) Boolean qualityFlagged,
             @RequestParam(required = false) String tagId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
@@ -103,7 +104,7 @@ public class KnowledgeContentController {
         return ResponseEntity.ok(contentService.searchContent(
                 tenantId, q, type, status, folderId, authorId, dateFrom, dateTo, finEnabled, copilotEnabled,
                 helpcenterEnabled, locale, source, sourceNot, reviewStatus, sourceId, connectorKind,
-                hasPendingChange, tagId, page, size, sort));
+                hasPendingChange, qualityFlagged, tagId, page, size, sort));
     }
 
     @GetMapping("/{id}/versions")

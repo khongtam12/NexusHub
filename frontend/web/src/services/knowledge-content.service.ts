@@ -104,6 +104,8 @@ export interface SearchContentParams {
   sourceId?: string;
   connectorKind?: ConnectorKind;
   hasPendingChange?: boolean;
+  /** Only crawled pages held back by the quality check (true) or only the rest (false). */
+  qualityFlagged?: boolean;
   tagId?: string;
   page?: number;
   size?: number;

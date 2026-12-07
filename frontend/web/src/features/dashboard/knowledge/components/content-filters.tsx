@@ -8,6 +8,7 @@ import {
   SearchOutlined,
 } from "@ant-design/icons";
 import { KNOWLEDGE_LOCALE_UI_ENABLED, KNOWLEDGE_LOCALES } from "../constants/locales";
+import { QUALITY_FLAGGED_FILTER } from "../lib/crawl-quality";
 import { tagService, type TagResponse } from "@/services/tag.service";
 
 interface DropdownOption {
@@ -368,6 +369,9 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
                 >
                   <option value="ANY">Any</option>
                   <option value="PENDING_REVIEW">Needs review</option>
+                  <option value={QUALITY_FLAGGED_FILTER}>
+                    Possible low-quality page
+                  </option>
                   <option value="APPROVED">Approved</option>
                   <option value="NONE">Not applicable</option>
                 </select>

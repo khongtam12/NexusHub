@@ -391,7 +391,8 @@ public class KnowledgeContentService {
             ContentStatus status, String folderId, String authorId, LocalDateTime dateFrom, LocalDateTime dateTo,
             Boolean finEnabled, Boolean copilotEnabled, Boolean helpcenterEnabled, String locale,
             ContentSource source, ContentSource sourceNot, ReviewStatus reviewStatus, String sourceId,
-            ConnectorKind connectorKind, Boolean hasPendingChange, String tagId, int page, int size, String sort) {
+            ConnectorKind connectorKind, Boolean hasPendingChange, Boolean qualityFlagged, String tagId, int page,
+            int size, String sort) {
         int pageSize = Math.min(size, 100);
         List<String> taggedIds = null;
         if (tagId != null && !tagId.isBlank()) {
@@ -404,7 +405,7 @@ public class KnowledgeContentService {
         Specification<KnowledgeContent> spec = buildSearchSpec(
                 tenantId, q, type, status, folderId, authorId, dateFrom, dateTo, finEnabled, copilotEnabled,
                 helpcenterEnabled, locale, source, sourceNot, reviewStatus, sourceId, connectorKind,
-                hasPendingChange, taggedIds);
+                hasPendingChange, qualityFlagged, taggedIds);
         Pageable pageable = PageRequest.of(page, pageSize, resolveSort(sort));
         Page<KnowledgeContent> result = contentRepository.findAll(spec, pageable);
         return PageResponse.<ContentSummaryResponse>builder()
@@ -448,7 +449,7 @@ public class KnowledgeContentService {
             ContentStatus status, String folderId, String authorId, LocalDateTime dateFrom, LocalDateTime dateTo,
             Boolean finEnabled, Boolean copilotEnabled, Boolean helpcenterEnabled, String locale,
             ContentSource source, ContentSource sourceNot, ReviewStatus reviewStatus, String sourceId,
-            ConnectorKind connectorKind, Boolean hasPendingChange, List<String> ids) {
+            ConnectorKind connectorKind, Boolean hasPendingChange, Boolean qualityFlagged, List<String> ids) {
         Specification<KnowledgeContent> spec = (root, query, cb) -> cb.equal(root.get("tenantId"), tenantId);
         if (ids != null) {
             spec = spec.and((root, query, cb) -> root.get("id").in(ids));
@@ -512,6 +513,11 @@ public class KnowledgeContentService {
             spec = spec.and((root, query, cb) -> hasPendingChange
                     ? cb.isNotNull(root.get("pendingHash"))
                     : cb.isNull(root.get("pendingHash")));
+        }
+        if (qualityFlagged != null) {
+            spec = spec.and((root, query, cb) -> qualityFlagged
+                    ? cb.isNotNull(root.get("qualityFlag"))
+                    : cb.isNull(root.get("qualityFlag")));
         }
         return spec;
     }
