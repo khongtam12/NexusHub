@@ -23,7 +23,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -36,6 +38,8 @@ public class KnowledgePublicContentService {
     private static final int SNIPPET_AFTER = 120;
     static final int POPULAR_LIMIT = 5;
     static final int POPULAR_WINDOW_DAYS = 30;
+    static final int MAX_QUERY_WORDS = 8;
+    private static final Pattern NON_WORD = Pattern.compile("[^\\p{L}\\p{N}]+");
 
     private final KnowledgeContentRepository contentRepository;
     private final KnowledgeFolderRepository folderRepository;
@@ -71,8 +75,16 @@ public class KnowledgePublicContentService {
         if (term.length() < MIN_QUERY_LENGTH) {
             return List.of();
         }
-        List<KnowledgeContent> contents = contentRepository.searchPublicHelpCenter(
-                tenantId, "%" + escapeLike(term) + "%", PageRequest.of(0, MAX_SEARCH_RESULTS));
+        // Words anywhere, ranked by relevance; the substring search still finds a term inside a longer
+        // word (e.g. "word" in "password") when no whole word starts with it.
+        String tsQuery = toPrefixTsQuery(term);
+        List<KnowledgeContent> contents = tsQuery == null
+                ? List.of()
+                : contentRepository.fullTextSearchPublicHelpCenter(tenantId, tsQuery, MAX_SEARCH_RESULTS);
+        if (contents.isEmpty()) {
+            contents = contentRepository.searchPublicHelpCenter(
+                    tenantId, "%" + escapeLike(term) + "%", PageRequest.of(0, MAX_SEARCH_RESULTS));
+        }
         if (contents.isEmpty()) {
             return List.of();
         }
@@ -94,6 +106,28 @@ public class KnowledgePublicContentService {
         return term.length() > MAX_QUERY_LENGTH ? term.substring(0, MAX_QUERY_LENGTH) : term;
     }
 
+    /** Words of the folded query, in order, without repeats. */
+    static List<String> queryWords(String foldedTerm) {
+        return NON_WORD.splitAsStream(foldedTerm)
+                .filter(word -> !word.isEmpty())
+                .distinct()
+                .limit(MAX_QUERY_WORDS)
+                .toList();
+    }
+
+    /**
+     * Every word must match the start of a word in the article: {@code "reset pass"} becomes
+     * {@code "reset:* & pass:*"}. Only letters and digits reach the query, so no tsquery syntax can be
+     * injected. Returns null when the term has no word at all.
+     */
+    static String toPrefixTsQuery(String foldedTerm) {
+        List<String> words = queryWords(foldedTerm);
+        if (words.isEmpty()) {
+            return null;
+        }
+        return words.stream().map(word -> word + ":*").collect(Collectors.joining(" & "));
+    }
+
     static String escapeLike(String term) {
         return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
@@ -113,6 +147,15 @@ public class KnowledgePublicContentService {
             return null;
         }
         int[] matched = foldedMatch(text, term);
+        // Words found apart: centre the snippet on the longest one that occurs.
+        if (matched == null) {
+            matched = queryWords(term).stream()
+                    .sorted(Comparator.comparingInt(String::length).reversed())
+                    .map(word -> foldedMatch(text, word))
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElse(null);
+        }
         int start = matched == null ? 0 : Math.max(0, matched[0] - SNIPPET_BEFORE);
         int end = matched == null
                 ? Math.min(text.length(), SNIPPET_BEFORE + SNIPPET_AFTER)
