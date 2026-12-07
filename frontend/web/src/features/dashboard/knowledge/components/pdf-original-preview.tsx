@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button, Spin } from "antd";
-import { FilePdfOutlined, ReloadOutlined } from "@ant-design/icons";
+import { ExportOutlined, FilePdfOutlined, ReloadOutlined } from "@ant-design/icons";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { knowledgeContentService } from "@/services/knowledge-content.service";
 
@@ -110,25 +110,31 @@ function PdfOriginalViewer({ contentId, title, onShowExtracted }: PdfOriginalPre
     );
   }
 
+  // The toolbar sits above the iframe: the browser's own PDF toolbar draws over
+  // anything layered on top of the frame.
   return (
-    <div className="relative h-full w-full">
+    <div className="flex h-full w-full flex-col">
+      <div className="flex shrink-0 justify-end border-b border-white/8 px-2 py-1">
+        <Button
+          size="small"
+          type="text"
+          icon={<ExportOutlined />}
+          href={preview.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(event) => {
+            if (Date.now() >= preview.expiresAt) event.preventDefault();
+          }}
+        >
+          Open in new tab
+        </Button>
+      </div>
       <iframe
         src={preview.url}
         title={`Original PDF - ${title}`}
         referrerPolicy="no-referrer"
-        className="h-full w-full border-0"
+        className="min-h-0 w-full flex-1 border-0"
       />
-      <Button
-        className="absolute right-4 top-4"
-        href={preview.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(event) => {
-          if (Date.now() >= preview.expiresAt) event.preventDefault();
-        }}
-      >
-        Open in new tab
-      </Button>
     </div>
   );
 }

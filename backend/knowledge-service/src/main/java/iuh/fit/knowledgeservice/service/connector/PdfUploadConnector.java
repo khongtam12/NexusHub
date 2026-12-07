@@ -18,8 +18,8 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,33 +51,29 @@ public class PdfUploadConnector implements SourceConnector {
         }
         counters.found = 1;
         byte[] pdfBytes = pdfStorage.read(tenantId, source.getConfig());
-        String text = extractPdfText(pdfBytes);
-        ImagesSectionResult imagesResult = appendImagesSection(tenantId, source, pdfBytes, text);
+        MirroredImages images = mirrorImages(tenantId, source, pdfBytes);
+        String body = extractPdfText(pdfBytes, images.urlsByPage());
         applyOutcome(counters, upserter.upsertPage(tenantId, userId, source, fileUrl, source.getName(),
-                imagesResult.body(), true));
+                body, true));
         upserter.findContentId(tenantId, source.getId(), fileUrl).ifPresent(contentId -> {
             sourceRepository.updateLastContentId(source.getId(), tenantId, contentId);
-            if (!imagesResult.assetIds().isEmpty()) {
-                mediaMirrorService.linkAssets(contentId, imagesResult.assetIds());
+            if (!images.assetIds().isEmpty()) {
+                mediaMirrorService.linkAssets(contentId, images.assetIds());
             }
         });
         return null;
     }
 
-    private record ImagesSectionResult(String body, List<String> assetIds) {
+    private record MirroredImages(Map<Integer, List<String>> urlsByPage, List<String> assetIds) {
     }
 
-    private ImagesSectionResult appendImagesSection(String tenantId, KnowledgeSource source, byte[] pdfBytes,
-            String text) throws java.io.IOException {
+    private MirroredImages mirrorImages(String tenantId, KnowledgeSource source, byte[] pdfBytes)
+            throws java.io.IOException {
         List<PdfImageExtractor.ExtractedImage> images;
         try (PDDocument document = Loader.loadPDF(pdfBytes)) {
             images = PdfImageExtractor.extract(document, mediaLimits.getMaxImagesPerPdf());
         }
-        if (images.isEmpty()) {
-            return new ImagesSectionResult(text, List.of());
-        }
-
-        Map<Integer, List<String>> mediaPathsByPage = new LinkedHashMap<>();
+        Map<Integer, List<String>> urlsByPage = new HashMap<>();
         List<String> assetIds = new ArrayList<>();
         for (PdfImageExtractor.ExtractedImage image : images) {
             MirroredMedia mirrored = mediaMirrorService.mirrorBytes(tenantId, source.getId(), image.pngBytes(),
@@ -87,24 +83,22 @@ public class PdfUploadConnector implements SourceConnector {
                 continue;
             }
             assetIds.add(mirrored.getAssetId());
-            mediaPathsByPage.computeIfAbsent(image.pageNumber(), k -> new ArrayList<>())
+            urlsByPage.computeIfAbsent(image.pageNumber(), k -> new ArrayList<>())
                     .add(KnowledgeApiPaths.mediaAsset(mirrored.getAssetId()));
         }
-        if (mediaPathsByPage.isEmpty()) {
-            return new ImagesSectionResult(text, List.of());
-        }
-
-        StringBuilder result = new StringBuilder(text);
-        for (Map.Entry<Integer, List<String>> entry : mediaPathsByPage.entrySet()) {
-            result.append("\n\n(Ảnh trang ").append(entry.getKey()).append(")");
-            for (String url : entry.getValue()) {
-                result.append("\n![](").append(url).append(')');
-            }
-        }
-        return new ImagesSectionResult(result.toString(), assetIds);
+        return new MirroredImages(urlsByPage, assetIds);
     }
 
     static String extractPdfText(byte[] pdfBytes) throws java.io.IOException {
+        return extractPdfText(pdfBytes, Map.of());
+    }
+
+    /**
+     * Builds one "## PDF page N" section per page. Each page's images follow its text,
+     * so the body reads in page order and the ai-service can map images by page.
+     */
+    static String extractPdfText(byte[] pdfBytes, Map<Integer, List<String>> imageUrlsByPage)
+            throws java.io.IOException {
         try (PDDocument document = Loader.loadPDF(pdfBytes)) {
             int pageCount = document.getNumberOfPages();
             PdfTableText stripper = new PdfTableText();
@@ -115,7 +109,7 @@ public class PdfUploadConnector implements SourceConnector {
             }
 
             Set<String> repeatedLines = findRepeatedLines(linesByPage, pageCount);
-            return joinIntoPageSections(linesByPage, repeatedLines);
+            return joinIntoPageSections(linesByPage, repeatedLines, imageUrlsByPage);
         }
     }
 
@@ -133,7 +127,8 @@ public class PdfUploadConnector implements SourceConnector {
                 .collect(Collectors.toCollection(HashSet::new));
     }
 
-    private static String joinIntoPageSections(List<List<PdfTableText.Block>> linesByPage, Set<String> repeatedLines) {
+    private static String joinIntoPageSections(List<List<PdfTableText.Block>> linesByPage, Set<String> repeatedLines,
+            Map<Integer, List<String>> imageUrlsByPage) {
         StringBuilder result = new StringBuilder();
         for (int pageIndex = 0; pageIndex < linesByPage.size(); pageIndex++) {
             StringBuilder page = new StringBuilder();
@@ -157,6 +152,9 @@ public class PdfUploadConnector implements SourceConnector {
                 }
             }
             flushParagraph(page, paragraph);
+            for (String url : imageUrlsByPage.getOrDefault(pageIndex + 1, List.of())) {
+                page.append("![](").append(url).append(")\n\n");
+            }
             if (!page.isEmpty()) {
                 result.append("## PDF page ").append(pageIndex + 1).append("\n\n").append(page);
             }
