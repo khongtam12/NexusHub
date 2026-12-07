@@ -48,11 +48,13 @@ class KnowledgeContentServiceMediaLifecycleTest {
     private HelpCenterArticleDailyViewsRepository helpCenterViewsRepository;
     @Mock
     private HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository;
+    @Mock
+    private KnowledgeTagService knowledgeTagService;
 
     private KnowledgeContentService service() {
         return new KnowledgeContentService(contentRepository, versionRepository, outboxRepository, mapper,
                 sourceRepository, folderRepository, mediaMirrorService, versionMediaService,
-                helpCenterViewsRepository, helpCenterFeedbackRepository);
+                helpCenterViewsRepository, helpCenterFeedbackRepository, knowledgeTagService);
     }
 
     private static KnowledgeContent content(ContentStatus status) {

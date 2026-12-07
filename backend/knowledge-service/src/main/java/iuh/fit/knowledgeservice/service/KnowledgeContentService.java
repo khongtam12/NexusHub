@@ -63,6 +63,7 @@ public class KnowledgeContentService {
     private final ContentVersionMediaService versionMediaService;
     private final HelpCenterArticleDailyViewsRepository helpCenterViewsRepository;
     private final HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository;
+    private final KnowledgeTagService knowledgeTagService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public KnowledgeContentService(KnowledgeContentRepository contentRepository,
@@ -71,7 +72,8 @@ public class KnowledgeContentService {
             KnowledgeFolderRepository folderRepository, MediaMirrorService mediaMirrorService,
             ContentVersionMediaService versionMediaService,
             HelpCenterArticleDailyViewsRepository helpCenterViewsRepository,
-            HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository) {
+            HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository,
+            KnowledgeTagService knowledgeTagService) {
         this.contentRepository = contentRepository;
         this.versionRepository = versionRepository;
         this.outboxRepository = outboxRepository;
@@ -82,6 +84,7 @@ public class KnowledgeContentService {
         this.versionMediaService = versionMediaService;
         this.helpCenterViewsRepository = helpCenterViewsRepository;
         this.helpCenterFeedbackRepository = helpCenterFeedbackRepository;
+        this.knowledgeTagService = knowledgeTagService;
     }
 
     // getReferenceById -- chỉ cần khoá ngoại để ghi, không nạp cả folder (tránh
@@ -388,12 +391,21 @@ public class KnowledgeContentService {
             ContentStatus status, String folderId, String authorId, LocalDateTime dateFrom, LocalDateTime dateTo,
             Boolean finEnabled, Boolean copilotEnabled, Boolean helpcenterEnabled, String locale,
             ContentSource source, ContentSource sourceNot, ReviewStatus reviewStatus, String sourceId,
-            ConnectorKind connectorKind, Boolean hasPendingChange, int page, int size, String sort) {
+            ConnectorKind connectorKind, Boolean hasPendingChange, String tagId, int page, int size, String sort) {
+        int pageSize = Math.min(size, 100);
+        List<String> taggedIds = null;
+        if (tagId != null && !tagId.isBlank()) {
+            taggedIds = knowledgeTagService.listContentIdsForTag(tenantId, tagId.trim());
+            if (taggedIds.isEmpty()) {
+                return PageResponse.<ContentSummaryResponse>builder()
+                        .items(List.of()).page(page).size(pageSize).totalElements(0).totalPages(0).build();
+            }
+        }
         Specification<KnowledgeContent> spec = buildSearchSpec(
                 tenantId, q, type, status, folderId, authorId, dateFrom, dateTo, finEnabled, copilotEnabled,
                 helpcenterEnabled, locale, source, sourceNot, reviewStatus, sourceId, connectorKind,
-                hasPendingChange);
-        Pageable pageable = PageRequest.of(page, Math.min(size, 100), resolveSort(sort));
+                hasPendingChange, taggedIds);
+        Pageable pageable = PageRequest.of(page, pageSize, resolveSort(sort));
         Page<KnowledgeContent> result = contentRepository.findAll(spec, pageable);
         return PageResponse.<ContentSummaryResponse>builder()
                 .items(toEnrichedSummaries(result.getContent()))
@@ -436,8 +448,11 @@ public class KnowledgeContentService {
             ContentStatus status, String folderId, String authorId, LocalDateTime dateFrom, LocalDateTime dateTo,
             Boolean finEnabled, Boolean copilotEnabled, Boolean helpcenterEnabled, String locale,
             ContentSource source, ContentSource sourceNot, ReviewStatus reviewStatus, String sourceId,
-            ConnectorKind connectorKind, Boolean hasPendingChange) {
+            ConnectorKind connectorKind, Boolean hasPendingChange, List<String> ids) {
         Specification<KnowledgeContent> spec = (root, query, cb) -> cb.equal(root.get("tenantId"), tenantId);
+        if (ids != null) {
+            spec = spec.and((root, query, cb) -> root.get("id").in(ids));
+        }
         if (q != null && !q.isBlank()) {
             String like = "%" + q.toLowerCase() + "%";
             spec = spec.and((root, query, cb) -> cb.or(

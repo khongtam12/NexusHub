@@ -25,4 +25,8 @@ public interface TaxonomyServiceClient {
     @GetMapping("/api/v1/tags/assignments")
     List<TagResponse> listTagsForEntity(@RequestHeader("X-Tenant-Id") String tenantId,
             @RequestParam("entityType") String entityType, @RequestParam("entityId") String entityId);
+
+    @GetMapping("/api/v1/tags/{tagId}/entities")
+    List<String> listEntityIdsForTag(@PathVariable("tagId") String tagId,
+            @RequestHeader("X-Tenant-Id") String tenantId, @RequestParam("entityType") String entityType);
 }

@@ -1,5 +1,6 @@
 package iuh.fit.knowledgeservice.service;
 
+import feign.FeignException;
 import iuh.fit.knowledgeservice.client.TaxonomyServiceClient;
 import iuh.fit.knowledgeservice.dto.request.AssignTagRequest;
 import iuh.fit.knowledgeservice.dto.response.TagResponse;
@@ -52,6 +53,20 @@ public class KnowledgeTagService {
     public List<TagResponse> listTags(String tenantId, String contentId) {
         requireContentExists(tenantId, contentId);
         return taxonomyServiceClient.listTagsForEntity(tenantId, ENTITY_TYPE, contentId);
+    }
+
+    /**
+     * Ids of the content carrying the tag, for the list filter. A filter cannot
+     * degrade silently when taxonomy-service is down (it would list content the
+     * user did not ask for), so this fails with 503 instead.
+     */
+    public List<String> listContentIdsForTag(String tenantId, String tagId) {
+        try {
+            List<String> ids = taxonomyServiceClient.listEntityIdsForTag(tagId, tenantId, ENTITY_TYPE);
+            return ids == null ? List.of() : ids;
+        } catch (FeignException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Tag filter is temporarily unavailable", e);
+        }
     }
 
     private void requireContentExists(String tenantId, String contentId) {
