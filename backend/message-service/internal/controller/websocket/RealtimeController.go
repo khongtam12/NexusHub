@@ -48,12 +48,22 @@ func (h *RealtimeController) HandleGuestWebSocket(c *gin.Context) {
 		c.AbortWithStatus(http.StatusUnauthorized)
 		return
 	}
+	origins := c.Request.Header.Values("Origin")
+	if len(origins) != 1 || origins[0] == "" || origins[0] == "null" {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 	raw, err := h.store.GetDel(ctx, "widget:grant:ws:"+protocols[1]).Result()
 	cancel()
 	fields := strings.Split(raw, "\n")
 	if err != nil || len(fields) != 9 || fields[2] == "" || fields[5] == "" {
 		c.AbortWithStatus(http.StatusUnauthorized)
+		return
+	}
+	// Browsers serialize Origin canonically; the ticket contains that exact origin.
+	if origins[0] != fields[3] {
+		c.AbortWithStatus(http.StatusForbidden)
 		return
 	}
 	exp, err := strconv.ParseInt(fields[8], 10, 64)

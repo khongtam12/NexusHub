@@ -1,6 +1,9 @@
+from hashlib import sha1, sha256
 from math import ceil
 from types import SimpleNamespace
 from uuid import uuid4
+
+import pytest
 
 from app.application.pipeline import generation
 from app.application.ports.pipeline import DraftLlmResponse
@@ -40,6 +43,44 @@ def test_openai_uses_local_model_tokenizer_when_available(monkeypatch):
     assert result.budget_tokens == 5
     assert result.method is TokenCountMethod.LOCAL_TOKENIZER
     assert result.exact is True
+
+
+@pytest.mark.parametrize("cache_contents", [None, b"corrupt vocabulary", b"test vocabulary"])
+def test_openai_only_loads_a_valid_cached_vocabulary(
+    monkeypatch, tmp_path, cache_contents,
+):
+    import tiktoken
+
+    name = "o200k_base"
+    url = f"https://openaipublic.blob.core.windows.net/encodings/{name}.tiktoken"
+    monkeypatch.setenv("TIKTOKEN_CACHE_DIR", str(tmp_path))
+    monkeypatch.setitem(
+        token_counter._VOCABULARY_SHA256, name, sha256(b"test vocabulary").hexdigest(),
+    )
+    if cache_contents is not None:
+        (tmp_path / sha1(url.encode()).hexdigest()).write_bytes(cache_contents)
+
+    calls = []
+
+    def get_encoding(encoding_name):
+        calls.append(encoding_name)
+        return SimpleNamespace(encode=lambda text: [1, 2])
+
+    monkeypatch.setattr(tiktoken, "get_encoding", get_encoding)
+    counter = token_counter.LocalTokenCounter(Provider.OPENAI, "gpt-unmapped-test", 10)
+    token_counter._openai_encoding.cache_clear()
+    try:
+        # Startup preloads the encoding; later requests reuse the result.
+        counter.count("")
+        result = counter.count("customer question")
+        if cache_contents == b"test vocabulary":
+            assert calls == [name]
+            assert result.method is TokenCountMethod.LOCAL_TOKENIZER
+        else:
+            assert calls == []
+            assert result.method is TokenCountMethod.FALLBACK_ESTIMATE
+    finally:
+        token_counter._openai_encoding.cache_clear()
 
 
 async def test_generation_records_actual_fallback_model_and_response_usage(monkeypatch):

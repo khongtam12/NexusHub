@@ -145,6 +145,56 @@ Docker logs and EC2 CPU credits. Alerts are delayed, not a hard spending cap.
 Do not run destructive image/volume cleanup automatically without a retention
 policy and verified backups.
 
+## Gateway rate limits: opt-in rollout
+
+Deploy the updated `api-gateway` image and Compose files before enabling
+`GATEWAY_RATE_LIMIT_ENABLED=true`. The default is off. Nginx must overwrite
+`X-Real-IP` with a verified client address (see `nginx/api.conf.example`).
+Set `GATEWAY_RATE_LIMIT_TRUSTED_PROXY_IPS` to the exact last-hop IP(s) as seen
+by the gateway, comma separated; Docker may present a bridge address rather
+than loopback. Leave it blank for direct local access. Do not trust forwarded
+headers globally, a whole subnet, or a peer shared with untrusted callers.
+Keep the production gateway port reachable only by the trusted front end.
+
+Each budget is configured as `refill tokens per second,capacity,cost per request`:
+
+| Setting | Default | Scope | Initial burst |
+| --- | --- | --- | --- |
+| `GATEWAY_RATE_LIMIT_AUTH` | `1,30,3` | Client IP; login, registration, Google sign-in, OTP verification and password reset | 10 |
+| `GATEWAY_RATE_LIMIT_OTP` | `1,5,5` | Client IP; forgot password and resend OTP share the bucket | 1 |
+| `GATEWAY_RATE_LIMIT_AI_PREVIEW` | `1,8,1` | Verified workspace + user; Test Replies and integration/tool tests | 8 |
+| `GATEWAY_RATE_LIMIT_AI_JOBS` | `1,30,30` | Verified workspace; Golden Suite run, Knowledge resync and gap detection share the bucket | 1 |
+
+Only the listed POST operations are limited. Rejection by quota is HTTP 429
+with `Retry-After` in seconds; unavailable rate-limit checks return HTTP 503
+for those operations. Read requests, CORS preflight, webhooks, Widget and
+WebSocket do not use this filter. This is throttling, not a job lock or an
+account-level anti-abuse limit. Monitor the `gateway.rate.limit.requests`
+metric by `policy` and `decision` without exporting client identities.
+
+Verify on a staging workspace through the actual proxy: normal sign-in
+still works, a repeated test request at the quota boundary returns 429,
+then works again after the stated delay. Check that read requests still work
+while a POST is limited, and that clients behind the same proxy but on
+different public IPs do not share the Auth bucket. If rollout needs reverting,
+set `GATEWAY_RATE_LIMIT_ENABLED=false` and recreate only `api-gateway` with the
+same deployed image and Compose files; a plain restart does not reload env.
+
+## Web Widget write limits
+
+Deploy `channel-service`, `api-gateway` (to expose `Retry-After` to Widget
+origins), and the updated Web Widget script before setting
+`WIDGET_WRITE_RATE_LIMIT_ENABLED=true` in the deployment env. The flag
+defaults to off; after changing it, recreate `channel-service`.
+
+The default is 12 message requests per 30 seconds and 12 file uploads per
+60 seconds, in separate Redis windows per channel and verified guest.
+The upload budget allows one full 10-file message. Reads, preflight,
+session issuance, socket tickets and WebSocket traffic are unchanged.
+HTTP 429 includes `Retry-After`; the Widget keeps the draft for manual
+retry. If the limiter cannot check Redis, these two writes return 503.
+This is a per-visitor quota, not an IP-wide limit or a multipart body-size limit.
+
 ## Private Messenger images: staging check
 
 - Keep both upload flags off in production until the staging check passes.

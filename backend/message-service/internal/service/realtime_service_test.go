@@ -5,11 +5,14 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"iuh.fit/message-service/internal/dto"
 )
 
 type recordedBroadcast struct {
 	topic     string
 	staffOnly bool
+	payload   any
 }
 
 type recordingBroadcaster struct {
@@ -17,11 +20,11 @@ type recordingBroadcaster struct {
 }
 
 func (r *recordingBroadcaster) Broadcast(topic string, payload any) {
-	r.sent = append(r.sent, recordedBroadcast{topic: topic})
+	r.sent = append(r.sent, recordedBroadcast{topic: topic, payload: payload})
 }
 
 func (r *recordingBroadcaster) BroadcastStaffOnly(topic string, payload any) {
-	r.sent = append(r.sent, recordedBroadcast{topic: topic, staffOnly: true})
+	r.sent = append(r.sent, recordedBroadcast{topic: topic, staffOnly: true, payload: payload})
 }
 
 func (r *recordingBroadcaster) topics() map[string]bool {
@@ -83,6 +86,45 @@ func TestInternalNoteToTheWorkspaceStaysStaffOnly(t *testing.T) {
 		if sent.topic == "workspace:tenant-1:conversations" && !sent.staffOnly {
 			t.Fatal("an internal note must be broadcast to the workspace as staff-only")
 		}
+	}
+}
+
+func TestConversationAIAvailabilityDoesNotExposeStaffDetails(t *testing.T) {
+	for _, tc := range []struct {
+		name, event, status, assignee string
+		wantEvent, botHandling        bool
+	}{
+		{"takeover", "assignee.changed", "AGENT_HANDLED", "agent-1", true, false},
+		{"team transfer", "conversation.inbox_changed", "AGENT_HANDLED", "agent-1", true, false},
+		{"handoff", "status.changed", "PENDING_AGENT", "", true, false},
+		{"return to bot", "status.changed", "BOT_HANDLED", "", true, true},
+		{"already assigned", "assignee.changed", "BOT_HANDLED", "agent-1", true, false},
+		{"unrelated update", "priority.changed", "BOT_HANDLED", "", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hub := &recordingBroadcaster{}
+			svc := NewRealtimeService(hub, stubTenants{tenant: "tenant-1"})
+			svc.BroadcastConversationUpdated("c1", "tenant-1", map[string]any{
+				"eventName": tc.event, "status": tc.status, "assignedAgentId": tc.assignee,
+			})
+			wantCount := 2
+			if tc.wantEvent {
+				wantCount++
+			}
+			if len(hub.sent) != wantCount || !hub.sent[0].staffOnly || !hub.sent[1].staffOnly {
+				t.Fatalf("unexpected broadcasts: %+v", hub.sent)
+			}
+			if !tc.wantEvent {
+				return
+			}
+			public := hub.sent[2]
+			event, ok := public.payload.(dto.RealtimeEvent)
+			if !ok || public.staffOnly || public.topic != "conversation:c1" ||
+				event.Type != "conversation.ai_availability" || event.ScopeID != "c1" ||
+				event.WorkspaceID != "" || len(event.Data) != 1 || event.Data["botHandling"] != tc.botHandling {
+				t.Fatalf("unexpected public availability: %+v", public)
+			}
+		})
 	}
 }
 

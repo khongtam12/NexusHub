@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from time import perf_counter
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI
@@ -87,9 +88,14 @@ async def _cancel_and_await(task: asyncio.Task, *, name: str) -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    configure_pipeline_dependencies(build_pipeline_dependencies())
+    pipeline = build_pipeline_dependencies()
+    configure_pipeline_dependencies(pipeline)
     configure_channel_directory(HttpChannelDirectoryAdapter())
     llm_gateway.validate_configuration()
+    started = perf_counter()
+    token_count = await asyncio.to_thread(pipeline.token_counter.count, "")
+    logger.info("Generator tokenizer ready method=%s latency_ms=%d",
+                token_count.method.value, round((perf_counter() - started) * 1000))
     await conversation_state_store.ensure_indexes()
     await deployment_store.ensure_indexes()
     await knowledge_generation_store.ensure_indexes()

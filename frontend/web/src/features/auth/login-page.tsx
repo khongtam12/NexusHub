@@ -165,11 +165,13 @@ function mapLoginError(
         break;
     }
 
-    if (err.status === 429) {
+    if (err.status === 429 || err.code === "RATE_LIMIT_EXCEEDED") {
+      const seconds = err.retryAfterSeconds;
       return {
         banner:
-          "Too many failed sign-in attempts. Wait 15 minutes before trying again or reset your password.",
-        suggestPasswordReset: true,
+          seconds !== null
+            ? `Too many sign-in requests. Please try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`
+            : "Too many sign-in requests. Please try again shortly.",
       };
     }
 

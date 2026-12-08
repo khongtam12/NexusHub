@@ -3,10 +3,8 @@ package iuh.fit.channelservice.service;
 import iuh.fit.channelservice.client.ContactClient;
 import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.MessageClient;
-import iuh.fit.channelservice.client.StorageClient;
 import iuh.fit.channelservice.client.WorkspaceClient;
 import iuh.fit.channelservice.dto.request.WidgetMessageRequest;
-import iuh.fit.channelservice.dto.request.WidgetPresignedUrlRequest;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
@@ -35,6 +33,7 @@ import static org.mockito.Mockito.when;
 class WidgetPublicServiceTest {
 
     private static final String CHANNEL_ID = "channel-1";
+    private static final String MESSAGE_ID = "6b0c53ef5bc027e6ae570e5c";
 
     @Mock
     private TenantChannelRepository tenantChannelRepository;
@@ -51,13 +50,13 @@ class WidgetPublicServiceTest {
     @Mock
     private WorkspaceClient workspaceClient;
     @Mock
-    private StorageClient storageClient;
-    @Mock
     private TenantStatusGuard tenantStatusGuard;
     @Mock
     private iuh.fit.channelservice.client.InboxAvailabilityClient inboxAvailabilityClient;
     @Mock
     private WidgetAttachmentService attachmentService;
+    @Mock
+    private WidgetOrderIdentity identities;
 
     @InjectMocks
     private WidgetPublicService widgetPublicService;
@@ -100,23 +99,63 @@ class WidgetPublicServiceTest {
         verify(messageClient, never()).getConversationMessagesByContact(any(), any(), any());
     }
 
-    @Test
+    private void stubWidgetConversation() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
+        when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(true);
+        when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-1");
+        when(conversationClient.getOrCreateActiveConversation("contact-1", "WEB_WIDGET", "tenant-1", CHANNEL_ID))
+                .thenReturn("conv-1");
+    }
 
-    void toggleReaction_chuyenUserIdCamelCaseVaTraKetQuaChoWidget() {
-        Map<String, Object> request = new HashMap<>();
-        request.put("emoji", "👍");
-        request.put("userId", "guest-1");
+    @Test
+    void socketTicketBindsCanonicalOriginAndRejectsOtherOrigins() {
+        stubWidgetConversation();
+        var widget = channelOfType(ChannelType.WEB_WIDGET);
+        widget.getConfig().put("domain", "https://shop.example.com");
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(widget));
+        var access = new WidgetOrderIdentity.Access("guest-1", "", "", 0);
+        when(identities.saveGrant("ws", access, "tenant-1", CHANNEL_ID, "conv-1",
+                "https://shop.example.com", "", 30)).thenReturn("ticket");
+
+        assertThatThrownBy(() -> widgetPublicService.socketTicket(CHANNEL_ID, "https://other.example.com", access))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("403");
+        assertThat(widgetPublicService.socketTicket(CHANNEL_ID, "https://SHOP.example.com:443", access))
+                .isEqualTo("ticket");
+    }
+
+    @Test
+    void toggleReactionUsesVerifiedGuestIdentity() {
+        stubWidgetConversation();
+        var access = new WidgetOrderIdentity.Access("guest-1", "", "", 0);
+        when(messageClient.getMessageById(MESSAGE_ID)).thenReturn(Map.of("data", Map.of("conversation_id", "conv-1")));
+        Map<String, Object> request = Map.of("emoji", "👍", "user_id", "guest-1", "user_name", "Khách",
+                "sender_type", "CUSTOMER", "source", "widget");
         Map<String, Object> response = Map.of("data", Map.of("reactions", java.util.List.of(Map.of(
                 "emoji", "👍",
                 "user_id", "guest-1"))));
-        when(messageClient.toggleReaction("message-1", request)).thenReturn(response);
+        when(messageClient.toggleReaction(MESSAGE_ID, request)).thenReturn(response);
 
-        Map<String, Object> result = widgetPublicService.toggleReaction("message-1", request);
+        Map<String, Object> result = widgetPublicService.toggleReaction(CHANNEL_ID, access, MESSAGE_ID, "👍");
 
-        assertThat(request).containsEntry("user_id", "guest-1");
         assertThat(result).isSameAs(response);
     }
 
+    @Test
+    void toggleReactionRejectsMessagesOutsideTheVisibleConversation() {
+        stubWidgetConversation();
+        var access = new WidgetOrderIdentity.Access("guest-1", "", "", 0);
+        when(messageClient.getMessageById(MESSAGE_ID)).thenReturn(
+                Map.of("conversation_id", "conv-2"), Map.of("conversation_id", "conv-1", "is_internal", true));
+        for (int i = 0; i < 2; i++) {
+            assertThatThrownBy(() -> widgetPublicService.toggleReaction(CHANNEL_ID, access, MESSAGE_ID, "👍"))
+                    .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
+                            e -> assertThat(e.getStatusCode()).isEqualTo(org.springframework.http.HttpStatus.NOT_FOUND));
+        }
+        verify(messageClient, never()).toggleReaction(any(), any());
+    }
+
+    @Test
     void tenantBiKhoaChanGuiTinNhanQuaWidget() {
         when(tenantChannelRepository.findById(CHANNEL_ID))
                 .thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
@@ -145,22 +184,6 @@ class WidgetPublicServiceTest {
         verify(messageClient, never()).getConversationMessagesByContact(any(), any(), any());
     }
 
-    @Test
-    void tenantBiKhoaChanXinPresignedUrlQuaWidget() {
-        when(tenantChannelRepository.findById(CHANNEL_ID))
-                .thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
-        when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(false);
-
-        assertThatThrownBy(() -> widgetPublicService.generateWidgetPresignedUrl(WidgetPresignedUrlRequest.builder()
-                .channelId(CHANNEL_ID)
-                .fileName("anh.png")
-                .fileSize(1024L)
-                .contentType("image/png")
-                .build()))
-                .isInstanceOf(IllegalStateException.class);
-
-        verify(storageClient, never()).getPresignedUrl(any(), any());
-    }
 
     @Test
     void tenantActiveKhongBiChanBoiTenantStatusGuard() {
@@ -272,15 +295,4 @@ class WidgetPublicServiceTest {
         assertThat(savedMessage().getAttachments()).containsExactly(legacy);
     }
 
-    @Test
-    void legacyPresignedUploadIsClosedOncePrivateAttachmentsAreOn() {
-        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
-        when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(true);
-        when(attachmentService.privateAttachmentsEnabled()).thenReturn(true);
-
-        assertThatThrownBy(() -> widgetPublicService.generateWidgetPresignedUrl(WidgetPresignedUrlRequest.builder()
-                .channelId(CHANNEL_ID).fileName("a.png").contentType("image/png").fileSize(10L).build()))
-                .isInstanceOf(IllegalStateException.class);
-        verify(storageClient, never()).getPresignedUrl(any(), any());
-    }
 }
