@@ -128,8 +128,11 @@ For each release:
    does not pull Git on EC2. It pulls all 13 images before touching containers;
    infrastructure, volumes and Vercel are not recreated by this job.
 4. Confirm the SSM command succeeded and the job reports passing the loopback
-   gateway health check. Compose waits for configured health checks or, when a
-   service has none, for the container to run. Check real traffic separately
+   gateway health check. After the Compose rollout, the script allows up to
+   180 seconds for the gateway to return HTTP 200. On failure, inspect the HTTP
+   status and curl exit code in **SSM Run Command** (HTTP `000` means no HTTP
+   response was received). Compose waits for configured health checks or, when
+   a service has none, for the container to run. Check real traffic separately
    through the public domain (e.g. sign-in and Inbox). If the job is cancelled or
    loses contact, inspect **SSM Run Command** before retrying.
 
