@@ -72,6 +72,8 @@ class ContentChildrenLinkTest {
     private StorageServiceClient storageServiceClient;
     @MockitoBean
     private ContentVersionMediaService versionMediaService;
+    @MockitoBean
+    private KnowledgeTagService knowledgeTagService;
 
     private ContentResponse createContent(String title) {
         return contentService.createContent(TENANT, "user-1", CreateContentRequest.builder()

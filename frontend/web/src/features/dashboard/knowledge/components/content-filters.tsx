@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Select, Tag } from "antd";
 import {
   CheckOutlined,
   DownOutlined,
   FilterOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
-import { KNOWLEDGE_LOCALES } from "../constants/locales";
+import { KNOWLEDGE_LOCALE_UI_ENABLED, KNOWLEDGE_LOCALES } from "../constants/locales";
+import { QUALITY_FLAGGED_FILTER } from "../lib/crawl-quality";
+import { tagService, type TagResponse } from "@/services/tag.service";
 
 interface DropdownOption {
   value: string;
@@ -100,6 +103,8 @@ export interface ContentFiltersValue {
   locale: string;
   reviewStatus: string;
   connectorKind: string;
+  /** Empty means any tag (no tag filter). */
+  tagIds: string[];
 }
 
 export const DEFAULT_CONTENT_FILTERS: ContentFiltersValue = {
@@ -112,6 +117,7 @@ export const DEFAULT_CONTENT_FILTERS: ContentFiltersValue = {
   locale: "ANY",
   reviewStatus: "ANY",
   connectorKind: "ANY",
+  tagIds: [],
 };
 
 interface ContentFiltersProps {
@@ -123,6 +129,32 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
   const [searchInput, setSearchInput] = useState(value.search);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const [tags, setTags] = useState<TagResponse[] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    tagService
+      .listTags("KNOWLEDGE_CONTENT")
+      .then((list) => {
+        if (!cancelled) setTags(list);
+      })
+      .catch((err) => console.error("Failed to load knowledge tags", err));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Tags picked earlier (or kept in a saved view / ?tagId= link) may have been deleted since.
+  useEffect(() => {
+    if (!tags) return;
+    const known = value.tagIds.filter((id) => tags.some((t) => t.id === id));
+    if (known.length !== value.tagIds.length) {
+      onChange({ ...value, tagIds: known });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tags, value.tagIds]);
+
+  const tagColor = (id: string) => tags?.find((t) => t.id === id)?.color || undefined;
 
   useEffect(() => {
     setSearchInput(value.search);
@@ -151,7 +183,7 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
     value.finEnabled,
     value.copilotEnabled,
     value.helpcenterEnabled,
-    value.locale,
+    KNOWLEDGE_LOCALE_UI_ENABLED ? value.locale : "ANY",
     value.reviewStatus,
   ].filter((v) => v !== "ANY").length;
 
@@ -213,6 +245,28 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
           { value: "PDF_UPLOAD", label: "PDF" },
           { value: "GITHUB", label: "GitHub" },
         ]}
+      />
+
+      {/* Several tags match content carrying any of them. */}
+      <Select
+        mode="multiple"
+        allowClear
+        showSearch
+        optionFilterProp="label"
+        maxTagCount="responsive"
+        placeholder={tags !== null && tags.length === 0 ? "No content tags yet" : "Tag: Any"}
+        disabled={tags !== null && tags.length === 0}
+        loading={tags === null}
+        value={value.tagIds}
+        onChange={(tagIds: string[]) => onChange({ ...value, tagIds })}
+        options={(tags ?? []).map((t) => ({ value: t.id, label: t.name }))}
+        tagRender={({ label, value: tagId, closable, onClose }) => (
+          <Tag color={tagColor(tagId)} closable={closable} onClose={onClose} className="me-1">
+            {label}
+          </Tag>
+        )}
+        notFoundContent="No matching tags"
+        style={{ flex: "1 1 220px", minWidth: 220, maxWidth: 420 }}
       />
 
       <div ref={moreRef} className="relative">
@@ -297,23 +351,25 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
                 </select>
               </label>
 
-              <label className="block space-y-1">
-                <span className="text-[11px] text-slate-400">Locale</span>
-                <select
-                  value={value.locale}
-                  onChange={(e) =>
-                    onChange({ ...value, locale: e.target.value })
-                  }
-                  className="w-full h-8 rounded-lg border border-slate-800 bg-[#090a0d] px-2.5 text-xs text-white outline-none focus:border-orange-500/50 cursor-pointer"
-                >
-                  <option value="ANY">Any</option>
-                  {KNOWLEDGE_LOCALES.map((loc) => (
-                    <option key={loc.value} value={loc.value}>
-                      {loc.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {KNOWLEDGE_LOCALE_UI_ENABLED && (
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-slate-400">Locale</span>
+                  <select
+                    value={value.locale}
+                    onChange={(e) =>
+                      onChange({ ...value, locale: e.target.value })
+                    }
+                    className="w-full h-8 rounded-lg border border-slate-800 bg-[#090a0d] px-2.5 text-xs text-white outline-none focus:border-orange-500/50 cursor-pointer"
+                  >
+                    <option value="ANY">Any</option>
+                    {KNOWLEDGE_LOCALES.map((loc) => (
+                      <option key={loc.value} value={loc.value}>
+                        {loc.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
 
               <label className="block space-y-1">
                 <span className="text-[11px] text-slate-400">
@@ -328,6 +384,9 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
                 >
                   <option value="ANY">Any</option>
                   <option value="PENDING_REVIEW">Needs review</option>
+                  <option value={QUALITY_FLAGGED_FILTER}>
+                    Possible low-quality page
+                  </option>
                   <option value="APPROVED">Approved</option>
                   <option value="NONE">Not applicable</option>
                 </select>

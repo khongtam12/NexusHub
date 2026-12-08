@@ -19,26 +19,26 @@ export const MODE_LABELS: Record<string, string> = {
 };
 
 export const SPAN_TYPE_LABELS: Record<string, string> = {
-  GUARDRAIL_PRE: "Kiểm tra đầu vào",
-  ROUTER: "Phân loại ý định",
-  RETRIEVE: "Truy xuất tri thức",
-  RETRIEVAL: "Truy xuất tri thức",
-  TOOL_CALL: "Gọi công cụ",
-  READ_TASK: "Tra cứu nghiệp vụ",
-  GENERATE: "Tạo câu trả lời",
-  GUARDRAIL_POST: "Kiểm tra đầu ra",
-  JUDGE: "Đánh giá chất lượng",
-  HANDOFF: "Chuyển nhân viên",
+  GUARDRAIL_PRE: "Input check",
+  ROUTER: "Intent routing",
+  RETRIEVE: "Knowledge retrieval",
+  RETRIEVAL: "Knowledge retrieval",
+  TOOL_CALL: "Tool call",
+  READ_TASK: "Business lookup",
+  GENERATE: "Answer generation",
+  GUARDRAIL_POST: "Output check",
+  JUDGE: "Quality evaluation",
+  HANDOFF: "Handoff to agent",
 };
 
 export const TURN_STATUS_META: Record<string, { label: string; dot: string; text: string }> = {
-  DONE: { label: "Hoàn tất", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
-  COMPLETED: { label: "Hoàn tất", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
-  HANDOFF_PENDING: { label: "Chuyển nhân viên", dot: "bg-amber-400", text: "text-amber-200" },
-  HANDED_OFF: { label: "Đã chuyển nhân viên", dot: "bg-amber-400", text: "text-amber-200" },
-  FAILED: { label: "Thất bại", dot: "bg-rose-400", text: "text-rose-300" },
-  RUNNING: { label: "Đang xử lý", dot: "bg-sky-400", text: "text-sky-300" },
-  PENDING: { label: "Đang chờ", dot: "bg-sky-400", text: "text-sky-300" },
+  DONE: { label: "Completed", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
+  COMPLETED: { label: "Completed", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
+  HANDOFF_PENDING: { label: "Handoff to agent", dot: "bg-amber-400", text: "text-amber-200" },
+  HANDED_OFF: { label: "Handed off to agent", dot: "bg-amber-400", text: "text-amber-200" },
+  FAILED: { label: "Failed", dot: "bg-rose-400", text: "text-rose-300" },
+  RUNNING: { label: "Processing", dot: "bg-sky-400", text: "text-sky-300" },
+  PENDING: { label: "Pending", dot: "bg-sky-400", text: "text-sky-300" },
 };
 
 export function formatDateTime(value?: string | null): string {
@@ -70,7 +70,7 @@ export function formatDuration(ms?: number | null): string {
 export function redactPiiInJson(value: unknown): string {
   const raw = JSON.stringify(value ?? null, null, 2);
   return raw
-    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[email-đã-ẩn]")
-    .replace(/(?:\+84|0)(?:\d[\s.-]?){8,10}\d/g, "[sđt-đã-ẩn]");
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[email-hidden]")
+    .replace(/(?:\+84|0)(?:\d[\s.-]?){8,10}\d/g, "[phone-hidden]");
 }
 

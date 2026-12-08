@@ -25,6 +25,7 @@ import {
   BulbOutlined,
 } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
+import { HELP_CENTER_ICONS, HelpCenterIcon } from "@/components/knowledge/help-center-icon";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useKnowledgeFolders } from "@/hooks/use-knowledge-folders";
@@ -118,7 +119,7 @@ function buildMoveTreeOptions(
 const MOVE_ROOT_VALUE = "__root__";
 
 interface FolderModalState {
-  mode: "create" | "rename" | "move";
+  mode: "create" | "rename" | "move" | "appearance";
   folder?: FolderResponse;
   parentId?: string | null;
 }
@@ -146,6 +147,8 @@ export function KnowledgeNavSidebar() {
   const [modalState, setModalState] = useState<FolderModalState | null>(null);
   const [nameInput, setNameInput] = useState("");
   const [moveTargetId, setMoveTargetId] = useState<string | null>(null);
+  const [descriptionInput, setDescriptionInput] = useState("");
+  const [iconInput, setIconInput] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [newGapCount, setNewGapCount] = useState(0);
 
@@ -203,6 +206,8 @@ export function KnowledgeNavSidebar() {
         ? (state.folder.parentId ?? null)
         : null,
     );
+    setDescriptionInput(state.mode === "appearance" ? (state.folder?.description ?? "") : "");
+    setIconInput(state.mode === "appearance" ? (state.folder?.icon ?? null) : null);
     setModalState(state);
   };
 
@@ -210,6 +215,8 @@ export function KnowledgeNavSidebar() {
     setModalState(null);
     setNameInput("");
     setMoveTargetId(null);
+    setDescriptionInput("");
+    setIconInput(null);
   };
 
   const submitModal = async () => {
@@ -240,6 +247,12 @@ export function KnowledgeNavSidebar() {
           newParentId: moveTargetId,
         });
         toast.success("Folder moved");
+      } else if (modalState.mode === "appearance" && modalState.folder) {
+        await knowledgeFolderService.updateFolder(modalState.folder.id, {
+          description: descriptionInput.trim(),
+          icon: iconInput ?? "",
+        });
+        toast.success("Help Center appearance saved");
       }
       closeModal();
       loadFolders();
@@ -327,6 +340,11 @@ export function KnowledgeNavSidebar() {
       key: "move",
       label: "Move",
       onClick: () => openModal({ mode: "move", folder }),
+    },
+    {
+      key: "appearance",
+      label: "Help Center appearance",
+      onClick: () => openModal({ mode: "appearance", folder }),
     },
     { type: "divider" },
     {
@@ -588,17 +606,78 @@ export function KnowledgeNavSidebar() {
             ? "New folder"
             : modalState?.mode === "rename"
               ? "Rename folder"
-              : "Move folder"
+              : modalState?.mode === "appearance"
+                ? "Help Center appearance"
+                : "Move folder"
         }
         open={modalState !== null}
         onCancel={closeModal}
         onOk={submitModal}
         confirmLoading={isSaving}
         okButtonProps={{
-          disabled: modalState?.mode === "move" ? false : !nameInput.trim(),
+          disabled:
+            modalState?.mode === "move" || modalState?.mode === "appearance"
+              ? false
+              : !nameInput.trim(),
         }}
       >
-        {modalState?.mode === "move" ? (
+        {modalState?.mode === "appearance" ? (
+          <div className="space-y-5">
+            <p className="text-sm text-[#B5BBC5]">
+              How this folder looks as a collection on your Help Center.
+            </p>
+            <div>
+              <label
+                htmlFor="folder-description"
+                className="mb-1.5 block text-sm font-medium text-[#F5F6F8]"
+              >
+                Description
+              </label>
+              <Input.TextArea
+                id="folder-description"
+                autoSize={{ minRows: 2, maxRows: 4 }}
+                maxLength={200}
+                showCount
+                placeholder="e.g. Invoices, payment methods and plans"
+                value={descriptionInput}
+                onChange={(e) => setDescriptionInput(e.target.value)}
+              />
+            </div>
+            <div>
+              <p className="mb-1.5 text-sm font-medium text-[#F5F6F8]">Icon</p>
+              <div
+                role="radiogroup"
+                aria-label="Icon"
+                className="grid grid-cols-6 gap-2 sm:grid-cols-8"
+              >
+                {HELP_CENTER_ICONS.map(({ key, label }) => {
+                  const selected = iconInput === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      title={label}
+                      aria-label={label}
+                      onClick={() => setIconInput(selected ? null : key)}
+                      className={`flex aspect-square items-center justify-center rounded-lg border transition ${
+                        selected
+                          ? "border-orange-500 bg-orange-500/15 text-orange-400"
+                          : "border-white/10 text-[#B5BBC5] hover:border-white/25 hover:text-[#F5F6F8]"
+                      }`}
+                    >
+                      <HelpCenterIcon icon={key} className="h-5 w-5" />
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs text-[#8B93A1]">
+                No icon selected shows a folder.
+              </p>
+            </div>
+          </div>
+        ) : modalState?.mode === "move" ? (
           <TreeSelect
             style={{ width: "100%" }}
             value={moveTargetId ?? MOVE_ROOT_VALUE}

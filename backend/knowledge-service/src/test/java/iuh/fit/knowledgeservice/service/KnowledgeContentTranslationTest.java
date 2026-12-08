@@ -54,6 +54,8 @@ class KnowledgeContentTranslationTest {
     private MediaMirrorService mediaMirrorService;
     @MockitoBean
     private ContentVersionMediaService versionMediaService;
+    @MockitoBean
+    private KnowledgeTagService knowledgeTagService;
 
     private ContentResponse createContent(String title, String folderId) {
         return contentService.createContent(TENANT, "author-1", CreateContentRequest.builder()

@@ -22,7 +22,7 @@ export function ReasonConfirmModal({
   open,
   title,
   description,
-  confirmText = "Xác nhận",
+  confirmText = "Confirm",
   danger,
   loading,
   onCancel,
@@ -52,7 +52,7 @@ export function ReasonConfirmModal({
             disabled={loading}
             className="inline-flex h-8.5 items-center justify-center rounded-lg border border-white/[0.12] bg-transparent px-4 text-xs font-medium text-[#C8CFD9] transition-colors hover:bg-white/[0.05] hover:text-[#F5F6F8] disabled:opacity-50 cursor-pointer"
           >
-            Huỷ
+            Cancel
           </button>
           <button
             type="button"
@@ -64,7 +64,7 @@ export function ReasonConfirmModal({
                 : "bg-[#F5F6F8] text-[#0B0D12] hover:bg-white"
             }`}
           >
-            {loading ? "Đang xử lý..." : confirmText}
+            {loading ? "Processing..." : confirmText}
           </button>
         </div>
       }
@@ -77,13 +77,13 @@ export function ReasonConfirmModal({
       <Form form={form} layout="vertical">
         <Form.Item
           name="reason"
-          label="Lý do thực hiện"
-          rules={[{ required: true, whitespace: true, message: "Nhập lý do thực hiện thao tác này" }]}
+          label="Reason"
+          rules={[{ required: true, whitespace: true, message: "Enter a reason for this action" }]}
           className="!mb-0"
         >
           <Input.TextArea
             rows={3}
-            placeholder="Ghi lại lý do — sẽ được lưu vào nhật ký quản trị"
+            placeholder="Record the reason — it will be saved to the admin log"
           />
         </Form.Item>
       </Form>

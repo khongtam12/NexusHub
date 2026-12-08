@@ -25,15 +25,15 @@ const ROLE_CARDS: {
 }[] = [
   {
     value: "SUPPORT_ADMIN",
-    title: "Hỗ trợ vận hành",
+    title: "Support admin",
     badge: "SUPPORT_ADMIN",
-    description: "Xem dữ liệu người dùng, tenant, chẩn đoán kênh và buộc đăng xuất.",
+    description: "View user and tenant data, run channel diagnostics and force sign-out.",
   },
   {
     value: "SUPER_ADMIN",
-    title: "Quản trị cấp cao",
+    title: "Super admin",
     badge: "SUPER_ADMIN",
-    description: "Toàn quyền hệ thống: quản lý gói, khoá tài khoản và cấp quyền admin.",
+    description: "Full system access: manage plans, suspend accounts and grant admin access.",
   },
 ];
 
@@ -64,7 +64,7 @@ export function CreateAdminAccountModal({
     setPassword(generated);
     setConfirmPassword(generated);
     setShowPassword(true);
-    toast.success("Đã tạo mật khẩu ngẫu nhiên");
+    toast.success("Random password generated");
   };
 
   const copyText = async (text: string, field: "pw" | "all", label: string) => {
@@ -74,7 +74,7 @@ export function CreateAdminAccountModal({
       toast.success(label);
       setTimeout(() => setCopiedField((prev) => (prev === field ? null : prev)), 1800);
     } catch {
-      toast.error("Không sao chép được, vui lòng chọn và sao chép thủ công");
+      toast.error("Couldn't copy. Select the text and copy it manually.");
     }
   };
 
@@ -82,19 +82,19 @@ export function CreateAdminAccountModal({
     e.preventDefault();
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setError("Vui lòng nhập địa chỉ email hợp lệ.");
+      setError("Enter a valid email address.");
       return;
     }
     if (password.length < 8) {
-      setError("Mật khẩu phải có ít nhất 8 ký tự.");
+      setError("Password must be at least 8 characters.");
       return;
     }
     if (password !== confirmPassword) {
-      setError("Mật khẩu nhập lại không khớp.");
+      setError("Passwords don't match.");
       return;
     }
     if (!reason.trim()) {
-      setError("Vui lòng nhập lý do tạo tài khoản để lưu vào nhật ký quản trị.");
+      setError("Enter a reason for creating the account so it can be saved to the admin log.");
       return;
     }
 
@@ -115,7 +115,7 @@ export function CreateAdminAccountModal({
       setCreated(account);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Không tạo được tài khoản, vui lòng thử lại.",
+        err instanceof ApiError ? err.message : "Couldn't create the account. Please try again.",
       );
     } finally {
       setSubmitting(false);
@@ -126,12 +126,12 @@ export function CreateAdminAccountModal({
     "h-9.5 w-full rounded-lg border border-white/[0.1] bg-[#141720] px-3 text-xs text-[#F5F6F8] placeholder:text-[#6E7685] outline-none transition-colors focus:border-white/[0.24] focus:bg-[#171B26] selection:bg-sky-500/35 selection:text-white";
 
   if (created) {
-    const credentialsSummary = `Trang đăng nhập: ${typeof window !== "undefined" ? window.location.origin : ""}/admin/login\nEmail: ${created.email}\nVai trò: ${created.systemRole}\nMật khẩu tạm thời: ${issuedPassword}`;
+    const credentialsSummary = `Sign-in page: ${typeof window !== "undefined" ? window.location.origin : ""}/admin/login\nEmail: ${created.email}\nRole: ${created.systemRole}\nTemporary password: ${issuedPassword}`;
 
     return (
       <Modal
         open
-        title={<span className="text-sm font-semibold text-[#F5F6F8]">Đã tạo tài khoản vận hành</span>}
+        title={<span className="text-sm font-semibold text-[#F5F6F8]">Operator account created</span>}
         onCancel={close}
         mask={{ closable: false }}
         footer={
@@ -145,30 +145,30 @@ export function CreateAdminAccountModal({
               }}
               className="inline-flex h-8.5 items-center justify-center rounded-lg border border-white/[0.12] bg-transparent px-3.5 text-xs font-medium text-[#D1D7E0] transition-colors hover:bg-white/[0.05] hover:text-white cursor-pointer"
             >
-              Xem hồ sơ tài khoản
+              View account profile
             </button>
             <button
               type="button"
               onClick={close}
               className="inline-flex h-8.5 items-center justify-center rounded-lg bg-[#F5F6F8] px-4 text-xs font-semibold text-[#0B0D12] transition-colors hover:bg-white cursor-pointer"
             >
-              Đóng
+              Close
             </button>
           </div>
         }
       >
         <div className="space-y-3.5 pt-2 text-xs">
           <div className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-3 text-[#C8CFD9]">
-            Tài khoản <strong className="text-[#F5F6F8]">{created.email}</strong> đã được tạo với
-            vai trò <strong className="text-[#F5F6F8]">{created.systemRole}</strong>.
+            The account <strong className="text-[#F5F6F8]">{created.email}</strong> was created with
+            the role <strong className="text-[#F5F6F8]">{created.systemRole}</strong>.
           </div>
 
           <div className="rounded-lg border border-white/[0.08] bg-[#141720] p-3.5 space-y-2">
             <div className="flex items-center justify-between text-[11px] text-[#8B93A1]">
-              <span>Mật khẩu tạm thời (chỉ hiển thị một lần)</span>
+              <span>Temporary password (shown only once)</span>
               <button
                 type="button"
-                onClick={() => void copyText(issuedPassword, "pw", "Đã sao chép mật khẩu")}
+                onClick={() => void copyText(issuedPassword, "pw", "Password copied")}
                 className="inline-flex items-center gap-1 text-[#C8CFD9] hover:text-white cursor-pointer"
               >
                 {copiedField === "pw" ? (
@@ -176,7 +176,7 @@ export function CreateAdminAccountModal({
                 ) : (
                   <Copy className="h-3.5 w-3.5" />
                 )}
-                <span>Sao chép</span>
+                <span>Copy</span>
               </button>
             </div>
             <div className="select-all rounded border border-white/[0.07] bg-[#0E1016] px-3 py-2 font-mono text-sm font-medium text-[#F5F6F8]">
@@ -187,7 +187,7 @@ export function CreateAdminAccountModal({
           <button
             type="button"
             onClick={() =>
-              void copyText(credentialsSummary, "all", "Đã sao chép thông tin đăng nhập")
+              void copyText(credentialsSummary, "all", "Sign-in details copied")
             }
             className="flex h-8.5 w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.03] px-3 text-xs font-medium text-[#E2E7F0] transition-colors hover:bg-white/[0.07] hover:text-white cursor-pointer"
           >
@@ -196,7 +196,7 @@ export function CreateAdminAccountModal({
             ) : (
               <Copy className="h-3.5 w-3.5" />
             )}
-            <span>Sao chép toàn bộ thông tin bàn giao</span>
+            <span>Copy all handover details</span>
           </button>
         </div>
       </Modal>
@@ -208,9 +208,9 @@ export function CreateAdminAccountModal({
       open
       title={
         <div>
-          <div className="text-sm font-semibold text-[#F5F6F8]">Tạo tài khoản vận hành</div>
+          <div className="text-sm font-semibold text-[#F5F6F8]">Create operator account</div>
           <div className="mt-0.5 text-[11px] font-normal text-[#8B93A1]">
-            Cấp quyền truy cập cổng quản trị hệ thống NexusHub
+            Grant access to the NexusHub system admin portal
           </div>
         </div>
       }
@@ -247,24 +247,24 @@ export function CreateAdminAccountModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#C8CFD9]">Họ</label>
+              <label className="mb-1 block text-xs font-medium text-[#C8CFD9]">Last name</label>
               <input
                 type="text"
                 autoComplete="off"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
-                placeholder="Nguyễn"
+                placeholder="Smith"
                 className={inputClass}
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#C8CFD9]">Tên</label>
+              <label className="mb-1 block text-xs font-medium text-[#C8CFD9]">First name</label>
               <input
                 type="text"
                 autoComplete="off"
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
-                placeholder="Văn A"
+                placeholder="John"
                 className={inputClass}
               />
             </div>
@@ -274,7 +274,7 @@ export function CreateAdminAccountModal({
         {/* Role Selection Cards */}
         <div>
           <label className="mb-1.5 block text-xs font-medium text-[#C8CFD9]">
-            Vai trò hệ thống <span className="text-rose-400">*</span>
+            System role <span className="text-rose-400">*</span>
           </label>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {ROLE_CARDS.map((role) => {
@@ -313,8 +313,8 @@ export function CreateAdminAccountModal({
 
           {systemRole === "SUPER_ADMIN" && (
             <div className="mt-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-[11px] text-[#9BA3B2]">
-              Lưu ý: <strong className="text-[#E2E7F0]">SUPER_ADMIN</strong> có toàn quyền khoá tài
-              khoản, chỉnh sửa gói dịch vụ và tạo thêm quản trị viên khác.
+              Note: <strong className="text-[#E2E7F0]">SUPER_ADMIN</strong> has full rights to suspend
+              accounts, edit subscription plans and create other admins.
             </div>
           )}
         </div>
@@ -323,7 +323,7 @@ export function CreateAdminAccountModal({
         <div className="space-y-2.5 border-t border-white/[0.07] pt-3.5">
           <div className="flex items-center justify-between gap-2">
             <label className="text-xs font-medium text-[#C8CFD9]">
-              Mật khẩu <span className="text-rose-400">*</span>
+              Password <span className="text-rose-400">*</span>
             </label>
             <button
               type="button"
@@ -331,13 +331,13 @@ export function CreateAdminAccountModal({
               className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.1] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-[#C8CFD9] transition-colors hover:bg-white/[0.07] hover:text-[#F5F6F8] cursor-pointer"
             >
               <RefreshCw className="h-3 w-3" />
-              <span>Tạo ngẫu nhiên</span>
+              <span>Generate random</span>
             </button>
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div>
-              <span className="mb-1 block text-[11px] text-[#8B93A1]">Mật khẩu (tối thiểu 8 ký tự)</span>
+              <span className="mb-1 block text-[11px] text-[#8B93A1]">Password (at least 8 characters)</span>
               <div className="relative">
                 <input
                   type={showPassword ? "text" : "password"}
@@ -352,7 +352,7 @@ export function CreateAdminAccountModal({
                   tabIndex={-1}
                   onClick={() => setShowPassword((v) => !v)}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6E7685] hover:text-[#D1D7E0] cursor-pointer"
-                  aria-label="Hiện hoặc ẩn mật khẩu"
+                  aria-label="Show or hide password"
                 >
                   {showPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                 </button>
@@ -360,7 +360,7 @@ export function CreateAdminAccountModal({
             </div>
 
             <div>
-              <span className="mb-1 block text-[11px] text-[#8B93A1]">Nhập lại mật khẩu</span>
+              <span className="mb-1 block text-[11px] text-[#8B93A1]">Confirm password</span>
               <input
                 type={showPassword ? "text" : "password"}
                 autoComplete="new-password"
@@ -376,13 +376,13 @@ export function CreateAdminAccountModal({
         {/* Audit Reason */}
         <div>
           <label className="mb-1 block text-xs font-medium text-[#C8CFD9]">
-            Lý do <span className="text-rose-400">*</span>
+            Reason <span className="text-rose-400">*</span>
           </label>
           <textarea
             rows={2}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="Ghi lại lý do — sẽ được lưu vào nhật ký quản trị"
+            placeholder="Record the reason — it will be saved to the admin log"
             className="w-full rounded-lg border border-white/[0.1] bg-[#141720] p-2.5 text-xs text-[#F5F6F8] placeholder:text-[#6E7685] outline-none transition-colors focus:border-white/[0.24] focus:bg-[#171B26]"
           />
         </div>
@@ -395,14 +395,14 @@ export function CreateAdminAccountModal({
             disabled={submitting}
             className="inline-flex h-8.5 items-center justify-center rounded-lg border border-white/[0.12] bg-transparent px-4 text-xs font-medium text-[#C8CFD9] transition-colors hover:bg-white/[0.05] hover:text-[#F5F6F8] disabled:opacity-50 cursor-pointer"
           >
-            Huỷ
+            Cancel
           </button>
           <button
             type="submit"
             disabled={submitting}
             className="inline-flex h-8.5 items-center justify-center rounded-lg bg-[#F5F6F8] px-4 text-xs font-semibold text-[#0B0D12] transition-colors hover:bg-white disabled:opacity-50 cursor-pointer"
           >
-            {submitting ? "Đang tạo..." : "Tạo tài khoản"}
+            {submitting ? "Creating..." : "Create account"}
           </button>
         </div>
       </form>

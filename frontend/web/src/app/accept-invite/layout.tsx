@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 
 export const metadata = {
-    title: "Chấp nhận lời mời — NexusHub",
-    description: "Chấp nhận lời mời tham gia workspace trên NexusHub.",
+    title: "Accept invitation — NexusHub",
+    description: "Accept an invitation to join a workspace on NexusHub.",
 };
 
 export default function AcceptInviteLayout({ children }: { children: React.ReactNode }) {
@@ -18,7 +18,7 @@ export default function AcceptInviteLayout({ children }: { children: React.React
                 fontFamily: "var(--app-font-sans)",
                 fontSize: "16px",
             }}>
-                Đang tải...
+                Loading...
             </div>
         }>
             {children}

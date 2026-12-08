@@ -28,34 +28,34 @@ import {
 const PAGE_SIZE = 20;
 
 const STATUS_OPTIONS: { label: string; value: UserStatus }[] = [
-  { label: "Đang hoạt động", value: "ACTIVE" },
-  { label: "Đã khoá", value: "SUSPENDED" },
-  { label: "Chờ xác minh", value: "PENDING_VERIFICATION" },
+  { label: "Active", value: "ACTIVE" },
+  { label: "Suspended", value: "SUSPENDED" },
+  { label: "Pending verification", value: "PENDING_VERIFICATION" },
 ];
 
 const STATUS_META: Record<UserStatus, { label: string; dot: string; text: string }> = {
-  ACTIVE: { label: "Đang hoạt động", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
-  SUSPENDED: { label: "Đã khoá", dot: "bg-rose-400", text: "text-rose-300" },
-  PENDING_VERIFICATION: { label: "Chờ xác minh", dot: "bg-amber-400", text: "text-amber-200" },
+  ACTIVE: { label: "Active", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
+  SUSPENDED: { label: "Suspended", dot: "bg-rose-400", text: "text-rose-300" },
+  PENDING_VERIFICATION: { label: "Pending verification", dot: "bg-amber-400", text: "text-amber-200" },
 };
 
 const ROLE_OPTIONS: { label: string; value: SystemRole }[] = [
-  { label: "Người dùng (USER)", value: "USER" },
-  { label: "Hỗ trợ vận hành (SUPPORT_ADMIN)", value: "SUPPORT_ADMIN" },
-  { label: "Quản trị cấp cao (SUPER_ADMIN)", value: "SUPER_ADMIN" },
+  { label: "User (USER)", value: "USER" },
+  { label: "Support admin (SUPPORT_ADMIN)", value: "SUPPORT_ADMIN" },
+  { label: "Super admin (SUPER_ADMIN)", value: "SUPER_ADMIN" },
 ];
 
 const ROLE_META: Record<SystemRole, { label: string; badgeClass: string }> = {
   SUPER_ADMIN: {
-    label: "Quản trị cấp cao",
+    label: "Super admin",
     badgeClass: "border-amber-400/30 bg-amber-500/10 text-amber-300",
   },
   SUPPORT_ADMIN: {
-    label: "Hỗ trợ vận hành",
+    label: "Support admin",
     badgeClass: "border-sky-400/30 bg-sky-500/10 text-sky-300",
   },
   USER: {
-    label: "Người dùng",
+    label: "User",
     badgeClass: "border-white/[0.1] bg-white/[0.04] text-[#9BA3B2]",
   },
 };
@@ -136,7 +136,7 @@ export function AdminUsersPage() {
       setTotal(result.totalElements);
       if (nextStats) setStats(nextStats);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Không tải được danh sách người dùng";
+      const message = err instanceof ApiError ? err.message : "Couldn't load the user list";
       setLoadError(message);
       toast.error(message);
     } finally {
@@ -164,16 +164,16 @@ export function AdminUsersPage() {
     try {
       await navigator.clipboard.writeText(email);
       setCopiedId(id);
-      toast.success("Đã sao chép email");
+      toast.success("Email copied");
       setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1500);
     } catch {
-      toast.error("Không sao chép được email");
+      toast.error("Couldn't copy email");
     }
   };
 
   const columns: TableProps<AdminUserResponse>["columns"] = [
     {
-      title: "Người dùng",
+      title: "User",
       key: "user",
       render: (_, record) => {
         const fullName = [record.firstName, record.lastName].filter(Boolean).join(" ").trim();
@@ -205,7 +205,7 @@ export function AdminUsersPage() {
                 <button
                   type="button"
                   onClick={(e) => void copyEmail(e, record.id, record.email)}
-                  title="Sao chép email"
+                  title="Copy email"
                   className=" rounded p-0.5 text-[#6E7685] transition-colors hover:bg-white/[0.06] hover:text-[#D1D7E0] cursor-pointer"
                 >
                   {copiedId === record.id ? (
@@ -221,7 +221,7 @@ export function AdminUsersPage() {
       },
     },
     {
-      title: "Vai trò hệ thống",
+      title: "System role",
       dataIndex: "systemRole",
       key: "systemRole",
       width: 170,
@@ -237,7 +237,7 @@ export function AdminUsersPage() {
       },
     },
     {
-      title: "Trạng thái",
+      title: "Status",
       dataIndex: "status",
       key: "status",
       width: 150,
@@ -252,13 +252,13 @@ export function AdminUsersPage() {
       },
     },
     {
-      title: "Ngày tạo",
+      title: "Created",
       dataIndex: "createdAt",
       key: "createdAt",
       width: 165,
       render: (createdAt: string | null) => (
         <span className="whitespace-nowrap text-xs text-[#8B93A1] tabular-nums">
-          {createdAt ? new Date(createdAt).toLocaleString("vi-VN") : "Chưa ghi nhận"}
+          {createdAt ? new Date(createdAt).toLocaleString("vi-VN") : "Not recorded"}
         </span>
       ),
     },
@@ -276,7 +276,7 @@ export function AdminUsersPage() {
           }}
           className="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium text-[#9BA3B2] transition-colors hover:bg-white/[0.06] hover:text-[#F5F6F8] cursor-pointer"
         >
-          <span>Chi tiết</span>
+          <span>Details</span>
           <ArrowRight className="h-3.5 w-3.5 shrink-0" />
         </button>
       ),
@@ -292,14 +292,14 @@ export function AdminUsersPage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-4">
         <div>
           <h1 className="text-lg font-semibold tracking-tight text-[#F5F6F8] m-0">
-            Người dùng
+            Users
           </h1>
           <p className="mt-1 text-xs text-[#8B93A1] m-0">
-            Quản lý tài khoản khách hàng và đội ngũ vận hành nền tảng · Tổng{" "}
+            Manage customer accounts and the platform operations team · Total{" "}
             <span className="font-medium text-[#D1D7E0] tabular-nums">
               {stats?.total ?? total}
             </span>{" "}
-            tài khoản
+            accounts
           </p>
         </div>
 
@@ -311,7 +311,7 @@ export function AdminUsersPage() {
             className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-transparent px-3 text-xs font-medium text-[#C8CFD9] transition-colors hover:border-white/[0.2] hover:bg-white/[0.04] hover:text-[#F5F6F8] disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>Làm mới</span>
+            <span>Refresh</span>
           </button>
 
           {isSuperAdmin && (
@@ -321,7 +321,7 @@ export function AdminUsersPage() {
               className="inline-flex h-8.5 items-center gap-1.5 rounded-lg bg-[#F5F6F8] px-3.5 text-xs font-semibold text-[#0B0D12] transition-colors hover:bg-white cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Tạo tài khoản vận hành</span>
+              <span>Create operator account</span>
             </button>
           )}
         </div>
@@ -349,12 +349,12 @@ export function AdminUsersPage() {
                 : "border-white/[0.07] bg-[#111318] hover:border-white/[0.14]"
             }`}
           >
-            <span className="text-[11px] text-[#8B93A1]">Tổng tài khoản</span>
+            <span className="text-[11px] text-[#8B93A1]">Total accounts</span>
             <span className="mt-1 text-lg font-semibold text-[#F5F6F8] tabular-nums">
               {stats.total}
             </span>
             <span className="mt-0.5 text-[11px] text-[#6E7685]">
-              {adminCount} tài khoản vận hành
+              {adminCount} operator accounts
             </span>
           </button>
 
@@ -373,11 +373,11 @@ export function AdminUsersPage() {
                 : "border-white/[0.07] bg-[#111318] hover:border-white/[0.14]"
             }`}
           >
-            <span className="text-[11px] text-[#8B93A1]">Đang hoạt động</span>
+            <span className="text-[11px] text-[#8B93A1]">Active</span>
             <span className="mt-1 text-lg font-semibold text-emerald-300 tabular-nums">
               {stats.byStatus?.ACTIVE ?? 0}
             </span>
-            <span className="mt-0.5 text-[11px] text-[#6E7685]">Bấm để lọc nhanh</span>
+            <span className="mt-0.5 text-[11px] text-[#6E7685]">Click to filter</span>
           </button>
 
           <button
@@ -395,11 +395,11 @@ export function AdminUsersPage() {
                 : "border-white/[0.07] bg-[#111318] hover:border-white/[0.14]"
             }`}
           >
-            <span className="text-[11px] text-[#8B93A1]">Chờ xác minh</span>
+            <span className="text-[11px] text-[#8B93A1]">Pending verification</span>
             <span className="mt-1 text-lg font-semibold text-amber-200 tabular-nums">
               {stats.byStatus?.PENDING_VERIFICATION ?? 0}
             </span>
-            <span className="mt-0.5 text-[11px] text-[#6E7685]">Chưa kích hoạt email</span>
+            <span className="mt-0.5 text-[11px] text-[#6E7685]">Email not verified</span>
           </button>
 
           <button
@@ -417,11 +417,11 @@ export function AdminUsersPage() {
                 : "border-white/[0.07] bg-[#111318] hover:border-white/[0.14]"
             }`}
           >
-            <span className="text-[11px] text-[#8B93A1]">Đã khoá</span>
+            <span className="text-[11px] text-[#8B93A1]">Suspended</span>
             <span className="mt-1 text-lg font-semibold text-rose-300 tabular-nums">
               {stats.byStatus?.SUSPENDED ?? 0}
             </span>
-            <span className="mt-0.5 text-[11px] text-[#6E7685]">Tạm ngưng truy cập</span>
+            <span className="mt-0.5 text-[11px] text-[#6E7685]">Access paused</span>
           </button>
         </div>
       )}
@@ -432,7 +432,7 @@ export function AdminUsersPage() {
           <div className="relative w-full sm:w-72">
             <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-3.5 w-3.5 -translate-y-1/2 text-[#6E7685]" />
             <Input
-              placeholder="Tìm theo email hoặc họ tên..."
+              placeholder="Search by email or full name..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               allowClear
@@ -440,7 +440,7 @@ export function AdminUsersPage() {
             />
           </div>
           <Select
-            placeholder="Trạng thái"
+            placeholder="Status"
             allowClear
             value={status}
             onChange={(value) => {
@@ -451,7 +451,7 @@ export function AdminUsersPage() {
             className="w-full sm:w-44"
           />
           <Select
-            placeholder="Vai trò hệ thống"
+            placeholder="System role"
             allowClear
             value={systemRole}
             onChange={(value) => {
@@ -470,7 +470,7 @@ export function AdminUsersPage() {
             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.03] px-2.5 text-xs font-medium text-[#9BA3B2] transition-colors hover:bg-white/[0.07] hover:text-[#F5F6F8] cursor-pointer"
           >
             <RotateCcw className="h-3 w-3" />
-            <span>Xóa bộ lọc</span>
+            <span>Clear filters</span>
           </button>
         )}
       </div>
@@ -479,7 +479,7 @@ export function AdminUsersPage() {
       {loadError ? (
         <Alert
           type="error"
-          title="Không tải được danh sách người dùng"
+          title="Couldn't load the user list"
           description={loadError}
           showIcon
         />
@@ -490,7 +490,7 @@ export function AdminUsersPage() {
             loading={loading}
             columns={columns}
             dataSource={data}
-            locale={{ emptyText: "Không có người dùng nào khớp bộ lọc" }}
+            locale={{ emptyText: "No users match the filters" }}
             onRow={(record) => ({
               onClick: () => router.push(`/admin/users/${record.id}`),
               className: "cursor-pointer transition-colors hover:bg-white/[0.02]",

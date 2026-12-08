@@ -12,6 +12,7 @@ import { contactService } from "@/services/contact.service";
 import { companyService } from "@/services/company.service";
 import { segmentService, type SegmentResponse } from "@/services/segment.service";
 import { PEOPLE_BUILTIN_FILTERS, COMPANY_BUILTIN_FILTERS, type BuiltinFilter } from "@/features/dashboard/contacts/builtin-filters";
+import { dayWindowParams } from "@/features/dashboard/contacts/contact-list-params";
 
 interface NavRow {
   key: string;
@@ -40,17 +41,19 @@ async function countForBuiltin(entityType: "CONTACT" | "COMPANY", filter: Builti
       .catch(() => null);
     return page?.totalElements ?? 0;
   }
-  if (filter.kind === "all") {
-    if (entityType === "CONTACT") {
-      const page = await contactService.listContacts({ tenantId, size: 1 }).catch(() => null);
-      return page?.totalElements ?? 0;
-    }
-    const page = await companyService.listCompanies({ size: 1 }).catch(() => null);
+  if (filter.kind === "window") {
+    const page =
+      entityType === "CONTACT"
+        ? await contactService.listContacts({ tenantId, ...dayWindowParams(filter), size: 1 }).catch(() => null)
+        : await companyService.listCompanies({ ...dayWindowParams(filter), size: 1 }).catch(() => null);
     return page?.totalElements ?? 0;
   }
-  const page = await segmentService
-    .previewRule({ entityType, rule: filter.rule }, { size: 1 })
-    .catch(() => null);
+  // kind === "all"
+  if (entityType === "CONTACT") {
+    const page = await contactService.listContacts({ tenantId, size: 1 }).catch(() => null);
+    return page?.totalElements ?? 0;
+  }
+  const page = await companyService.listCompanies({ size: 1 }).catch(() => null);
   return page?.totalElements ?? 0;
 }
 

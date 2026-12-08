@@ -63,6 +63,7 @@ public class KnowledgeContentService {
     private final ContentVersionMediaService versionMediaService;
     private final HelpCenterArticleDailyViewsRepository helpCenterViewsRepository;
     private final HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository;
+    private final KnowledgeTagService knowledgeTagService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public KnowledgeContentService(KnowledgeContentRepository contentRepository,
@@ -71,7 +72,8 @@ public class KnowledgeContentService {
             KnowledgeFolderRepository folderRepository, MediaMirrorService mediaMirrorService,
             ContentVersionMediaService versionMediaService,
             HelpCenterArticleDailyViewsRepository helpCenterViewsRepository,
-            HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository) {
+            HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository,
+            KnowledgeTagService knowledgeTagService) {
         this.contentRepository = contentRepository;
         this.versionRepository = versionRepository;
         this.outboxRepository = outboxRepository;
@@ -82,6 +84,7 @@ public class KnowledgeContentService {
         this.versionMediaService = versionMediaService;
         this.helpCenterViewsRepository = helpCenterViewsRepository;
         this.helpCenterFeedbackRepository = helpCenterFeedbackRepository;
+        this.knowledgeTagService = knowledgeTagService;
     }
 
     // getReferenceById -- chỉ cần khoá ngoại để ghi, không nạp cả folder (tránh
@@ -382,18 +385,36 @@ public class KnowledgeContentService {
     }
 
     private static final Set<String> SEARCH_SORT_WHITELIST = Set.of("updatedAt", "createdAt", "title", "publishedAt");
+    /** Upper bound on tags in one list filter; each costs a taxonomy-service call. */
+    private static final int MAX_TAG_FILTERS = 20;
 
     @Transactional(readOnly = true)
     public PageResponse<ContentSummaryResponse> searchContent(String tenantId, String q, ContentType type,
             ContentStatus status, String folderId, String authorId, LocalDateTime dateFrom, LocalDateTime dateTo,
             Boolean finEnabled, Boolean copilotEnabled, Boolean helpcenterEnabled, String locale,
             ContentSource source, ContentSource sourceNot, ReviewStatus reviewStatus, String sourceId,
-            ConnectorKind connectorKind, Boolean hasPendingChange, int page, int size, String sort) {
+            ConnectorKind connectorKind, Boolean hasPendingChange, Boolean qualityFlagged, List<String> tagIds, int page,
+            int size, String sort) {
+        int pageSize = Math.min(size, 100);
+        List<String> taggedIds = null;
+        List<String> tagFilter = tagIds == null ? List.of()
+                : tagIds.stream().filter(id -> id != null && !id.isBlank()).map(String::trim).distinct().toList();
+        if (tagFilter.size() > MAX_TAG_FILTERS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "At most " + MAX_TAG_FILTERS + " tags can be filtered at once");
+        }
+        if (!tagFilter.isEmpty()) {
+            taggedIds = knowledgeTagService.listContentIdsForTags(tenantId, tagFilter);
+            if (taggedIds.isEmpty()) {
+                return PageResponse.<ContentSummaryResponse>builder()
+                        .items(List.of()).page(page).size(pageSize).totalElements(0).totalPages(0).build();
+            }
+        }
         Specification<KnowledgeContent> spec = buildSearchSpec(
                 tenantId, q, type, status, folderId, authorId, dateFrom, dateTo, finEnabled, copilotEnabled,
                 helpcenterEnabled, locale, source, sourceNot, reviewStatus, sourceId, connectorKind,
-                hasPendingChange);
-        Pageable pageable = PageRequest.of(page, Math.min(size, 100), resolveSort(sort));
+                hasPendingChange, qualityFlagged, taggedIds);
+        Pageable pageable = PageRequest.of(page, pageSize, resolveSort(sort));
         Page<KnowledgeContent> result = contentRepository.findAll(spec, pageable);
         return PageResponse.<ContentSummaryResponse>builder()
                 .items(toEnrichedSummaries(result.getContent()))
@@ -436,8 +457,11 @@ public class KnowledgeContentService {
             ContentStatus status, String folderId, String authorId, LocalDateTime dateFrom, LocalDateTime dateTo,
             Boolean finEnabled, Boolean copilotEnabled, Boolean helpcenterEnabled, String locale,
             ContentSource source, ContentSource sourceNot, ReviewStatus reviewStatus, String sourceId,
-            ConnectorKind connectorKind, Boolean hasPendingChange) {
+            ConnectorKind connectorKind, Boolean hasPendingChange, Boolean qualityFlagged, List<String> ids) {
         Specification<KnowledgeContent> spec = (root, query, cb) -> cb.equal(root.get("tenantId"), tenantId);
+        if (ids != null) {
+            spec = spec.and((root, query, cb) -> root.get("id").in(ids));
+        }
         if (q != null && !q.isBlank()) {
             String like = "%" + q.toLowerCase() + "%";
             spec = spec.and((root, query, cb) -> cb.or(
@@ -497,6 +521,11 @@ public class KnowledgeContentService {
             spec = spec.and((root, query, cb) -> hasPendingChange
                     ? cb.isNotNull(root.get("pendingHash"))
                     : cb.isNull(root.get("pendingHash")));
+        }
+        if (qualityFlagged != null) {
+            spec = spec.and((root, query, cb) -> qualityFlagged
+                    ? cb.isNotNull(root.get("qualityFlag"))
+                    : cb.isNull(root.get("qualityFlag")));
         }
         return spec;
     }

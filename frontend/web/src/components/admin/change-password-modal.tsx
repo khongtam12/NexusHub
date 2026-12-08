@@ -19,9 +19,9 @@ interface ChangePasswordModalProps {
 }
 
 const ERROR_BY_CODE: Record<number, string> = {
-  1012: "Mật khẩu hiện tại không chính xác.",
-  1004: "Mật khẩu mới phải có ít nhất 8 ký tự.",
-  1022: "Mật khẩu mới không được trùng với mật khẩu hiện tại.",
+  1012: "Your current password is incorrect.",
+  1004: "The new password must be at least 8 characters.",
+  1022: "The new password must be different from your current password.",
 };
 
 function toVietnameseError(err: unknown): string {
@@ -30,7 +30,7 @@ function toVietnameseError(err: unknown): string {
     if (code !== undefined && ERROR_BY_CODE[code]) return ERROR_BY_CODE[code];
     return err.message;
   }
-  return "Không thể đổi mật khẩu. Vui lòng thử lại.";
+  return "Couldn't change the password. Please try again.";
 }
 
 export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
@@ -51,7 +51,7 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
     if (!generated) return;
     void navigator.clipboard.writeText(generated);
     setCopied(true);
-    toast.success("Đã sao chép mật khẩu mới");
+    toast.success("New password copied");
     window.setTimeout(() => setCopied(false), 1500);
   };
 
@@ -84,15 +84,15 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
     >
       <div className="p-6">
         <div className="mb-4">
-          <h3 className="text-base font-semibold text-[#F5F6F8]">Đổi mật khẩu</h3>
+          <h3 className="text-base font-semibold text-[#F5F6F8]">Change password</h3>
           <p className="mt-1 text-xs text-[#9BA3B2]">
-            Cập nhật mật khẩu đăng nhập cho tài khoản quản trị của bạn.
+            Update the sign-in password for your admin account.
           </p>
         </div>
 
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-sky-500/25 bg-sky-500/[0.07] px-3 py-2.5 text-xs text-sky-200">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
-          <span>Bạn sẽ được đăng xuất trên tất cả thiết bị ngay sau khi đổi mật khẩu.</span>
+          <span>You'll be signed out of every device right after changing your password.</span>
         </div>
 
         {error && (
@@ -113,30 +113,30 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
             name="currentPassword"
             label={
               <span className="text-xs font-medium text-[#D1D7E0]">
-                Mật khẩu hiện tại <span className="text-rose-400">*</span>
+                Current password <span className="text-rose-400">*</span>
               </span>
             }
-            rules={[{ required: true, message: "Vui lòng nhập mật khẩu hiện tại" }]}
+            rules={[{ required: true, message: "Enter your current password" }]}
           >
-            <Input.Password autoComplete="current-password" placeholder="Nhập mật khẩu hiện tại" />
+            <Input.Password autoComplete="current-password" placeholder="Enter your current password" />
           </Form.Item>
 
           <Form.Item
             name="newPassword"
             label={
               <span className="text-xs font-medium text-[#D1D7E0]">
-                Mật khẩu mới <span className="text-rose-400">*</span>
+                New password <span className="text-rose-400">*</span>
               </span>
             }
-            extra={<span className="text-[11px] text-[#6B7280]">Tối thiểu 8 ký tự.</span>}
+            extra={<span className="text-[11px] text-[#6B7280]">At least 8 characters.</span>}
             rules={[
-              { required: true, message: "Vui lòng nhập mật khẩu mới" },
-              { min: 8, message: "Mật khẩu mới phải có ít nhất 8 ký tự" },
+              { required: true, message: "Enter a new password" },
+              { min: 8, message: "The new password must be at least 8 characters" },
             ]}
           >
             <Input.Password
               autoComplete="new-password"
-              placeholder="Nhập mật khẩu mới"
+              placeholder="Enter a new password"
               onChange={() => setGenerated("")}
             />
           </Form.Item>
@@ -145,22 +145,22 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
             name="confirmPassword"
             label={
               <span className="text-xs font-medium text-[#D1D7E0]">
-                Xác nhận mật khẩu mới <span className="text-rose-400">*</span>
+                Confirm new password <span className="text-rose-400">*</span>
               </span>
             }
             dependencies={["newPassword"]}
             rules={[
-              { required: true, message: "Vui lòng nhập lại mật khẩu mới" },
+              { required: true, message: "Re-enter the new password" },
               ({ getFieldValue }) => ({
                 validator(_, value) {
                   return !value || getFieldValue("newPassword") === value
                     ? Promise.resolve()
-                    : Promise.reject(new Error("Hai mật khẩu không khớp nhau"));
+                    : Promise.reject(new Error("The passwords don't match"));
                 },
               }),
             ]}
           >
-            <Input.Password autoComplete="new-password" placeholder="Nhập lại mật khẩu mới" />
+            <Input.Password autoComplete="new-password" placeholder="Re-enter the new password" />
           </Form.Item>
 
           <div className="mb-5 flex flex-col gap-2">
@@ -170,13 +170,13 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
               className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#141720] px-3 py-1.5 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.06] cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              Tạo mật khẩu ngẫu nhiên
+              Generate random password
             </button>
 
             {generated && (
               <div className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.08] bg-[#0B0D12] px-3 py-2 text-xs">
                 <div className="min-w-0">
-                  <span className="text-[#6B7280]">Mật khẩu vừa tạo: </span>
+                  <span className="text-[#6B7280]">Generated password: </span>
                   <span className="font-mono text-[#F5F6F8]">{generated}</span>
                 </div>
                 <button
@@ -187,12 +187,12 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
                   {copied ? (
                     <>
                       <Check className="h-3 w-3 text-emerald-400" />
-                      Đã chép
+                      Copied
                     </>
                   ) : (
                     <>
                       <Copy className="h-3 w-3" />
-                      Sao chép
+                      Copy
                     </>
                   )}
                 </button>
@@ -207,14 +207,14 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
               disabled={submitting}
               className="rounded-lg border border-white/[0.1] bg-transparent px-4 py-2 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.05] disabled:opacity-50 cursor-pointer"
             >
-              Huỷ
+              Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
               className="rounded-lg bg-[#F5F6F8] px-4 py-2 text-xs font-semibold text-[#0B0D12] transition hover:bg-white disabled:opacity-50 cursor-pointer"
             >
-              {submitting ? "Đang cập nhật..." : "Đổi mật khẩu"}
+              {submitting ? "Updating..." : "Change password"}
             </button>
           </div>
         </Form>

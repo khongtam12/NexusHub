@@ -188,7 +188,7 @@ export function SourceDetailPage() {
           </Tag>
         )}
         {source.pendingChangeCount > 0 && (
-          <Tooltip title="Site nguồn đã đổi ở những trang này, nhưng đang PUBLISHED nên hệ thống không tự ghi đè. Bấm để lọc.">
+          <Tooltip title="The source site changed on these pages, but they are PUBLISHED so the system won't overwrite them. Click to filter.">
             <Tag
               color="gold"
               className="cursor-pointer"
@@ -198,7 +198,7 @@ export function SourceDetailPage() {
               }}
             >
               {changedOnly ? "Showing " : ""}
-              {source.pendingChangeCount} trang đã thay đổi trên nguồn
+              {source.pendingChangeCount} pages changed at the source
             </Tag>
           </Tooltip>
         )}

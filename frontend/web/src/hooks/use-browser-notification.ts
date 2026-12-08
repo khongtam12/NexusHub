@@ -20,7 +20,7 @@ export function useBrowserNotification() {
         setPermission(res);
         return res;
       } catch (err) {
-        console.warn("Lỗi khi xin quyền thông báo trình duyệt:", err);
+        console.warn("Error requesting browser notification permission:", err);
       }
     }
     return "denied" as NotificationPermission;
@@ -29,7 +29,7 @@ export function useBrowserNotification() {
   const sendBrowserNotification = useCallback(
     async (title: string, options?: NotificationOptions, onClick?: () => void) => {
       if (typeof window === "undefined" || !("Notification" in window)) {
-        console.warn("⚠️ Trình duyệt không hỗ trợ Web Notification API");
+        console.warn("⚠️ This browser doesn't support the Web Notification API");
         return;
       }
 
@@ -40,7 +40,7 @@ export function useBrowserNotification() {
           currentPerm = await Notification.requestPermission();
           setPermission(currentPerm);
         } catch (err) {
-          console.warn("Lỗi khi xin quyền thông báo trình duyệt:", err);
+          console.warn("Error requesting browser notification permission:", err);
         }
       }
 
@@ -87,9 +87,9 @@ export function useBrowserNotification() {
         }
       } else {
         console.warn(
-          "⚠️ Quyền thông báo trình duyệt hiện đang ở trạng thái:",
+          "⚠️ Browser notification permission is currently:",
           currentPerm,
-          ". Vui lòng nhấp vào biểu tượng ổ khóa 🔒 trên thanh địa chỉ URL để cấp quyền Cho Phép (Allow)."
+          ". Click the lock icon 🔒 in the address bar to set it to Allow."
         );
       }
     },

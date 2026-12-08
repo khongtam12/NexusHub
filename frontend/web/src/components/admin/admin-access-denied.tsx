@@ -29,11 +29,11 @@ export function AdminAccessDenied({
     >
       <Result
         status="403"
-        title="Không có quyền truy cập"
+        title="Access denied"
         subTitle={
           superAdminOnly
-            ? "Trang này chỉ dành cho Quản trị cấp cao (SUPER_ADMIN)."
-            : "Tài khoản hiện tại không phải tài khoản vận hành hệ thống. Khu vực này chỉ dành cho SUPPORT_ADMIN và SUPER_ADMIN."
+            ? "This page is only for super admins (SUPER_ADMIN)."
+            : "This account isn't a system operator account. This area is only for SUPPORT_ADMIN and SUPER_ADMIN."
         }
         extra={[
           <Button
@@ -43,10 +43,10 @@ export function AdminAccessDenied({
               router.push(superAdminOnly ? "/admin" : "/dashboard")
             }
           >
-            {superAdminOnly ? "Về trang Tổng quan" : "Về ứng dụng"}
+            {superAdminOnly ? "Back to Overview" : "Back to the app"}
           </Button>,
           <Button key="switch" onClick={handleSwitchAccount}>
-            Đăng xuất, đăng nhập bằng tài khoản khác
+            Sign out and sign in with another account
           </Button>,
         ]}
       />

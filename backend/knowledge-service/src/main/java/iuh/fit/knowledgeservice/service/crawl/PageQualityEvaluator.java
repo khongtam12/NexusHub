@@ -69,6 +69,12 @@ public class PageQualityEvaluator {
             Pattern.compile("(enable|turn on|bật)\\s+javascript|javascript\\s+(is\\s+)?(required|disabled)",
                     Pattern.CASE_INSENSITIVE);
 
+    /** A page that refuses the crawler's "browser" instead of showing content. */
+    private static final Pattern UNSUPPORTED_BROWSER_TEXT =
+            Pattern.compile("browser\s+(is\s+)?not\s+supported|unsupported\s+browser"
+                            + "|(update|upgrade)\s+your\s+browser",
+                    Pattern.CASE_INSENSITIVE);
+
     private static final Pattern VIDEO_FENCE = Pattern.compile("```video\\n.*?\\n```", Pattern.DOTALL);
     private static final Pattern CODE_FENCE_MARKER = Pattern.compile("```\\w*");
     private static final Pattern MARKDOWN_IMAGE = Pattern.compile("!\\[[^]]*]\\([^)]*\\)");
@@ -123,7 +129,8 @@ public class PageQualityEvaluator {
         if (redirectedToSignIn(requestedUrl, finalUrl) || (thin && signals.hasPasswordInput())) {
             return Result.reject(QualityReason.LOGIN_REQUIRED, words);
         }
-        if (thin && (signals.noscriptAsksForJs() || signals.hasEmptyAppMount())) {
+        if (thin && (signals.noscriptAsksForJs() || signals.hasEmptyAppMount()
+                || UNSUPPORTED_BROWSER_TEXT.matcher(plainText).find())) {
             return Result.reject(QualityReason.JS_REQUIRED, words);
         }
         if (!body.isBlank() && seenBodyHashes != null
@@ -138,10 +145,14 @@ public class PageQualityEvaluator {
         if (words < rejectWords) {
             return Result.reject(QualityReason.THIN_CONTENT, words);
         }
+        boolean linkHeavy = linkDensity(body, plainText) > maxLinkDensity;
         if (thin) {
-            return Result.suspect(QualityReason.THIN_CONTENT, words);
+            // A few words that are nearly all links is a footer or menu left over from an empty page.
+            return linkHeavy
+                    ? Result.reject(QualityReason.LINK_HEAVY, words)
+                    : Result.suspect(QualityReason.THIN_CONTENT, words);
         }
-        if (linkDensity(body, plainText) > maxLinkDensity) {
+        if (linkHeavy) {
             return Result.suspect(QualityReason.LINK_HEAVY, words);
         }
         return Result.accept(words);

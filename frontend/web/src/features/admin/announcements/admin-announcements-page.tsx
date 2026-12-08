@@ -20,19 +20,19 @@ type LifecycleStatus = "LIVE" | "SCHEDULED" | "EXPIRED" | "INACTIVE";
 
 const LEVEL_META: Record<AnnouncementLevel, { label: string; badge: string; banner: string; dot: string }> = {
   INFO: {
-    label: "Thông tin",
+    label: "Info",
     badge: "border-sky-400/25 bg-sky-500/10 text-sky-300",
     banner: "border-sky-500/30 bg-sky-500/[0.08]",
     dot: "bg-sky-400",
   },
   WARNING: {
-    label: "Cảnh báo",
+    label: "Warning",
     badge: "border-amber-400/30 bg-amber-500/10 text-amber-200",
     banner: "border-amber-500/30 bg-amber-500/[0.08]",
     dot: "bg-amber-400",
   },
   CRITICAL: {
-    label: "Khẩn cấp",
+    label: "Critical",
     badge: "border-rose-500/30 bg-rose-500/10 text-rose-300",
     banner: "border-rose-500/30 bg-rose-500/[0.08]",
     dot: "bg-rose-400",
@@ -40,23 +40,23 @@ const LEVEL_META: Record<AnnouncementLevel, { label: string; badge: string; bann
 };
 
 const LIFECYCLE_META: Record<LifecycleStatus, { label: string; dot: string; text: string }> = {
-  LIVE: { label: "Đang phát", dot: "bg-emerald-400", text: "text-emerald-300" },
-  SCHEDULED: { label: "Đã hẹn lịch", dot: "bg-sky-400", text: "text-sky-300" },
-  EXPIRED: { label: "Đã hết hạn", dot: "bg-amber-400", text: "text-amber-200" },
-  INACTIVE: { label: "Đang tắt", dot: "bg-[#6B7280]", text: "text-[#6B7280]" },
+  LIVE: { label: "Live", dot: "bg-emerald-400", text: "text-emerald-300" },
+  SCHEDULED: { label: "Scheduled", dot: "bg-sky-400", text: "text-sky-300" },
+  EXPIRED: { label: "Expired", dot: "bg-amber-400", text: "text-amber-200" },
+  INACTIVE: { label: "Off", dot: "bg-[#6B7280]", text: "text-[#6B7280]" },
 };
 
 const LEVEL_OPTIONS: { value: AnnouncementLevel; label: string }[] = [
-  { value: "INFO", label: "Thông tin" },
-  { value: "WARNING", label: "Cảnh báo" },
-  { value: "CRITICAL", label: "Khẩn cấp" },
+  { value: "INFO", label: "Info" },
+  { value: "WARNING", label: "Warning" },
+  { value: "CRITICAL", label: "Critical" },
 ];
 
 const STATUS_OPTIONS: { value: LifecycleStatus; label: string }[] = [
-  { value: "LIVE", label: "Đang phát" },
-  { value: "SCHEDULED", label: "Đã hẹn lịch" },
-  { value: "EXPIRED", label: "Đã hết hạn" },
-  { value: "INACTIVE", label: "Đang tắt" },
+  { value: "LIVE", label: "Live" },
+  { value: "SCHEDULED", label: "Scheduled" },
+  { value: "EXPIRED", label: "Expired" },
+  { value: "INACTIVE", label: "Off" },
 ];
 
 function parseUtcMs(value?: string): number | null {
@@ -114,7 +114,7 @@ export function AdminAnnouncementsPage() {
       setLoadedAt(Date.now());
     } catch (err) {
       const message =
-        err instanceof ApiError ? err.message : "Không thể tải danh sách thông báo hệ thống";
+        err instanceof ApiError ? err.message : "Couldn't load system announcements";
       setLoadError(message);
       toast.error(message);
     } finally {
@@ -135,10 +135,10 @@ export function AdminAnnouncementsPage() {
   const handleToggle = async (item: AnnouncementItem) => {
     try {
       await adminAnnouncementService.toggleActive(item.id);
-      toast.success(`Đã ${item.active ? "tắt" : "bật"} thông báo "${item.title}"`);
+      toast.success(`Announcement "${item.title}" turned ${item.active ? "off" : "on"}`);
       await fetchAnnouncements();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Không thể cập nhật trạng thái thông báo");
+      toast.error(err instanceof ApiError ? err.message : "Couldn't update the announcement status");
     }
   };
 
@@ -146,11 +146,11 @@ export function AdminAnnouncementsPage() {
     try {
       setSubmitting(true);
       await adminAnnouncementService.upsert(payload);
-      toast.success(editingItem ? "Đã cập nhật thông báo" : "Đã đăng thông báo mới");
+      toast.success(editingItem ? "Announcement updated" : "Announcement published");
       setModalOpen(false);
       await fetchAnnouncements();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Lưu thông báo thất bại");
+      toast.error(err instanceof ApiError ? err.message : "Couldn't save the announcement");
     } finally {
       setSubmitting(false);
     }
@@ -161,11 +161,11 @@ export function AdminAnnouncementsPage() {
     try {
       setSubmitting(true);
       await adminAnnouncementService.delete(deletingItem.id, reason);
-      toast.success("Đã xoá thông báo");
+      toast.success("Announcement deleted");
       setDeletingItem(null);
       await fetchAnnouncements();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Không thể xoá thông báo");
+      toast.error(err instanceof ApiError ? err.message : "Couldn't delete the announcement");
     } finally {
       setSubmitting(false);
     }
@@ -217,7 +217,7 @@ export function AdminAnnouncementsPage() {
 
   const columns: TableProps<(typeof enriched)[number]>["columns"] = [
     {
-      title: "Mức độ",
+      title: "Severity",
       dataIndex: "level",
       key: "level",
       className: "whitespace-nowrap",
@@ -234,7 +234,7 @@ export function AdminAnnouncementsPage() {
       },
     },
     {
-      title: "Tiêu đề & Nội dung",
+      title: "Title & message",
       key: "info",
       render: (_: unknown, record) => (
         <div className="min-w-0 max-w-md">
@@ -244,7 +244,7 @@ export function AdminAnnouncementsPage() {
       ),
     },
     {
-      title: "Trạng thái",
+      title: "Status",
       key: "lifecycle",
       className: "whitespace-nowrap",
       width: 150,
@@ -268,24 +268,24 @@ export function AdminAnnouncementsPage() {
       },
     },
     {
-      title: "Thời gian hiệu lực",
+      title: "Active period",
       key: "time",
       className: "whitespace-nowrap",
       width: 210,
       render: (_: unknown, record) => {
         if (!record.startsAt && !record.endsAt) {
-          return <span className="text-xs text-[#6B7280]">Hiển thị liên tục</span>;
+          return <span className="text-xs text-[#6B7280]">Always shown</span>;
         }
         return (
           <div className="text-xs tabular-nums text-[#9BA3B2]">
-            <div>Từ: {record.startsAt ? formatDateTime(record.startsAt) : "Ngay lập tức"}</div>
-            <div>Đến: {record.endsAt ? formatDateTime(record.endsAt) : "Không giới hạn"}</div>
+            <div>From: {record.startsAt ? formatDateTime(record.startsAt) : "Immediately"}</div>
+            <div>To: {record.endsAt ? formatDateTime(record.endsAt) : "No end date"}</div>
           </div>
         );
       },
     },
     {
-      title: "Người tạo",
+      title: "Created by",
       dataIndex: "createdBy",
       key: "createdBy",
       className: "whitespace-nowrap",
@@ -304,7 +304,7 @@ export function AdminAnnouncementsPage() {
               <div className="inline-flex items-center gap-1">
                 <button
                   type="button"
-                  title="Chỉnh sửa"
+                  title="Edit"
                   onClick={() => handleOpenModal(record)}
                   className="rounded-md p-1.5 text-[#9BA3B2] transition hover:bg-white/[0.06] hover:text-[#F5F6F8]"
                 >
@@ -312,7 +312,7 @@ export function AdminAnnouncementsPage() {
                 </button>
                 <button
                   type="button"
-                  title="Xoá thông báo"
+                  title="Delete announcement"
                   onClick={() => setDeletingItem(record)}
                   className="rounded-md p-1.5 text-[#9BA3B2] transition hover:bg-rose-500/10 hover:text-rose-300"
                 >
@@ -331,10 +331,10 @@ export function AdminAnnouncementsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8]">
-            Thông báo hệ thống
+            System announcements
           </h1>
           <p className="mt-0.5 text-xs text-[#9BA3B2]">
-            Quản trị banner thông báo và lịch bảo trì hiển thị toàn hệ thống
+            Manage announcement banners and maintenance windows shown across the system
           </p>
         </div>
 
@@ -346,7 +346,7 @@ export function AdminAnnouncementsPage() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#141720] px-3 py-2 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.06] disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Làm mới
+            Refresh
           </button>
 
           {isSuperAdmin && (
@@ -356,7 +356,7 @@ export function AdminAnnouncementsPage() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#F5F6F8] px-3.5 py-2 text-xs font-semibold text-[#0B0D12] transition hover:bg-white"
             >
               <Plus className="h-3.5 w-3.5" />
-              Đăng thông báo mới
+              New announcement
             </button>
           )}
         </div>
@@ -373,7 +373,7 @@ export function AdminAnnouncementsPage() {
               : "border-white/[0.08] bg-[#111318] hover:border-white/[0.15]"
           }`}
         >
-          <div className="text-xs text-[#9BA3B2]">Tổng thông báo</div>
+          <div className="text-xs text-[#9BA3B2]">Total announcements</div>
           <div className="mt-1.5 text-2xl font-semibold tabular-nums text-[#F5F6F8]">
             {announcements.length}
           </div>
@@ -388,7 +388,7 @@ export function AdminAnnouncementsPage() {
               : "border-white/[0.08] bg-[#111318] hover:border-white/[0.15]"
           }`}
         >
-          <div className="text-xs text-[#9BA3B2]">Đang phát</div>
+          <div className="text-xs text-[#9BA3B2]">Live</div>
           <div className="mt-1.5 text-2xl font-semibold tabular-nums text-emerald-400">
             {liveAnnouncements.length}
           </div>
@@ -405,7 +405,7 @@ export function AdminAnnouncementsPage() {
               : "border-white/[0.08] bg-[#111318] hover:border-white/[0.15]"
           }`}
         >
-          <div className="text-xs text-[#9BA3B2]">Đã hẹn lịch</div>
+          <div className="text-xs text-[#9BA3B2]">Scheduled</div>
           <div className="mt-1.5 text-2xl font-semibold tabular-nums text-sky-300">
             {scheduledCount}
           </div>
@@ -420,7 +420,7 @@ export function AdminAnnouncementsPage() {
               : "border-white/[0.08] bg-[#111318] hover:border-white/[0.15]"
           }`}
         >
-          <div className="text-xs text-[#9BA3B2]">Đang tắt / Hết hạn</div>
+          <div className="text-xs text-[#9BA3B2]">Off / Expired</div>
           <div className="mt-1.5 text-2xl font-semibold tabular-nums text-[#9BA3B2]">
             {inactiveOrExpiredCount}
           </div>
@@ -434,7 +434,7 @@ export function AdminAnnouncementsPage() {
             <div className="flex items-center gap-2">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
               <h2 className="text-sm font-semibold text-[#F5F6F8]">
-                Banner đang phát trên toàn hệ thống ({liveAnnouncements.length})
+                Banners live across the system ({liveAnnouncements.length})
               </h2>
             </div>
           </div>
@@ -450,7 +450,7 @@ export function AdminAnnouncementsPage() {
                     </div>
                     {(item.startsAt || item.endsAt) && (
                       <span className="text-xs tabular-nums text-[#9BA3B2]">
-                        {item.startsAt ? formatDateTime(item.startsAt) : "Bây giờ"}
+                        {item.startsAt ? formatDateTime(item.startsAt) : "Now"}
                         {item.endsAt ? ` → ${formatDateTime(item.endsAt)}` : ""}
                       </span>
                     )}
@@ -468,14 +468,14 @@ export function AdminAnnouncementsPage() {
         <div className="flex flex-1 flex-wrap items-center gap-2.5">
           <Input
             prefix={<Search className="h-3.5 w-3.5 text-[#6B7280]" />}
-            placeholder="Tìm theo tiêu đề hoặc nội dung..."
+            placeholder="Search by title or message..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             allowClear
             className="w-full sm:!w-72"
           />
           <Select
-            placeholder="Tất cả mức độ"
+            placeholder="All severities"
             allowClear
             value={levelFilter}
             onChange={setLevelFilter}
@@ -483,7 +483,7 @@ export function AdminAnnouncementsPage() {
             className="w-full sm:!w-44"
           />
           <Select
-            placeholder="Tất cả trạng thái"
+            placeholder="All statuses"
             allowClear
             value={statusFilter}
             onChange={setStatusFilter}
@@ -499,7 +499,7 @@ export function AdminAnnouncementsPage() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-transparent px-3 py-1.5 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.05]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Xoá bộ lọc
+            Clear filters
           </button>
         )}
       </div>
@@ -509,7 +509,7 @@ export function AdminAnnouncementsPage() {
         <Alert
           type="error"
           showIcon
-          title="Không thể tải danh sách thông báo"
+          title="Couldn't load announcements"
           description={loadError}
           action={
             <button
@@ -517,7 +517,7 @@ export function AdminAnnouncementsPage() {
               onClick={() => void fetchAnnouncements()}
               className="rounded-md border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-[#F5F6F8] hover:bg-white/[0.1]"
             >
-              Thử lại
+              Retry
             </button>
           }
         />
@@ -538,8 +538,8 @@ export function AdminAnnouncementsPage() {
                   description={
                     <span className="text-xs text-[#6B7280]">
                       {hasFilters
-                        ? "Không có thông báo nào khớp bộ lọc"
-                        : "Chưa có thông báo hệ thống nào"}
+                        ? "No announcements match the filters"
+                        : "No system announcements yet"}
                     </span>
                   }
                 />
@@ -561,9 +561,9 @@ export function AdminAnnouncementsPage() {
       {/* Delete Confirmation Modal with Audit Reason */}
       <ReasonConfirmModal
         open={Boolean(deletingItem)}
-        title="Xoá thông báo hệ thống"
-        description={`Bạn sắp xoá thông báo "${deletingItem?.title ?? ""}". Banner sẽ ngừng hiển thị ngay lập tức.`}
-        confirmText="Xoá thông báo"
+        title="Delete system announcement"
+        description={`You're about to delete the announcement "${deletingItem?.title ?? ""}". The banner will stop showing immediately.`}
+        confirmText="Delete announcement"
         danger
         loading={submitting}
         onCancel={() => setDeletingItem(null)}

@@ -79,9 +79,9 @@ export function useMacroRunner(deps: MacroRunDeps) {
       invalidateComposerMacros();
 
       if (failures.length > 0) {
-        toast.error(`Không thực hiện được: ${failures.join(", ")}`);
+        toast.error(`Couldn't complete: ${failures.join(", ")}`);
       } else if (actions.length > 0) {
-        toast.success(`Đã áp dụng macro ${macros.map((m) => `"${m.name}"`).join(", ")}`);
+        toast.success(`Applied macro ${macros.map((m) => `"${m.name}"`).join(", ")}`);
       }
     },
     [conversationId, conversationStatus, assignAgent, changeInbox, userId, describeAction],

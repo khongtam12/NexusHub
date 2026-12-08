@@ -3,16 +3,17 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Empty, Skeleton, Spin } from "antd";
-import { FolderOutlined, RightOutlined } from "@ant-design/icons";
+import { RightOutlined } from "@ant-design/icons";
+import { HelpCenterIcon } from "@/components/knowledge/help-center-icon";
 import {
   knowledgePublicService,
   type HelpCenterCategory,
   type PublicContentSummary,
 } from "@/services/knowledge-public.service";
 import { HelpCenterShell } from "./help-center-shell";
-import { HelpCenterByline } from "./help-center-byline";
+import { HelpCenterNotFound } from "./help-center-not-found";
 import { ArticleRows } from "./help-center-article-rows";
-import { UUID_RE, articleCountLabel, collectionHref, sortByPublishedDesc } from "./help-center-shared";
+import { UUID_RE, articleCountLabel, articleHref, collectionHref, sortByPublishedDesc } from "./help-center-shared";
 
 const MIN_SEARCH_LENGTH = 2;
 const SEARCH_DEBOUNCE_MS = 300;
@@ -31,6 +32,7 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
   const [searchTerm, setSearchTerm] = useState(initialQuery);
   const [searchResults, setSearchResults] = useState<{ term: string; items: PublicContentSummary[] } | null>(null);
   const [searchFailed, setSearchFailed] = useState(false);
+  const [popular, setPopular] = useState<PublicContentSummary[]>([]);
 
   useEffect(() => {
     if (invalidTenant) return;
@@ -41,6 +43,11 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
     knowledgePublicService
       .listCategories(tenantId)
       .then(setCategories)
+      .catch(() => {
+      });
+    knowledgePublicService
+      .listPopular(tenantId)
+      .then(setPopular)
       .catch(() => {
       });
   }, [tenantId, invalidTenant]);
@@ -78,10 +85,12 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
   if (error) {
     return (
       <HelpCenterShell tenantId={tenantId}>
-        <div className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6 lg:px-8">
-          <h2 className="text-xl font-semibold text-slate-950">Help center not found</h2>
-          <p className="mt-2 text-sm text-slate-500">This link is invalid or the workspace doesn&apos;t exist.</p>
-        </div>
+        <HelpCenterNotFound
+          tenantId={tenantId}
+          title="Help Center not found"
+          description="This link is invalid or the workspace doesn't exist."
+          offerHome={false}
+        />
       </HelpCenterShell>
     );
   }
@@ -89,11 +98,11 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
   return (
     <HelpCenterShell
       tenantId={tenantId}
-      showHeadline
+      variant="home"
       searchValue={searchTerm}
       onSearchChange={setSearchTerm}
     >
-      <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
         {contents === null ? (
           <Skeleton active paragraph={{ rows: 6 }} />
         ) : isSearching ? (
@@ -113,7 +122,7 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
               {visibleResults.length === 0 ? (
                 <Empty description="No articles match your search" />
               ) : (
-                <ArticleRows tenantId={tenantId} items={visibleResults} showSnippet />
+                <ArticleRows tenantId={tenantId} items={visibleResults} showSnippet highlight={searchResults.term} />
               )}
             </>
           )
@@ -122,10 +131,40 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
         ) : categories === null ? (
           <ArticleRows tenantId={tenantId} items={sortByPublishedDesc(contents)} />
         ) : (
-          <div className="space-y-4">
-            {categories.map((category) => (
-              <CategoryCard key={category.folderId ?? "uncategorized"} tenantId={tenantId} category={category} />
-            ))}
+          <div className="space-y-14">
+            <section aria-labelledby="help-collections-heading">
+              <h2 id="help-collections-heading" className="sr-only">
+                Collections
+              </h2>
+              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {categories.map((category) => (
+                  <li key={category.folderId ?? "uncategorized"}>
+                    <CategoryCard tenantId={tenantId} category={category} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {popular.length > 0 && (
+              <section aria-labelledby="help-popular-heading">
+                <h2 id="help-popular-heading" className="text-lg font-semibold text-slate-950">
+                  Popular articles
+                </h2>
+                <ul className="mt-4 grid gap-x-10 border-t border-slate-100 sm:grid-cols-2">
+                  {popular.map((article) => (
+                    <li key={article.id} className="border-b border-slate-100">
+                      <Link
+                        href={articleHref(tenantId, article.id)}
+                        className="group flex items-center justify-between gap-4 py-3.5 text-sm text-slate-700 transition hover:text-slate-950"
+                      >
+                        <span className="min-w-0 truncate">{article.title}</span>
+                        <RightOutlined className="shrink-0 text-[10px] text-slate-300! transition group-hover:text-slate-600!" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
         )}
       </div>
@@ -137,20 +176,16 @@ function CategoryCard({ tenantId, category }: { tenantId: string; category: Help
   return (
     <Link
       href={collectionHref(tenantId, category.folderId)}
-      className="group flex items-start gap-5 rounded-2xl border border-black/10 bg-white px-6 py-6 transition hover:border-black/20 hover:shadow-sm"
+      className="group flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
     >
-      <FolderOutlined className="mt-1 text-2xl text-slate-700" />
-      <div className="min-w-0 flex-1">
-        <h2 className="text-base font-semibold text-slate-950">{category.name}</h2>
-        <div className="mt-3">
-          <HelpCenterByline
-            name={category.ownerName}
-            avatarUrl={category.ownerAvatarUrl}
-            suffix={articleCountLabel(category.articleCount)}
-          />
-        </div>
-      </div>
-      <RightOutlined className="mt-1 text-xs text-slate-300 transition group-hover:text-slate-600" />
+      <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition group-hover:bg-slate-950 group-hover:text-white">
+        <HelpCenterIcon icon={category.icon} className="h-5 w-5" />
+      </span>
+      <h3 className="mt-5 text-base font-semibold text-slate-950">{category.name}</h3>
+      {category.description && (
+        <p className="mt-1.5 line-clamp-2 text-sm leading-6 text-slate-600">{category.description}</p>
+      )}
+      <p className="mt-auto pt-4 text-sm text-slate-400">{articleCountLabel(category.articleCount)}</p>
     </Link>
   );
 }

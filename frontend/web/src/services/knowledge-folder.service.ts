@@ -5,6 +5,10 @@ export interface FolderResponse {
   tenantId: string;
   parentId?: string | null;
   name: string;
+  /** Shown under the collection name on the Help Center. */
+  description?: string | null;
+  /** Help Center icon key, see `HELP_CENTER_ICONS`. */
+  icon?: string | null;
   sortOrder: number;
   depth: number;
   createdBy: string;
@@ -20,6 +24,10 @@ export interface CreateFolderRequest {
 
 export interface UpdateFolderRequest {
   name?: string;
+  /** Empty string clears it. */
+  description?: string;
+  /** Empty string clears it. */
+  icon?: string;
   sortOrder?: number;
 }
 

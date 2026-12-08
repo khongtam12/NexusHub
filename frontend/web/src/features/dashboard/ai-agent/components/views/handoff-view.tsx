@@ -83,7 +83,7 @@ export function HandoffView({ workspaceId, channels, onSetupChanged }: HandoffVi
   const [attachSummary, setAttachSummary] = useState(true);
   const [customerMessageEnabled, setCustomerMessageEnabled] = useState(true);
   const [customerMessage, setCustomerMessage] = useState(
-    "Tôi đang chuyển bạn tới nhân viên hỗ trợ. Vui lòng chờ trong giây lát.",
+    "I'm transferring you to a support agent. Please wait a moment.",
   );
   const [inboxNames, setInboxNames] = useState<Record<string, string>>({});
   const [loadFailed, setLoadFailed] = useState(false);

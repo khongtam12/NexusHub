@@ -96,7 +96,7 @@ function ExtractedImage({ assetId, alt, title, resolveImage }: {
   return (
     <span ref={anchor} className="inline-block min-h-12 min-w-12">
       {failed ? (
-        <span className="text-sm text-slate-400">Không tải được ảnh{alt ? `: ${alt}` : ""}.</span>
+        <span className="text-sm text-slate-400">Couldn't load image{alt ? `: ${alt}` : ""}.</span>
       ) : url ? (
         // Native image rendering uses the S3 signature unchanged.
         // eslint-disable-next-line @next/next/no-img-element

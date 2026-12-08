@@ -77,18 +77,18 @@ export function describeMacroAction(action: MacroAction, lookups: MacroLookups):
   switch (action.type) {
     case "ADD_TAG": {
       const tag = lookups.tags.find((t) => t.id === action.params.tagId);
-      return `Gắn tag: ${tag?.name ?? "tag không còn tồn tại"}`;
+      return `Add tag: ${tag?.name ?? "tag no longer exists"}`;
     }
     case "ASSIGN_TEAM_INBOX": {
       const inbox = lookups.teamInboxes.find((i) => i.id === action.params.inboxId);
-      return `Chuyển tới: ${inbox?.name ?? "inbox đã tắt"}`;
+      return `Move to: ${inbox?.name ?? "inbox disabled"}`;
     }
     case "ASSIGN_TEAMMATE": {
-      if (!action.params.agentId) return "Bỏ assign";
+      if (!action.params.agentId) return "Unassign";
       const teammate = lookups.teammates.find((t) => teammateAgentId(t) === action.params.agentId);
-      return `Assign cho: ${teammate?.name || teammate?.email || "teammate không còn tồn tại"}`;
+      return `Assign to: ${teammate?.name || teammate?.email || "teammate no longer exists"}`;
     }
     case "SET_STATUS":
-      return "Đóng hội thoại";
+      return "Close conversation";
   }
 }

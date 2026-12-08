@@ -30,6 +30,14 @@ public class KnowledgeFolder {
     @Column(nullable = false)
     private String name;
 
+    /** One line shown under the collection name on the Help Center. */
+    @Column(length = 200)
+    private String description;
+
+    /** Help Center icon key, mapped to an icon by the web app. */
+    @Column(length = 40)
+    private String icon;
+
     @Column(name = "sort_order", nullable = false)
     @Builder.Default
     private Integer sortOrder = 0;

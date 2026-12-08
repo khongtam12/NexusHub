@@ -404,8 +404,8 @@ export function useInboxRealtime({
           playChime();
           showToast({
             conversationId: data.conversationId,
-            contactName: data.contactName || "Bạn được @mention",
-            content: data.preview || "Bạn vừa được nhắc đến trong ghi chú nội bộ",
+            contactName: data.contactName || "You were @mentioned",
+            content: data.preview || "You were mentioned in an internal note",
             channelType: data.channelType,
           });
 

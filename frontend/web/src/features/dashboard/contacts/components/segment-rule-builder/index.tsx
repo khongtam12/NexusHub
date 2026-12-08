@@ -7,6 +7,8 @@ import type { SegmentEntityType, SegmentRule } from "@/services/segment.service"
 import { CONTACT_FIELD_REGISTRY, COMPANY_FIELD_REGISTRY } from "../../segment-field-registry";
 import { RuleGroupEditor } from "./rule-group-editor";
 
+export { findSegmentRuleProblem } from "./validate-rule";
+
 interface SegmentRuleBuilderProps {
   entityType: SegmentEntityType;
   value: SegmentRule;

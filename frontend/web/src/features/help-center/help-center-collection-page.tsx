@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Empty, Skeleton } from "antd";
-import { FolderOutlined } from "@ant-design/icons";
+import { HelpCenterIcon } from "@/components/knowledge/help-center-icon";
 import {
   knowledgePublicService,
   type HelpCenterCategory,
@@ -12,6 +12,8 @@ import { HelpCenterShell } from "./help-center-shell";
 import { HelpCenterBreadcrumb } from "./help-center-breadcrumb";
 import { HelpCenterByline } from "./help-center-byline";
 import { ArticleRows } from "./help-center-article-rows";
+import { HelpCenterSidebar } from "./help-center-sidebar";
+import { HelpCenterNotFound } from "./help-center-not-found";
 import {
   UUID_RE,
   UNCATEGORIZED_SLUG,
@@ -58,46 +60,71 @@ export function HelpCenterCollectionPage({ tenantId, collectionSlug }: HelpCente
   );
 
   const isLoading = contents === null || categories === null;
+  // A well-formed link to a collection that is gone, or no longer has any public article.
+  const missing = !isLoading && !category && items.length === 0;
+
+  if (error || missing) {
+    return (
+      <HelpCenterShell tenantId={tenantId} pageTitle="Collection not found">
+        <HelpCenterNotFound
+          tenantId={tenantId}
+          title="Collection not found"
+          description="This collection doesn't exist or has no published articles."
+        />
+      </HelpCenterShell>
+    );
+  }
 
   return (
-    <HelpCenterShell tenantId={tenantId}>
-      <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
-        {error ? (
-          <>
-            <HelpCenterBreadcrumb tenantId={tenantId} trail={[{ label: "Collection" }]} />
-            <p className="mt-8 text-sm text-slate-500">This collection link is invalid.</p>
-          </>
-        ) : isLoading ? (
-          <Skeleton active paragraph={{ rows: 6 }} />
+    <HelpCenterShell tenantId={tenantId} pageTitle={category?.name ?? (isLoading ? undefined : "Collection")}>
+      <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-12 lg:px-8 lg:py-10">
+        {!isLoading && contents && categories ? (
+          <HelpCenterSidebar
+            key={collectionSlug}
+            tenantId={tenantId}
+            categories={categories}
+            contents={contents}
+            activeFolderId={folderId}
+          />
         ) : (
-          <>
-            <HelpCenterBreadcrumb
-              tenantId={tenantId}
-              trail={[{ label: category?.name ?? "Collection" }]}
-            />
-
-            <FolderOutlined className="mt-8 block text-2xl text-slate-700" />
-            <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-950">
-              {category?.name ?? "Collection"}
-            </h1>
-
-            <div className="mt-4">
-              <HelpCenterByline
-                name={category?.ownerName}
-                avatarUrl={category?.ownerAvatarUrl}
-                suffix={articleCountLabel(category?.articleCount ?? items.length)}
-              />
-            </div>
-
-            <div className="mt-8">
-              {items.length === 0 ? (
-                <Empty description="No articles in this collection yet" />
-              ) : (
-                <ArticleRows tenantId={tenantId} items={items} />
-              )}
-            </div>
-          </>
+          <div className="hidden lg:block" />
         )}
+
+        <div className="min-w-0 max-w-3xl">
+          {isLoading ? (
+            <Skeleton active paragraph={{ rows: 6 }} />
+          ) : (
+            <>
+              <HelpCenterBreadcrumb tenantId={tenantId} trail={[{ label: category?.name ?? "Collection" }]} />
+
+              <span className="mt-8 flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
+                <HelpCenterIcon icon={category?.icon} className="h-6 w-6" />
+              </span>
+              <h1 className="mt-5 text-3xl font-semibold tracking-tight text-slate-950 sm:text-4xl">
+                {category?.name ?? "Collection"}
+              </h1>
+              {category?.description && (
+                <p className="mt-3 max-w-2xl text-base leading-7 text-slate-600">{category.description}</p>
+              )}
+
+              <div className="mt-5">
+                <HelpCenterByline
+                  name={category?.ownerName}
+                  avatarUrl={category?.ownerAvatarUrl}
+                  suffix={articleCountLabel(category?.articleCount ?? items.length)}
+                />
+              </div>
+
+              <div className="mt-8">
+                {items.length === 0 ? (
+                  <Empty description="No articles in this collection yet" />
+                ) : (
+                  <ArticleRows tenantId={tenantId} items={items} />
+                )}
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </HelpCenterShell>
   );

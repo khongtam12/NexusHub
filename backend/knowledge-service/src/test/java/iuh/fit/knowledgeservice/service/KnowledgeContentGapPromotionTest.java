@@ -51,13 +51,15 @@ class KnowledgeContentGapPromotionTest {
     private HelpCenterArticleDailyViewsRepository helpCenterViewsRepository;
     @Mock
     private HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository;
+    @Mock
+    private KnowledgeTagService knowledgeTagService;
 
     @Test
     void draftFromGapSuggestionIsPublicAndUsableByFinOncePublished() {
         when(contentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         KnowledgeContentService service = new KnowledgeContentService(contentRepository, versionRepository,
                 outboxRepository, mapper, sourceRepository, folderRepository, mediaMirrorService, versionMediaService,
-                helpCenterViewsRepository, helpCenterFeedbackRepository);
+                helpCenterViewsRepository, helpCenterFeedbackRepository, knowledgeTagService);
 
         service.createFromGapSuggestion("t1", "user-1", "Refund timing", "Body", null);
 

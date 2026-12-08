@@ -1,11 +1,16 @@
 package iuh.fit.contactservice.service;
 
+import feign.FeignException;
 import tools.jackson.databind.ObjectMapper;
 import iuh.fit.contactservice.client.TaxonomyServiceClient;
+import iuh.fit.contactservice.dto.request.BatchTagAssignmentRequest;
 import iuh.fit.contactservice.dto.request.CreateSegmentRequest;
 import iuh.fit.contactservice.dto.request.UpdateSegmentRequest;
 import iuh.fit.contactservice.dto.response.AttributeDefinitionResponse;
+import iuh.fit.contactservice.dto.response.CompanyResponse;
+import iuh.fit.contactservice.dto.response.ContactResponse;
 import iuh.fit.contactservice.dto.response.SegmentResponse;
+import iuh.fit.contactservice.dto.response.TagResponse;
 import iuh.fit.contactservice.mapper.CompanyMapper;
 import iuh.fit.contactservice.mapper.ContactMapper;
 import iuh.fit.contactservice.model.Company;
@@ -13,11 +18,13 @@ import iuh.fit.contactservice.model.Contact;
 import iuh.fit.contactservice.model.Segment;
 import iuh.fit.contactservice.model.SegmentEntityType;
 import iuh.fit.contactservice.model.SegmentRule;
+import iuh.fit.contactservice.repository.ContactRepository;
 import iuh.fit.contactservice.repository.SegmentRepository;
 import iuh.fit.contactservice.service.SegmentQueryBuilder.SqlFragment;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -34,6 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class SegmentService {
     private final SegmentRepository segmentRepository;
@@ -41,17 +49,20 @@ public class SegmentService {
     private final ObjectMapper objectMapper;
     private final ContactMapper contactMapper;
     private final CompanyMapper companyMapper;
+    private final ContactRepository contactRepository;
 
     @PersistenceContext
     private EntityManager entityManager;
 
     public SegmentService(SegmentRepository segmentRepository, TaxonomyServiceClient taxonomyServiceClient,
-            ObjectMapper objectMapper, ContactMapper contactMapper, CompanyMapper companyMapper) {
+            ObjectMapper objectMapper, ContactMapper contactMapper, CompanyMapper companyMapper,
+            ContactRepository contactRepository) {
         this.segmentRepository = segmentRepository;
         this.taxonomyServiceClient = taxonomyServiceClient;
         this.objectMapper = objectMapper;
         this.contactMapper = contactMapper;
         this.companyMapper = companyMapper;
+        this.contactRepository = contactRepository;
     }
 
     @Transactional
@@ -148,8 +159,8 @@ public class SegmentService {
         if (segment == null) {
             return null;
         }
-        Page<Object> raw = evaluateRule(tenantId, segment.getEntityType(), segment.getRule(), pageable);
-        return raw.map(entity -> mapEntity(segment.getEntityType(), entity));
+        return toResponses(tenantId, segment.getEntityType(),
+                evaluateRule(tenantId, segment.getEntityType(), segment.getRule(), pageable));
     }
 
     @Transactional(readOnly = true)
@@ -163,8 +174,7 @@ public class SegmentService {
 
     @Transactional(readOnly = true)
     public Page<Object> previewRule(String tenantId, SegmentEntityType entityType, SegmentRule rule, Pageable pageable) {
-        Page<Object> raw = evaluateRule(tenantId, entityType, rule, pageable);
-        return raw.map(entity -> mapEntity(entityType, entity));
+        return toResponses(tenantId, entityType, evaluateRule(tenantId, entityType, rule, pageable));
     }
 
     @Transactional(readOnly = true)
@@ -183,10 +193,47 @@ public class SegmentService {
         return query.getResultList();
     }
 
-    private Object mapEntity(SegmentEntityType entityType, Object entity) {
-        return entityType == SegmentEntityType.CONTACT
-                ? contactMapper.toContactResponse((Contact) entity)
-                : companyMapper.toCompanyResponse((Company) entity);
+    /**
+     * Maps segment rows like the regular contact/company lists do, tags (and a
+     * company's people count) included, so a segment view shows the same columns.
+     */
+    private Page<Object> toResponses(String tenantId, SegmentEntityType entityType, Page<Object> raw) {
+        if (entityType == SegmentEntityType.CONTACT) {
+            List<String> ids = raw.getContent().stream().map(e -> ((Contact) e).getId()).toList();
+            Map<String, List<TagResponse>> tags = loadTagsFor(tenantId, "CONTACT", ids);
+            return raw.<Object>map(entity -> {
+                ContactResponse response = contactMapper.toContactResponse((Contact) entity);
+                response.setTags(tags.getOrDefault(response.getId(), List.of()));
+                return response;
+            });
+        }
+        List<String> ids = raw.getContent().stream().map(e -> ((Company) e).getId()).toList();
+        Map<String, List<TagResponse>> tags = loadTagsFor(tenantId, "COMPANY", ids);
+        Map<String, Long> counts = ids.isEmpty() ? Map.of()
+                : contactRepository.countByCompanyIdIn(ids).stream().collect(Collectors.toMap(
+                        ContactRepository.CompanyContactCount::getCompanyId,
+                        ContactRepository.CompanyContactCount::getCount));
+        return raw.<Object>map(entity -> {
+            CompanyResponse response = companyMapper.toCompanyResponse((Company) entity);
+            response.setTags(tags.getOrDefault(response.getId(), List.of()));
+            response.setContactCount(counts.getOrDefault(response.getId(), 0L));
+            return response;
+        });
+    }
+
+    /** Tags are display only here: when taxonomy-service is down the rows still load, without tags. */
+    private Map<String, List<TagResponse>> loadTagsFor(String tenantId, String entityType, List<String> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            Map<String, List<TagResponse>> tags = taxonomyServiceClient.getTagsForEntities(
+                    BatchTagAssignmentRequest.builder().tenantId(tenantId).entityType(entityType).entityIds(ids).build());
+            return tags == null ? Map.of() : tags;
+        } catch (FeignException e) {
+            log.warn("Could not load tags for {} segment rows of tenant {}: {}", ids.size(), tenantId, e.getMessage());
+            return Map.of();
+        }
     }
 
     private Page<Object> evaluateRule(String tenantId, SegmentEntityType entityType, SegmentRule rule, Pageable pageable) {

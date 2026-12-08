@@ -48,7 +48,7 @@ export function VideoEmbedBlock({ provider, id }: VideoEmbed) {
   }
   return (
     <video controls className="my-4 w-full rounded-lg bg-black" src={id}>
-      Trình duyệt của bạn không hỗ trợ phát video.
+      Your browser doesn't support video playback.
     </video>
   );
 }

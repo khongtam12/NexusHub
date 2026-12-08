@@ -10,4 +10,6 @@ import lombok.*;
 public class PublicHelpCenterSettingsResponse {
     private String siteName;
     private String tagline;
+    private String logoUrl;
+    private String primaryColor;
 }

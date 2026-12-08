@@ -10,6 +10,7 @@ import iuh.fit.contactservice.dto.response.TagResponse;
 import iuh.fit.contactservice.mapper.CompanyMapper;
 import iuh.fit.contactservice.model.Company;
 import iuh.fit.contactservice.repository.CompanyRepository;
+import iuh.fit.contactservice.repository.CompanySpecifications;
 import iuh.fit.contactservice.repository.ContactRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -52,9 +53,10 @@ public class CompanyService {
     }
 
     @Transactional(readOnly = true)
-    public Page<CompanyResponse> searchCompanies(String tenantId, String q, Pageable pageable) {
+    public Page<CompanyResponse> searchCompanies(String tenantId, String q, Integer createdWithinDays, Pageable pageable) {
         String normalizedQuery = (q == null || q.isBlank()) ? null : q.trim();
-        Page<Company> page = companyRepository.search(tenantId, normalizedQuery, pageable);
+        Page<Company> page = companyRepository.findAll(
+                CompanySpecifications.matching(tenantId, normalizedQuery, createdWithinDays), pageable);
         List<String> companyIds = page.getContent().stream().map(Company::getId).toList();
         Map<String, List<TagResponse>> tagsByCompany = loadTagsFor(tenantId, companyIds);
         Map<String, Long> countByCompany = loadContactCountsFor(companyIds);

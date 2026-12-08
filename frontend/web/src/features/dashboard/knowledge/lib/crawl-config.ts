@@ -4,16 +4,16 @@ export const MAX_ALLOWED_PAGES = 200;
 export const MAX_ALLOWED_DEPTH = 5;
 
 export const CRAWL_MODE_OPTIONS: { value: CrawlMode; label: string; description: string }[] = [
-  { value: "SINGLE_PAGE", label: "Single page", description: "Chỉ đúng 1 trang tại URL này." },
+  { value: "SINGLE_PAGE", label: "Single page", description: "Only the single page at this URL." },
   {
     value: "SITEMAP",
     label: "Sitemap",
-    description: "Đọc sitemap.xml (hoặc dòng Sitemap: trong robots.txt) để lấy danh sách trang.",
+    description: "Reads sitemap.xml (or the Sitemap: line in robots.txt) to get the page list.",
   },
   {
     value: "CRAWL",
     label: "Crawl (follow links)",
-    description: "Bắt đầu từ URL này, tự đi theo link trong cùng site tới độ sâu đã đặt.",
+    description: "Starts from this URL and follows links within the same site up to the set depth.",
   },
 ];
 

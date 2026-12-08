@@ -70,16 +70,16 @@ export function MacroPicker({
         <Link
           href={manageHref}
           className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400 transition hover:text-sky-300"
-          title="Chuyển đến trang cài đặt macro trong cùng trang"
+          title="Go to macro settings on the same page"
         >
-          <span>Quản lý macro</span>
+          <span>Manage macros</span>
         </Link>
       </div>
 
       <div className="max-h-72 overflow-y-auto no-scrollbar">
         {items.length === 0 ? (
           <div className="px-3 py-4 text-center text-xs text-slate-400">
-            {loading ? "Đang tải macro..." : query ? "Không có macro phù hợp" : "Chưa có macro nào"}
+            {loading ? "Loading macros..." : query ? "No matching macros" : "No macros yet"}
           </div>
         ) : (
           items.map((macro, index) => {
@@ -105,12 +105,12 @@ export function MacroPicker({
                   <span className="truncate text-sm font-medium text-white">{macro.name}</span>
                   {macro.visibility === "PERSONAL" && (
                     <span className="shrink-0 rounded border border-white/10 px-1 text-[10px] text-slate-400">
-                      Cá nhân
+                      Personal
                     </span>
                   )}
                   {actionOnly ? (
                     <span className="ml-auto shrink-0 rounded border border-violet-500/30 bg-violet-500/10 px-1 text-[10px] text-violet-200">
-                      Áp dụng ngay
+                      Applies instantly
                     </span>
                   ) : (
                     actionCount > 0 && (
@@ -128,7 +128,7 @@ export function MacroPicker({
       </div>
 
       <div className="border-t border-white/5 px-3 py-1.5 text-[10px] text-slate-500">
-        ↑↓ chọn · Enter chèn · Esc đóng
+        ↑↓ select · Enter insert · Esc close
       </div>
     </div>
   );

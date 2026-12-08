@@ -18,19 +18,19 @@ import {
 const PAGE_SIZE = 20;
 
 const STATUS_OPTIONS: { label: string; value: TenantStatus }[] = [
-  { label: "Đang hoạt động", value: "ACTIVE" },
-  { label: "Đã khoá", value: "SUSPENDED" },
-  { label: "Hết hạn dùng thử", value: "TRIAL_EXPIRED" },
-  { label: "Đang chờ xoá", value: "DELETING" },
-  { label: "Đã xoá", value: "DELETED" },
+  { label: "Active", value: "ACTIVE" },
+  { label: "Suspended", value: "SUSPENDED" },
+  { label: "Trial expired", value: "TRIAL_EXPIRED" },
+  { label: "Pending deletion", value: "DELETING" },
+  { label: "Deleted", value: "DELETED" },
 ];
 
 const STATUS_META: Record<TenantStatus, { label: string; dot: string; text: string }> = {
-  ACTIVE: { label: "Đang hoạt động", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
-  SUSPENDED: { label: "Đã khoá", dot: "bg-rose-400", text: "text-rose-300" },
-  TRIAL_EXPIRED: { label: "Hết hạn dùng thử", dot: "bg-amber-400", text: "text-amber-200" },
-  DELETING: { label: "Đang chờ xoá", dot: "bg-orange-400", text: "text-orange-300" },
-  DELETED: { label: "Đã xoá", dot: "bg-[#6B7280]", text: "text-[#6B7280]" },
+  ACTIVE: { label: "Active", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
+  SUSPENDED: { label: "Suspended", dot: "bg-rose-400", text: "text-rose-300" },
+  TRIAL_EXPIRED: { label: "Trial expired", dot: "bg-amber-400", text: "text-amber-200" },
+  DELETING: { label: "Pending deletion", dot: "bg-orange-400", text: "text-orange-300" },
+  DELETED: { label: "Deleted", dot: "bg-[#6B7280]", text: "text-[#6B7280]" },
 };
 
 const MODE_META: Record<TenantMode, { label: string; badgeClass: string }> = {
@@ -50,7 +50,7 @@ function parsePage(raw: string | null): number {
 }
 
 function formatDate(value: string | null): string {
-  if (!value) return "Chưa ghi nhận";
+  if (!value) return "Not recorded";
   const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/.test(value);
   const date = new Date(hasTz ? value : `${value}Z`);
   if (Number.isNaN(date.getTime())) return value;
@@ -111,7 +111,7 @@ export function AdminTenantsPage() {
       setTotal(result.totalElements);
       if (nextStats) setStats(nextStats);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Không tải được danh sách tenant";
+      const message = err instanceof ApiError ? err.message : "Couldn't load the tenant list";
       setLoadError(message);
       toast.error(message);
     } finally {
@@ -128,7 +128,7 @@ export function AdminTenantsPage() {
     e.stopPropagation();
     void navigator.clipboard.writeText(text);
     setCopiedKey(key);
-    toast.success(`Đã sao chép ${label}`);
+    toast.success(`Copied ${label}`);
     window.setTimeout(() => {
       setCopiedKey((prev) => (prev === key ? null : prev));
     }, 1500);
@@ -166,7 +166,7 @@ export function AdminTenantsPage() {
             <span className="truncate font-mono">{record.slug}</span>
             <button
               type="button"
-              title="Sao chép slug"
+              title="Copy slug"
               onClick={(e) => handleCopy(e, `slug-${record.id}`, record.slug, "slug")}
               className="shrink-0 rounded p-0.5 text-[#6B7280] transition hover:bg-white/[0.06] hover:text-[#D1D7E0]"
             >
@@ -193,7 +193,7 @@ export function AdminTenantsPage() {
             </span>
             <button
               type="button"
-              title="Sao chép App ID"
+              title="Copy App ID"
               onClick={(e) => handleCopy(e, `app-${record.id}`, appId, "App ID")}
               className="rounded p-0.5 text-[#6B7280] transition hover:bg-white/[0.06] hover:text-[#D1D7E0]"
             >
@@ -209,7 +209,7 @@ export function AdminTenantsPage() {
         ),
     },
     {
-      title: "Chế độ",
+      title: "Mode",
       dataIndex: "activeMode",
       key: "activeMode",
       className: "whitespace-nowrap",
@@ -228,7 +228,7 @@ export function AdminTenantsPage() {
       },
     },
     {
-      title: "Trạng thái",
+      title: "Status",
       dataIndex: "status",
       key: "status",
       className: "whitespace-nowrap",
@@ -243,7 +243,7 @@ export function AdminTenantsPage() {
       },
     },
     {
-      title: "Ngày tạo",
+      title: "Created",
       dataIndex: "createdAt",
       key: "createdAt",
       className: "whitespace-nowrap",
@@ -261,7 +261,7 @@ export function AdminTenantsPage() {
       className: "whitespace-nowrap",
       render: () => (
         <span className="inline-flex items-center gap-1 text-xs font-medium text-[#9BA3B2] transition group-hover:text-[#F5F6F8]">
-          Chi tiết
+          Details
           <ArrowRight className="h-3.5 w-3.5" />
         </span>
       ),
@@ -274,7 +274,7 @@ export function AdminTenantsPage() {
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8]">Tenant</h1>
           <p className="mt-0.5 text-xs text-[#9BA3B2]">
-            Quản lý không gian làm việc, hạn mức sử dụng và trạng thái hoạt động · Tổng{" "}
+            Manage workspaces, usage limits and status · Total{" "}
             <span className="font-medium text-[#E5E7EB]">
               {(stats?.total ?? total).toLocaleString("vi-VN")}
             </span>{" "}
@@ -288,7 +288,7 @@ export function AdminTenantsPage() {
           className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#141720] px-3 py-2 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.06] disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Làm mới
+          Refresh
         </button>
       </div>
 
@@ -303,7 +303,7 @@ export function AdminTenantsPage() {
               : "border-white/[0.08] bg-[#111318] hover:border-white/[0.15]"
           }`}
         >
-          <div className="text-xs text-[#9BA3B2]">Tổng workspace</div>
+          <div className="text-xs text-[#9BA3B2]">Total workspaces</div>
           <div className="mt-1.5 text-2xl font-semibold tabular-nums text-[#F5F6F8]">
             {(stats?.total ?? total).toLocaleString("vi-VN")}
           </div>
@@ -318,7 +318,7 @@ export function AdminTenantsPage() {
               : "border-white/[0.08] bg-[#111318] hover:border-white/[0.15]"
           }`}
         >
-          <div className="text-xs text-[#9BA3B2]">Đang hoạt động</div>
+          <div className="text-xs text-[#9BA3B2]">Active</div>
           <div className="mt-1.5 text-2xl font-semibold tabular-nums text-emerald-400">
             {activeCount.toLocaleString("vi-VN")}
           </div>
@@ -333,7 +333,7 @@ export function AdminTenantsPage() {
               : "border-white/[0.08] bg-[#111318] hover:border-white/[0.15]"
           }`}
         >
-          <div className="text-xs text-[#9BA3B2]">Đã khoá</div>
+          <div className="text-xs text-[#9BA3B2]">Suspended</div>
           <div
             className={`mt-1.5 text-2xl font-semibold tabular-nums ${
               suspendedCount > 0 ? "text-rose-400" : "text-[#F5F6F8]"
@@ -352,14 +352,14 @@ export function AdminTenantsPage() {
               : "border-white/[0.08] bg-[#111318] hover:border-white/[0.15]"
           }`}
         >
-          <div className="text-xs text-[#9BA3B2]">Chờ xoá / Hết hạn</div>
+          <div className="text-xs text-[#9BA3B2]">Pending deletion / Expired</div>
           <div className="mt-1.5 flex items-baseline gap-2 text-lg font-semibold tabular-nums text-[#F5F6F8]">
             <span className={deletingCount > 0 ? "text-amber-300" : ""}>
-              {deletingCount} chờ xoá
+              {deletingCount} pending deletion
             </span>
             <span className="text-xs font-normal text-[#6B7280]">·</span>
             <span className="text-sm font-medium text-[#9BA3B2]">
-              {trialExpiredCount} hết hạn
+              {trialExpiredCount} expired
             </span>
           </div>
         </button>
@@ -370,14 +370,14 @@ export function AdminTenantsPage() {
         <div className="flex flex-1 flex-wrap items-center gap-2.5">
           <Input
             prefix={<Search className="h-3.5 w-3.5 text-[#6B7280]" />}
-            placeholder="Tìm theo tên hoặc slug..."
+            placeholder="Search by name or slug..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             allowClear
             className="w-full sm:!w-72"
           />
           <Select
-            placeholder="Tất cả trạng thái"
+            placeholder="All statuses"
             allowClear
             value={status}
             onChange={(value) => {
@@ -396,7 +396,7 @@ export function AdminTenantsPage() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-transparent px-3 py-1.5 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.05]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Xoá bộ lọc
+            Clear filters
           </button>
         )}
       </div>
@@ -404,7 +404,7 @@ export function AdminTenantsPage() {
       {loadError ? (
         <Alert
           type="error"
-          title="Không tải được danh sách tenant"
+          title="Couldn't load the tenant list"
           description={loadError}
           showIcon
           action={
@@ -413,7 +413,7 @@ export function AdminTenantsPage() {
               onClick={() => void loadTenants()}
               className="rounded-md border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-[#F5F6F8] hover:bg-white/[0.1]"
             >
-              Thử lại
+              Retry
             </button>
           }
         />
@@ -425,7 +425,7 @@ export function AdminTenantsPage() {
             columns={columns}
             dataSource={data}
             scroll={{ x: "max-content" }}
-            locale={{ emptyText: "Không có workspace nào khớp bộ lọc" }}
+            locale={{ emptyText: "No workspaces match the filters" }}
             onRow={(record) => ({
               onClick: () => router.push(`/admin/tenants/${record.id}`),
               className: "group cursor-pointer",
@@ -437,7 +437,7 @@ export function AdminTenantsPage() {
               showSizeChanger: false,
               showTotal: (t, range) => (
                 <span className="text-xs text-[#6B7280]">
-                  Hiển thị {range[0]}–{range[1]} / {t} workspace
+                  Showing {range[0]}–{range[1]} of {t} workspaces
                 </span>
               ),
               onChange: (newPage) => setPage(newPage - 1),
