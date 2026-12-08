@@ -68,7 +68,9 @@ export function RuleConditionEditor({
             value={rule.field}
             onChange={(key) => {
               const nextMeta = fieldRegistry.find((f) => f.key === key);
-              onChange({ type: "FIELD", field: key, comparator: nextMeta?.comparators[0], value: undefined });
+              // A Switch shows "off" for undefined, so store false to keep the rule and the screen in sync.
+              const value = nextMeta?.valueKind === "boolean" ? false : undefined;
+              onChange({ type: "FIELD", field: key, comparator: nextMeta?.comparators[0], value });
             }}
             options={fieldRegistry.map((f) => ({ value: f.key, label: f.label }))}
           />
@@ -94,7 +96,11 @@ export function RuleConditionEditor({
             style={{ width: 150 }}
             placeholder="Select attribute"
             value={rule.key}
-            onChange={(key) => onChange({ type: "ATTRIBUTE", key, comparator: "EQUALS", value: undefined })}
+            onChange={(key) => {
+              const nextDef = attributeDefs.find((d) => d.key === key);
+              const value = nextDef?.dataType === "BOOLEAN" ? false : undefined;
+              onChange({ type: "ATTRIBUTE", key, comparator: "EQUALS", value });
+            }}
             options={attributeDefs.map((d) => ({ value: d.key, label: d.label }))}
           />
           {attributeDef && (

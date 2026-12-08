@@ -84,7 +84,7 @@ export function SystemAnnouncementBanner() {
           <button
             type="button"
             onClick={() => handleDismiss(item.id)}
-            title="Ẩn tạm thời (vẫn xem lại được ở biểu tượng Chuông)"
+            title="Hide for now (you can still see it from the bell icon)"
             className="shrink-0 rounded-md p-1 text-rose-200/80 transition hover:bg-rose-500/20 hover:text-white"
           >
             <X className="h-3.5 w-3.5" />

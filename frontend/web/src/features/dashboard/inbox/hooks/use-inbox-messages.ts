@@ -582,7 +582,7 @@ export function useInboxMessages({
         );
       }
     } catch (err) {
-      console.error("Lỗi khi thả cảm xúc:", err);
+      console.error("Error adding reaction:", err);
     }
   }, [user, currentAgentId, messages]);
 

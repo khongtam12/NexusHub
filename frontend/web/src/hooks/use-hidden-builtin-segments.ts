@@ -27,7 +27,7 @@ function writeStorage(map: HiddenMap) {
 }
 
 /**
- * An/hien builtin filter (New, Active, All Users...) chi la preference hien
+ * An/hien builtin filter (New, Active, Identified...) chi la preference hien
  * thi phia client, khong co bang DB rieng cho no - luu localStorage giong
  * useColumnPreferences. Ban thanh event rieng vi sidebar va trang quan ly
  * segment doc/ghi cung 1 key nhung khong chung component cha (localStorage

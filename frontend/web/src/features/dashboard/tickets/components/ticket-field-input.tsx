@@ -29,7 +29,7 @@ export function TicketFieldInput({ field, value, onChange, size = "middle" }: Ti
         <Select
           size={size}
           allowClear
-          placeholder="Chọn"
+          placeholder="Select"
           value={typeof value === "string" ? value : undefined}
           onChange={(next?: string) => onChange?.(next ?? null)}
           options={field.options.map((option) => ({ value: option, label: option }))}
@@ -51,12 +51,12 @@ export function TicketFieldInput({ field, value, onChange, size = "middle" }: Ti
         <Select
           size={size}
           allowClear
-          placeholder="Chọn"
+          placeholder="Select"
           value={typeof value === "boolean" ? String(value) : undefined}
           onChange={(next?: string) => onChange?.(next === undefined ? null : next === "true")}
           options={[
-            { value: "true", label: "Có" },
-            { value: "false", label: "Không" },
+            { value: "true", label: "Yes" },
+            { value: "false", label: "No" },
           ]}
           aria-label={label}
         />

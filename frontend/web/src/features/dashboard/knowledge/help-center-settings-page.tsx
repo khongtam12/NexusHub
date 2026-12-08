@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Empty, Input, Skeleton, Tooltip } from "antd";
+import { Button, ColorPicker, Empty, Input, Skeleton, Tooltip } from "antd";
 import { CopyOutlined, ExportOutlined, RightOutlined } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
+import { storageService } from "@/services/storage.service";
+import { DEFAULT_HELP_CENTER_COLOR, HELP_CENTER_COLOR_PRESETS } from "@/features/help-center/help-center-brand";
 import { formatServerTime } from "@/lib/datetime";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { useKnowledgeFolders } from "@/hooks/use-knowledge-folders";
@@ -36,6 +38,9 @@ export function HelpCenterSettingsPage() {
   );
   const [siteName, setSiteName] = useState("");
   const [tagline, setTagline] = useState("");
+  const [logoUrl, setLogoUrl] = useState("");
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [primaryColor, setPrimaryColor] = useState(DEFAULT_HELP_CENTER_COLOR);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -47,13 +52,32 @@ export function HelpCenterSettingsPage() {
   >(null);
   const [liveTotal, setLiveTotal] = useState(0);
 
+  const applySettings = useCallback((result: HelpCenterSettingsResponse) => {
+    setSettings(result);
+    setSiteName(result.siteName);
+    setTagline(result.tagline ?? "");
+    setLogoUrl(result.logoUrl ?? "");
+    setLogoFile(null);
+    setPrimaryColor(result.primaryColor ?? DEFAULT_HELP_CENTER_COLOR);
+  }, []);
+
+  // Local preview of a logo picked but not uploaded yet.
+  const logoPreview = useMemo(
+    () => (logoFile ? URL.createObjectURL(logoFile) : null),
+    [logoFile],
+  );
+  useEffect(
+    () => () => {
+      if (logoPreview) URL.revokeObjectURL(logoPreview);
+    },
+    [logoPreview],
+  );
+
   const loadSettings = useCallback(async () => {
     setIsLoading(true);
     try {
       const result = await helpCenterSettingsService.getSettings();
-      setSettings(result);
-      setSiteName(result.siteName);
-      setTagline(result.tagline ?? "");
+      applySettings(result);
     } catch (err) {
       toast.error(
         err instanceof ApiError
@@ -63,7 +87,7 @@ export function HelpCenterSettingsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [applySettings]);
 
   useEffect(() => {
     loadSettings();
@@ -101,7 +125,11 @@ export function HelpCenterSettingsPage() {
 
   const hasChanges =
     settings !== null &&
-    (siteName !== settings.siteName || tagline !== (settings.tagline ?? ""));
+    (siteName !== settings.siteName ||
+      tagline !== (settings.tagline ?? "") ||
+      logoFile !== null ||
+      logoUrl !== (settings.logoUrl ?? "") ||
+      primaryColor !== (settings.primaryColor ?? DEFAULT_HELP_CENTER_COLOR));
 
   const handleSave = async () => {
     if (!siteName.trim()) {
@@ -111,17 +139,20 @@ export function HelpCenterSettingsPage() {
 
     setIsSaving(true);
     try {
+      const uploadedLogo = logoFile
+        ? await storageService.uploadImageAsset(logoFile, "brand")
+        : null;
       const updated = await helpCenterSettingsService.updateSettings({
         siteName: siteName.trim(),
         tagline,
+        logoUrl: uploadedLogo ?? logoUrl,
+        primaryColor,
       });
-      setSettings(updated);
-      setSiteName(updated.siteName);
-      setTagline(updated.tagline ?? "");
+      applySettings(updated);
       toast.success("Help Center settings saved");
     } catch (err) {
       toast.error(
-        err instanceof ApiError
+        err instanceof ApiError || err instanceof Error
           ? err.message
           : "Failed to save Help Center settings",
       );
@@ -230,6 +261,71 @@ export function HelpCenterSettingsPage() {
                 <p className="mt-1 text-xs text-slate-500">
                   Large headline shown on the Help Center home page, e.g.
                   &ldquo;Advice and answers from the Acme team&rdquo;.
+                </p>
+              </div>
+
+              <div className="mb-4">
+                <label
+                  htmlFor="help-center-logo"
+                  className="mb-1 block text-xs font-medium text-slate-400"
+                >
+                  Logo (optional)
+                </label>
+                <div className="flex items-center gap-4">
+                  {(logoPreview || logoUrl) && (
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-white p-1">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={logoPreview ?? logoUrl}
+                        alt="Help Center logo"
+                        className="max-h-full max-w-full object-contain"
+                      />
+                    </span>
+                  )}
+                  <input
+                    id="help-center-logo"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    onChange={(e) => setLogoFile(e.target.files?.[0] ?? null)}
+                    className="text-xs text-slate-400 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-200 hover:file:bg-white/15"
+                  />
+                  {(logoPreview || logoUrl) && (
+                    <Button
+                      size="small"
+                      type="text"
+                      onClick={() => {
+                        setLogoFile(null);
+                        setLogoUrl("");
+                      }}
+                    >
+                      Remove logo
+                    </Button>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-slate-500">
+                  Shown next to the site name. PNG, JPEG, WebP or GIF, up to 5
+                  MB.
+                </p>
+              </div>
+
+              <div className="mb-4">
+                <span className="mb-1 block text-xs font-medium text-slate-400">
+                  Brand color
+                </span>
+                <ColorPicker
+                  value={primaryColor}
+                  disabledAlpha
+                  showText
+                  presets={[
+                    { label: "Suggested", colors: HELP_CENTER_COLOR_PRESETS },
+                  ]}
+                  onChangeComplete={(color) =>
+                    setPrimaryColor(color.toHexString().toLowerCase())
+                  }
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  Background of the Help Center home page header. Text switches
+                  between white and black to stay readable.
                 </p>
               </div>
 

@@ -13,6 +13,12 @@ FROM python:3.12-slim AS runtime
 WORKDIR /app
 
 COPY --from=builder /install /usr/local
+
+# Pin and validate the vocabulary through the installed tiktoken version.
+# Runtime containers must not download it while serving or starting up.
+ENV TIKTOKEN_CACHE_DIR=/opt/nexushub/tiktoken
+RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base'); tiktoken.get_encoding('o200k_base')"
+
 COPY app ./app
 COPY seed_data ./seed_data
 

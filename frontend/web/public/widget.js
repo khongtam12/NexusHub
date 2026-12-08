@@ -31,7 +31,7 @@
     if (guestId && visitorToken) return;
     try {
       const res = await fetch(`${API_BASE_URL}/public/widget/session/${encodeURIComponent(targetId)}`, {
-        method: 'POST',
+        method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
       });
       if (res.ok) {
         const data = await res.json();
@@ -88,6 +88,8 @@
     epoch++;
     activeSession = '';
     currentConvId = null;
+    botHandling = null;
+    stopAIProcessing();
     if (ws) {
       ws.onclose = ws.onmessage = ws.onopen = null;
       ws.close();
@@ -174,7 +176,7 @@
       // Ẩn Pre-Chat Form nếu đang hiển thị
       const preChatForm = document.getElementById('nh-prechat-form');
       if (preChatForm) preChatForm.style.display = 'none';
-      console.log('[NexusHub SDK] Đã cập nhật thông tin người dùng:', { guestName, guestEmail });
+      console.log('[NexusHub SDK] User info updated:', { guestName, guestEmail });
     }
   };
 
@@ -182,6 +184,9 @@
   let currentConvId = null;
   let pingInterval = null;
   let reconnectTimer = null;
+  let botHandling = null;
+  let aiProcessingTimer = null;
+  let allowStepWithoutStart = false;
   let replyingTo = null;
   let selectedFilesToUpload = [];
 
@@ -200,6 +205,11 @@
     if (pingInterval) clearInterval(pingInterval);
     if (reconnectTimer) clearTimeout(reconnectTimer);
 
+    stopAIProcessing();
+    if (currentConvId !== convId) {
+      botHandling = null;
+      allowStepWithoutStart = true;
+    }
     currentConvId = convId;
 
     const wsUrl = API_BASE_URL.replace(/^http:/, 'ws:')
@@ -208,14 +218,17 @@
     const generation = epoch;
     try {
       const r = await fetch(`${API_BASE_URL}/public/widget/socket-ticket/${targetId}/${guestId}`,
-        {method:'POST',headers:authHeaders(),cache:'no-store',redirect:'error'});
+        {method:'POST',credentials:'omit',headers:authHeaders(),cache:'no-store',redirect:'error'});
       if (!r.ok) return;
       const {ticket} = await r.json();
       if (generation !== epoch || currentConvId !== convId || !ticket) return;
       ws = new WebSocket(wsUrl, ['nexushub.widget.v1',ticket]);
     } catch { return; }
 
-    ws.onopen = () => {
+    const socket = ws;
+    const isCurrentSocket = () => generation === epoch && ws === socket && currentConvId === convId;
+    socket.onopen = () => {
+      if (!isCurrentSocket()) return;
       console.log('[NexusHub Widget] Đã kết nối Realtime WebSocket');
 
       // Subscribe phòng chat của cuộc hội thoại
@@ -237,12 +250,19 @@
       }, 30000);
     };
 
-    ws.onmessage = (event) => {
-      if (generation !== epoch) return;
+    socket.onmessage = (event) => {
+      if (!isCurrentSocket()) return;
       try {
         const payload = JSON.parse(event.data);
 
-        if (payload.type === 'ai.process' && payload.data) {
+        if (payload.type === 'conversation.ai_availability' && payload.scopeId === convId
+            && typeof payload.data?.botHandling === 'boolean') {
+          botHandling = payload.data.botHandling;
+          if (!botHandling) stopAIProcessing();
+          return;
+        }
+
+        if (payload.type === 'ai.process' && payload.scopeId === convId && payload.data) {
           handleAIProcessEvent(payload.data);
           return;
         }
@@ -268,7 +288,7 @@
             }
           } else if (senderType) {
             appendMessageUI(msgData, 'AGENT');
-            hideTypingIndicator();
+            stopAIProcessing();
           }
         }
         if (payload.type === 'message.reaction_updated' && payload.data) {
@@ -280,12 +300,14 @@
         }
 
       } catch (err) {
-        console.error('[NexusHub Widget] Lỗi xử lý tin nhắn realtime:', err);
+        console.error('[NexusHub Widget] Error handling realtime message:', err);
       }
     };
 
-    ws.onclose = (e) => {
-      console.warn('[NexusHub Widget] Ngắt kết nối Realtime WebSocket. Sẽ tự động kết nối lại sau 3s...', e.reason);
+    socket.onclose = (e) => {
+      if (!isCurrentSocket()) return;
+      stopAIProcessing();
+      console.warn('[NexusHub Widget] Realtime WebSocket disconnected. Reconnecting in 3s...', e.reason);
       if (pingInterval) clearInterval(pingInterval);
 
       // Tự động kết nối lại sau 3 giây
@@ -297,7 +319,7 @@
     };
 
     ws.onerror = (err) => {
-      console.error('[NexusHub Widget] Lỗi kết nối WebSocket:', err);
+      console.error('[NexusHub Widget] WebSocket connection error:', err);
     };
   }
 
@@ -327,12 +349,24 @@
     }
   }
 
+  function stopAIProcessing() {
+    clearTimeout(aiProcessingTimer);
+    aiProcessingTimer = null;
+    allowStepWithoutStart = false;
+    hideTypingIndicator();
+  }
+
   function handleAIProcessEvent(eventData) {
+    if (botHandling === false) return;
     if (eventData.type === 'agent.started' || eventData.type === 'agent.processing.step') {
-      const stepText = eventData.step || (eventData.type === 'agent.started' ? 'AI đang phân tích yêu cầu...' : 'AI đang xử lý...');
+      if (eventData.type === 'agent.processing.step' && aiProcessingTimer === null && !allowStepWithoutStart) return;
+      allowStepWithoutStart = false;
+      const stepText = eventData.step || (eventData.type === 'agent.started' ? 'AI is analyzing your request...' : 'AI is working on it...');
       showTypingIndicator(stepText);
+      clearTimeout(aiProcessingTimer);
+      aiProcessingTimer = setTimeout(stopAIProcessing, 90000);
     } else if (eventData.type === 'agent.completed' || eventData.type === 'agent.failed') {
-      hideTypingIndicator();
+      stopAIProcessing();
     }
   }
 
@@ -377,7 +411,7 @@
     const generation = epoch;
     const query = new URLSearchParams({ channelId: targetId, guestId: guestId });
     const promise = fetch(`${API_BASE_URL}/public/widget/messages/${encodeURIComponent(messageId)}/attachment-urls?${query}`,
-      { headers: authHeaders(), cache: 'no-store', redirect: 'error' })
+      { credentials: 'omit', headers: authHeaders(), cache: 'no-store', redirect: 'error' })
       .then(r => { if (!r.ok) throw Error('Attachment links unavailable'); return r.json(); })
       .then(body => {
         if (generation !== epoch) throw Error('Session changed');
@@ -440,8 +474,8 @@
     // 1. Khối Action Hover (Thả Emoji & Reply)
     wrapper.innerHTML = `
     <div class="nh-msg-actions">
-      <button class="nh-action-btn nh-emoji-trigger" title="Thả cảm xúc">😊</button>
-      <button class="nh-action-btn nh-reply-btn" title="Trả lời">↩</button>
+      <button class="nh-action-btn nh-emoji-trigger" title="React">😊</button>
+      <button class="nh-action-btn nh-reply-btn" title="Reply">↩</button>
       <div class="nh-emoji-picker">
         <span class="nh-emoji-item" data-emoji="👍">👍</span>
         <span class="nh-emoji-item" data-emoji="❤️">❤️</span>
@@ -460,7 +494,7 @@
     if (msgObj.reply && msgObj.reply.content) {
       const quoteDiv = document.createElement('div');
       quoteDiv.className = 'nh-msg-reply-quote';
-      quoteDiv.textContent = `${msgObj.reply.sender_name || 'Người dùng'}: ${msgObj.reply.content}`;
+      quoteDiv.textContent = `${msgObj.reply.sender_name || 'User'}: ${msgObj.reply.content}`;
       msgDiv.appendChild(quoteDiv);
     }
 
@@ -508,7 +542,7 @@
           fileLink.target = '_blank';
           const fileName = att.file_name || '';
           const isFacebookGeneratedName = /^facebook-(file|image|sticker|video|audio)-\d+/i.test(fileName);
-          fileLink.textContent = isFacebookGeneratedName ? '📎 Tệp đính kèm' : `📎 ${fileName || 'Tệp đính kèm'}`;
+          fileLink.textContent = isFacebookGeneratedName ? '📎 Attachment' : `📎 ${fileName || 'Attachment'}`;
           fileLink.style.cssText = 'color: #38bdf8; text-decoration: underline; font-size: 12px; display: block; margin-top: 4px;';
           msgDiv.appendChild(fileLink);
         }
@@ -523,7 +557,7 @@
       const mediaUrl = widgetMediaUrl(msgId, assetId);
       const generation = epoch;
       const getBlobUrl = async () => {
-        const r = await fetch(mediaUrl,{headers:authHeaders(),cache:'no-store',redirect:'error'});
+        const r = await fetch(mediaUrl,{credentials:'omit',headers:authHeaders(),cache:'no-store',redirect:'error'});
         if (!r.ok) throw Error('Media unavailable');
         const blob = await r.blob();
         if (generation !== epoch) throw Error('Session changed');
@@ -575,8 +609,8 @@
     wrapper.querySelector('.nh-reply-btn').onclick = () => {
       const container = document.getElementById('nh-reply-container');
       const textElem = document.getElementById('nh-reply-preview-text');
-      replyingTo = { id: msgId, senderName: isUser ? 'Bạn' : 'Hỗ trợ', content: text };
-      if (textElem) textElem.textContent = `Đang trả lời (${replyingTo.senderName}): ${text}`;
+      replyingTo = { id: msgId, senderName: isUser ? 'You' : 'Support', content: text };
+      if (textElem) textElem.textContent = `Replying to (${replyingTo.senderName}): ${text}`;
       if (container) container.style.display = 'flex';
     };
 
@@ -585,10 +619,14 @@
       item.onclick = async () => {
         const emoji = item.getAttribute('data-emoji');
         try {
-          const res = await fetch(`${API_BASE_URL}/public/widget/messages/${msgId}/reactions`, {
+          await ensureVisitorSession();
+          const query = new URLSearchParams({ channelId: targetId, guestId });
+          const res = await fetch(`${API_BASE_URL}/public/widget/messages/${encodeURIComponent(msgId)}/reactions?${query}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ emoji: emoji, userId: guestId, user_name: 'Khách vãng lai' })
+            credentials: 'omit',
+            redirect: 'error',
+            headers: { 'Content-Type': 'application/json', ...authHeaders() },
+            body: JSON.stringify({ emoji: emoji, userId: guestId, user_name: guestName || 'Guest' })
           });
           if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
@@ -600,7 +638,7 @@
             renderReactionPills(container, reactions);
           }
         } catch (e) {
-          console.error('Lỗi thả cảm xúc:', e);
+          console.error('Error sending reaction:', e);
         }
       };
     });
@@ -611,22 +649,23 @@
 
 
   // Gọi API lấy cấu hình & trạng thái kênh từ Backend
-  fetch(`${API_BASE_URL}/public/widget/config/${targetId}`)
+  fetch(`${API_BASE_URL}/public/widget/config/${encodeURIComponent(targetId)}`,
+    { credentials: 'omit', cache: 'no-store', redirect: 'error' })
     .then(res => {
-      if (!res.ok) throw new Error('Không lấy được cấu hình kênh');
+      if (!res.ok) throw new Error('Could not load channel config');
       return res.json();
     })
     .then(channelData => {
       const isActive = channelData.isActive ?? channelData.active ?? true;
       if (!isActive) {
-        console.warn('NexusHub Widget: Kênh trò chuyện này đang bị tạm dừng bởi quản trị viên.');
+        console.warn('NexusHub Widget: This chat channel has been paused by an administrator.');
         return;
       }
 
       const config = channelData.config || {};
       const primaryColor = config.primaryColor || '#f97316';
-      const title = config.title || 'Hỗ Trợ Khách Hàng';
-      const welcomeMsg = config.welcomeMessage || 'Xin chào! Chúng tôi có thể giúp gì cho bạn?';
+      const title = config.title || 'Customer Support';
+      const welcomeMsg = config.welcomeMessage || 'Hi there! How can we help you?';
       const logoUrl = config.logoUrl || '';
       const showAttribution = config.showAttribution !== false;
 
@@ -853,12 +892,12 @@
           ${showPreChat ? `
           <div id="nh-prechat-form" class="nh-prechat-card">
             <div class="nh-prechat-title" style="display:flex;justify-content:space-between;align-items:center;">
-              <span>${preChatRequired ? 'Vui lòng cho chúng tôi biết tên và email để bắt đầu:' : 'Giới thiệu thông tin để nhận hỗ trợ tốt hơn:'}</span>
-              ${preChatRequired ? '' : `<button id="nh-dismiss-prechat-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;padding:0 2px;line-height:1;" title="Đóng form">✕</button>`}
+              <span>${preChatRequired ? 'Please tell us your name and email to get started:' : 'Introduce yourself so we can help you better:'}</span>
+              ${preChatRequired ? '' : `<button id="nh-dismiss-prechat-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;padding:0 2px;line-height:1;" title="Close form">✕</button>`}
             </div>
             <div class="nh-prechat-input-group">
-              <input id="nh-input-name" class="nh-prechat-input" placeholder="Họ và tên của bạn" />
-              <input id="nh-input-email" class="nh-prechat-input" ${preChatRequired ? 'type="email" placeholder="Email của bạn"' : 'placeholder="Email hoặc Số điện thoại"'} />
+              <input id="nh-input-name" class="nh-prechat-input" placeholder="Your full name" />
+              <input id="nh-input-email" class="nh-prechat-input" ${preChatRequired ? 'type="email" placeholder="Your email"' : 'placeholder="Email or phone number"'} />
             </div>
             <div id="nh-prechat-error" class="nh-prechat-error"></div>
           </div>
@@ -867,14 +906,14 @@
             <div class="nh-msg nh-msg-agent">${welcomeMsg}</div>
           </div>
         <div id="nh-reply-container" style="display:none;" class="nh-reply-bar">
-  <div class="nh-reply-text" id="nh-reply-preview-text">Đang trả lời...</div>
+  <div class="nh-reply-text" id="nh-reply-preview-text">Replying...</div>
   <button id="nh-cancel-reply-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;">✕</button>
 </div>
 <div class="nh-footer">
-  <button id="nh-attach-btn" title="Đính kèm file" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:18px;">📎</button>
+  <button id="nh-attach-btn" title="Attach file" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:18px;">📎</button>
   <input type="file" id="nh-file-input" style="display:none;" multiple />
-  <input type="text" class="nh-input" id="nh-input-field" placeholder="Nhập tin nhắn..." />
-  <button class="nh-send-btn" id="nh-send-btn">Gửi</button>
+  <input type="text" class="nh-input" id="nh-input-field" placeholder="Type a message..." />
+  <button class="nh-send-btn" id="nh-send-btn">Send</button>
 </div>
 ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11px;color:#64748b;background:#0f172a;border-top:1px solid rgba(255,255,255,0.06);">Powered by <strong style="color:#94a3b8;font-weight:600;">NexusHub</strong></div>` : ''}
 
@@ -928,7 +967,7 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
       selectedFilesToUpload.push(...files);
 
       if (replyContainer && replyPreviewText) {
-        replyPreviewText.textContent = `📎 Đã chọn ${selectedFilesToUpload.length} tệp: ${selectedFilesToUpload.map(f => f.name).join(', ')}`;
+        replyPreviewText.textContent = `📎 ${selectedFilesToUpload.length} file(s) selected: ${selectedFilesToUpload.map(f => f.name).join(', ')}`;
         replyContainer.style.display = 'flex';
       }
     };
@@ -952,7 +991,7 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         e.preventDefault();
         selectedFilesToUpload.push(...pastedFiles);
         if (replyContainer && replyPreviewText) {
-          replyPreviewText.textContent = `📎 Đã chọn ${selectedFilesToUpload.length} tệp: ${selectedFilesToUpload.map(f => f.name).join(', ')}`;
+          replyPreviewText.textContent = `📎 ${selectedFilesToUpload.length} file(s) selected: ${selectedFilesToUpload.map(f => f.name).join(', ')}`;
           replyContainer.style.display = 'flex';
         }
       }
@@ -972,7 +1011,7 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         loadingIndicator = document.createElement('div');
         loadingIndicator.className = 'nh-msg-wrapper';
         loadingIndicator.style.cssText = 'text-align: center; color: #94a3b8; font-size: 12px; padding: 8px 0; width: 100%;';
-        loadingIndicator.textContent = 'Đang tải tin nhắn cũ...';
+        loadingIndicator.textContent = 'Loading earlier messages...';
         msgList.insertBefore(loadingIndicator, msgList.firstChild);
       }
 
@@ -981,7 +1020,7 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         if (beforeId) {
           url += `&beforeId=${beforeId}`;
         }
-        const res = await fetch(url,{headers:authHeaders(),cache:'no-store',redirect:'error'});
+        const res = await fetch(url,{credentials:'omit',headers:authHeaders(),cache:'no-store',redirect:'error'});
         if (!res.ok) {
           if (loadingIndicator) loadingIndicator.remove();
           return;
@@ -1045,7 +1084,7 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
           }
         }
       } catch (err) {
-        console.error('Lỗi tải lịch sử tin nhắn:', err);
+        console.error('Error loading message history:', err);
         if (loadingIndicator) loadingIndicator.remove();
       } finally {
         if (generation === epoch) isLoadingMore = false;
@@ -1077,19 +1116,43 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
     };
     closeBtn.onclick = () => { chatBox.style.display = 'none'; };
 
-    const sendMessage = async () => {
+    const uploadedFiles = new WeakMap();
+    let messageRetryAt = 0;
+    let attachmentRetryAt = 0;
+    let retryEpoch = epoch;
+    let sendingMessage = false;
+    const retryAt = (response) => {
+      const seconds = Number(response.headers.get('Retry-After'));
+      return Date.now() + (Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 1) * 1000;
+    };
+    const showRateLimit = (until, upload) => {
+      const seconds = Math.max(1, Math.ceil((until - Date.now()) / 1000));
+      alert(`Bạn gửi ${upload ? 'tệp' : 'tin nhắn'} quá nhanh. Vui lòng thử lại sau ${seconds} giây.`);
+    };
+
+    const performSend = async () => {
       const generation = epoch;
-      const inputField = document.getElementById('nh-input-field');
-      const text = inputField.value.trim();
-      if (!text && selectedFilesToUpload.length === 0) return;
+      if (retryEpoch !== generation) {
+        messageRetryAt = attachmentRetryAt = 0;
+        retryEpoch = generation;
+      }
+      const draftText = inputField.value;
+      const text = draftText.trim();
+      const draftFiles = [...selectedFilesToUpload];
+      const draftReply = replyingTo;
+      if (!text && draftFiles.length === 0) return;
+      if (messageRetryAt > Date.now()) {
+        showRateLimit(messageRetryAt, false);
+        return;
+      }
 
       const preChatForm = document.getElementById('nh-prechat-form');
       if (preChatRequired && !activeSession && preChatForm && preChatForm.style.display !== 'none') {
         const nameVal = (document.getElementById('nh-input-name')?.value || '').trim();
         const emailVal = (document.getElementById('nh-input-email')?.value || '').trim();
         const errorBox = document.getElementById('nh-prechat-error');
-        const problem = !nameVal ? 'Vui lòng nhập tên của bạn.'
-          : !isValidEmail(emailVal) ? 'Vui lòng nhập email hợp lệ.' : '';
+        const problem = !nameVal ? 'Please enter your name.'
+          : !isValidEmail(emailVal) ? 'Please enter a valid email.' : '';
         if (problem) {
           if (errorBox) {
             errorBox.textContent = problem;
@@ -1102,62 +1165,74 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
 
       // 1. Upload các file đã chọn qua channel-service. Widget chạy trên tên miền của khách hàng nên không
       //    PUT thẳng lên S3 được (CORS); server lưu file và trả về token để gắn vào tin nhắn.
-      let uploadTokens = [];
-      let localAttachments = [];
-      if (selectedFilesToUpload.length > 0) {
-        if (selectedFilesToUpload.length > 10) {
-          alert('Bạn chỉ gửi được tối đa 10 tệp mỗi tin nhắn.');
+      let uploads = [];
+      if (draftFiles.length > 0) {
+        if (draftFiles.length > 10) {
+          alert('You can send at most 10 files per message.');
           return;
         }
-        const tooLarge = selectedFilesToUpload.find(f => f.size > 10 * 1024 * 1024);
+        const tooLarge = draftFiles.find(f => f.size > 10 * 1024 * 1024);
         if (tooLarge) {
-          alert(`Tệp "${tooLarge.name}" vượt quá 10 MB.`);
+          alert(`File "${tooLarge.name}" is larger than 10 MB.`);
           return;
         }
-        sendBtn.disabled = true;
-        sendBtn.textContent = '...';
         try {
           await ensureVisitorSession();
           if (generation !== epoch) return;
-          const uploads = await Promise.all(selectedFilesToUpload.map(async (file) => {
+          const scope = JSON.stringify([generation, guestId, activeSession]);
+          const cachedUpload = (file) => {
+            const cached = uploadedFiles.get(file);
+            return cached?.scope === scope && cached.expiresAt * 1000 > Date.now() + 5000 ? cached : null;
+          };
+          if (attachmentRetryAt > Date.now() && draftFiles.some(file => !cachedUpload(file))) {
+            showRateLimit(attachmentRetryAt, true);
+            return;
+          }
+          const results = await Promise.allSettled(draftFiles.map(async (file) => {
+            const cached = cachedUpload(file);
+            if (cached) return cached;
             const form = new FormData();
             form.append('channelId', targetId);
             form.append('guestId', guestId);
             form.append('file', file, file.name);
             const res = await fetch(`${API_BASE_URL}/public/widget/attachments`, {
-              method: 'POST', headers: authHeaders(), body: form, redirect: 'error'
+              method: 'POST', credentials: 'omit', headers: authHeaders(), body: form, redirect: 'error'
             });
+            if (generation !== epoch) return null;
+            if (res.status === 429) {
+              attachmentRetryAt = Math.max(attachmentRetryAt, retryAt(res));
+              return null;
+            }
             if (!res.ok) {
               let message = '';
               try { message = (await res.json()).message || ''; } catch (_) { /* ignore */ }
               throw new Error(message || `Upload failed with status ${res.status}`);
             }
             const data = await res.json();
-            const localUrl = URL.createObjectURL(file);
-            blobUrls.add(localUrl);
-            return {
-              token: data.uploadToken,
-              preview: { file_name: data.fileName || file.name, mime_type: data.mimeType || file.type,
-                file_size_byte: file.size, localUrl }
-            };
+            const entry = { scope, expiresAt: data.expiresAt, token: data.uploadToken,
+              file_name: data.fileName || file.name, mime_type: data.mimeType || file.type };
+            if (generation === epoch) uploadedFiles.set(file, entry);
+            return entry;
           }));
-          uploadTokens = uploads.map(u => u.token);
-          localAttachments = uploads.map(u => u.preview);
+          if (generation !== epoch) return;
+          if (results.some(result => result.status === 'fulfilled' && result.value === null)) {
+            showRateLimit(attachmentRetryAt, true);
+            return;
+          }
+          uploads = results.map(result => {
+            if (result.status === 'rejected') throw result.reason;
+            return result.value;
+          });
         } catch (err) {
-          console.error('[Widget] Lỗi tải file:', err);
-          alert(err && err.message ? `Tải file thất bại: ${err.message}` : 'Tải file thất bại! Vui lòng thử lại.');
-          sendBtn.disabled = false;
-          sendBtn.textContent = 'Gửi';
+          if (generation !== epoch) return;
+          console.error('[Widget] File upload error:', err);
+          alert(err && err.message ? `File upload failed: ${err.message}` : 'File upload failed! Please try again.');
           return;
-        } finally {
-          sendBtn.disabled = false;
-          sendBtn.textContent = 'Gửi';
         }
       }
 
       if (generation !== epoch) return;
-      selectedFilesToUpload = [];
-      fileInput.value = '';
+      const uploadTokens = uploads.map(u => u.token);
 
       const nameInput = document.getElementById('nh-input-name');
       const emailInput = document.getElementById('nh-input-email');
@@ -1173,7 +1248,8 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         const preChatForm = document.getElementById('nh-prechat-form');
         if (preChatForm) preChatForm.style.display = 'none';
       }
-      const finalGuestName = guestName || 'Khách vãng lai';
+      // Blank name: the backend applies its own default guest name.
+      const finalGuestName = guestName || null;
       const clientMessageId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
       const messagePayload = {
         clientMessageId,
@@ -1184,14 +1260,27 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         guestEmail: guestEmail,
         content: text,
         messageType: uploadTokens.length > 0 ? 'MEDIA' : 'TEXT',
-        reply: replyingTo ? {
-          original_message_id: replyingTo.id,
-          sender_name: replyingTo.senderName,
-          content: replyingTo.content
+        reply: draftReply ? {
+          original_message_id: draftReply.id,
+          sender_name: draftReply.senderName,
+          content: draftReply.content
         } : null,
         attachmentTokens: uploadTokens.length > 0 ? uploadTokens : null
       };
       const tempId = 'temp_' + clientMessageId;
+      const localAttachments = uploads.map((u, index) => {
+        const file = draftFiles[index];
+        const localUrl = URL.createObjectURL(file);
+        blobUrls.add(localUrl);
+        return { file_name: u.file_name, mime_type: u.mime_type, file_size_byte: file.size, localUrl };
+      });
+      const discardPending = () => {
+        document.querySelector(`[data-msg-id="${tempId}"]`)?.remove();
+        for (const { localUrl } of localAttachments) {
+          URL.revokeObjectURL(localUrl);
+          blobUrls.delete(localUrl);
+        }
+      };
       appendMessageUI({
         id: tempId,
         content: text,
@@ -1199,10 +1288,6 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         reply: messagePayload.reply,
         attachments: localAttachments
       });
-      inputField.value = '';
-      replyingTo = null;
-      replyContainer.style.display = 'none';
-      showTypingIndicator('AI đang suy nghĩ...');
       try {
         await ensureVisitorSession();
         if (generation !== epoch) return;
@@ -1216,12 +1301,29 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         }
         const res = await fetch(`${API_BASE_URL}/public/widget/messages`, {
           method: 'POST',
+          credentials: 'omit',
+          redirect: 'error',
           headers,
           body: JSON.stringify(messagePayload)
         });
-        if (res.ok) {
+        if (generation !== epoch) return;
+        if (res.status === 429) {
+          discardPending();
+          messageRetryAt = retryAt(res);
+          showRateLimit(messageRetryAt, false);
+        } else if (res.ok) {
           const data = await res.json();
           if (generation !== epoch) return;
+          if (inputField.value === draftText) inputField.value = '';
+          for (const file of draftFiles) uploadedFiles.delete(file);
+          selectedFilesToUpload = selectedFilesToUpload.filter(file => !draftFiles.includes(file));
+          if (replyingTo === draftReply) replyingTo = null;
+          if (selectedFilesToUpload.length > 0) {
+            replyPreviewText.textContent = `📎 Đã chọn ${selectedFilesToUpload.length} tệp: ${selectedFilesToUpload.map(f => f.name).join(', ')}`;
+          } else {
+            fileInput.value = '';
+            if (!replyingTo) replyContainer.style.display = 'none';
+          }
           const realMsgId = data.messageId || data.id;
           if (realMsgId) {
             const tempElem = document.querySelector(`[data-msg-id="${tempId}"]`);
@@ -1233,14 +1335,27 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
           }
           if (data.conversationId) initWebSocket(data.conversationId);
         } else {
-          hideTypingIndicator();
+          discardPending();
+          alert('Không gửi được tin nhắn. Vui lòng thử lại.');
         }
       } catch (err) {
-        hideTypingIndicator();
-        console.error('Lỗi gửi tin nhắn:', err);
+        if (generation !== epoch) return;
+        discardPending();
+        console.error('Error sending message:', err);
       }
     };
 
+    const sendMessage = async () => {
+      if (sendingMessage) return;
+      sendingMessage = true;
+      sendBtn.disabled = true;
+      try {
+        await performSend();
+      } finally {
+        sendingMessage = false;
+        sendBtn.disabled = false;
+      }
+    };
     sendBtn.onclick = sendMessage;
     inputField.onkeydown = (e) => { if (e.key === 'Enter') sendMessage(); };
   }

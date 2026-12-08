@@ -10,11 +10,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
 @Service
 public class HelpCenterSettingsService {
     static final String DEFAULT_SITE_NAME = "Help Center";
     static final String DEFAULT_TAGLINE = "Browse articles and guides.";
     static final String DEFAULT_PRIMARY_COLOR = "#0f172a";
+    static final int MAX_LOGO_URL_LENGTH = 500;
+    private static final Pattern HEX_COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
 
     private final HelpCenterSettingsRepository settingsRepository;
 
@@ -35,10 +42,13 @@ public class HelpCenterSettingsService {
                 .map(s -> PublicHelpCenterSettingsResponse.builder()
                         .siteName(s.getSiteName())
                         .tagline(s.getTagline())
+                        .logoUrl(s.getLogoUrl())
+                        .primaryColor(s.getPrimaryColor())
                         .build())
                 .orElseGet(() -> PublicHelpCenterSettingsResponse.builder()
                         .siteName(DEFAULT_SITE_NAME)
                         .tagline(DEFAULT_TAGLINE)
+                        .primaryColor(DEFAULT_PRIMARY_COLOR)
                         .build());
     }
 
@@ -64,8 +74,42 @@ public class HelpCenterSettingsService {
             settings.setTagline(tagline.isEmpty() ? null : tagline);
         }
 
+        if (request.getLogoUrl() != null) {
+            settings.setLogoUrl(normalizeLogoUrl(request.getLogoUrl()));
+        }
+
+        if (request.getPrimaryColor() != null) {
+            String color = request.getPrimaryColor().trim();
+            if (!HEX_COLOR.matcher(color).matches()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "primaryColor must look like #1a2b3c");
+            }
+            settings.setPrimaryColor(color.toLowerCase(Locale.ROOT));
+        }
+
         settings.setUpdatedBy(userId);
         return toResponse(settingsRepository.save(settings));
+    }
+
+    /** The logo is shown on a public page, so only absolute http(s) links are kept. */
+    static String normalizeLogoUrl(String logoUrl) {
+        String trimmed = logoUrl.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > MAX_LOGO_URL_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "logoUrl must be at most " + MAX_LOGO_URL_LENGTH + " characters");
+        }
+        try {
+            URI uri = new URI(trimmed);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            if (!(scheme.equals("https") || scheme.equals("http")) || uri.getHost() == null) {
+                throw new URISyntaxException(trimmed, "not an absolute http(s) URL");
+            }
+        } catch (URISyntaxException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "logoUrl must be an http(s) URL");
+        }
+        return trimmed;
     }
 
     private HelpCenterSettings defaultEntity(String tenantId) {
@@ -81,6 +125,8 @@ public class HelpCenterSettingsService {
         return HelpCenterSettingsResponse.builder()
                 .siteName(settings.getSiteName())
                 .tagline(settings.getTagline())
+                .logoUrl(settings.getLogoUrl())
+                .primaryColor(settings.getPrimaryColor())
                 .updatedAt(settings.getUpdatedAt())
                 .updatedBy(settings.getUpdatedBy())
                 .build();

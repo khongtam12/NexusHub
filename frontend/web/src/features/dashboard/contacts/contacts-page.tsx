@@ -8,13 +8,14 @@ import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { toast } from "@/components/ui/toast";
-import { contactService, type ContactResponse, type ContactStatus, type ContactType } from "@/services/contact.service";
+import { contactService, type ContactResponse } from "@/services/contact.service";
 import { segmentService, type SegmentResponse } from "@/services/segment.service";
 import { attributeDefinitionService, type AttributeDefinitionResponse } from "@/services/attribute-definition.service";
 import { ContactsNavSidebar } from "@/components/crm/contacts-nav-sidebar";
 import { ColumnPicker } from "@/components/crm/column-picker";
 import { useColumnPreferences } from "@/hooks/use-column-preferences";
 import { PEOPLE_BUILTIN_FILTERS } from "./builtin-filters";
+import { buildContactListParams } from "./contact-list-params";
 import { CONTACT_BASE_COLUMNS, DEFAULT_CONTACT_VISIBLE_COLUMNS } from "./column-definitions";
 import { ContactFilters, type ContactFiltersValue } from "./components/contact-filters";
 import { ContactTable } from "./components/contact-table";
@@ -36,12 +37,14 @@ export function ContactsPage() {
   const builtinKey = searchParams.get("builtin");
   const contactIdParam = searchParams.get("contactId");
   const qParam = searchParams.get("q") || searchParams.get("search");
+  const tagIdParams = searchParams.getAll("tagId");
   const builtinFilter = PEOPLE_BUILTIN_FILTERS.find((f) => f.key === builtinKey) ?? null;
 
   const [filters, setFilters] = useState<ContactFiltersValue>({
     search: qParam || "",
     status: qParam ? "ANY" : "ACTIVE",
     type: "ANY",
+    tagIds: tagIdParams,
   });
   const [page, setPage] = useState(0);
   const [contacts, setContacts] = useState<ContactResponse[]>([]);
@@ -122,40 +125,17 @@ export function ContactsPage() {
         const result = await segmentService.getResults<ContactResponse>(segmentId, { page, size: PAGE_SIZE });
         setContacts(result.content);
         setTotalElements(result.totalElements);
-      } else if (builtinFilter) {
-        if (builtinFilter.kind === "type") {
-          const result = await contactService.listContacts({
-            tenantId: activeTenantId,
-            type: builtinFilter.value,
-            page,
-            size: PAGE_SIZE,
-          });
-          setContacts(result.content);
-          setTotalElements(result.totalElements);
-        } else if (builtinFilter.kind === "rule") {
-          const result = await segmentService.previewRule<ContactResponse>(
-            { entityType: "CONTACT", rule: builtinFilter.rule },
-            { page, size: PAGE_SIZE }
-          );
-          setContacts(result.content);
-          setTotalElements(result.totalElements);
-        } else {
-          const result = await contactService.listContacts({ tenantId: activeTenantId, page, size: PAGE_SIZE });
-          setContacts(result.content);
-          setTotalElements(result.totalElements);
-        }
       } else {
+        // Sidebar filters ("Identified", "Recently active"...) narrow the regular
+        // list: the filter bar (search/status/type/tag) still applies on top.
+        // "Any" status means exactly what the backend returns - the page
+        // defaults to "Active" so MERGED contacts stay hidden unless asked for.
         const result = await contactService.listContacts({
           tenantId: activeTenantId,
-          status: filters.status !== "ANY" ? (filters.status as ContactStatus) : undefined,
-          type: filters.type !== "ANY" ? (filters.type as ContactType) : undefined,
-          q: filters.search.trim() || undefined,
+          ...buildContactListParams(filters, builtinFilter),
           page,
           size: PAGE_SIZE,
         });
-        // "Any" means show exactly what the backend returns, no extra client-side
-        // filtering - the page defaults to "Active" (not "Any") on load so MERGED
-        // contacts are naturally hidden without misrepresenting what "Any" means.
         setContacts(result.content);
         setTotalElements(result.totalElements);
       }
@@ -166,7 +146,7 @@ export function ContactsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [activeTenantId, filters.status, filters.type, filters.search, page, segmentId, builtinFilter]);
+  }, [activeTenantId, filters, page, segmentId, builtinFilter]);
 
   useEffect(() => {
     loadContacts();
@@ -175,17 +155,15 @@ export function ContactsPage() {
   useEffect(() => {
     setPage(0);
     setSelectedRowKeys([]);
-  }, [filters.status, filters.type, filters.search, segmentId, builtinKey]);
+  }, [filters.status, filters.type, filters.search, filters.tagIds, segmentId, builtinKey]);
 
   const handleExport = async () => {
     try {
       setIsExporting(true);
-      const blob = await contactService.exportContacts({
-        status: !segmentId && !builtinFilter && filters.status !== "ANY" ? (filters.status as ContactStatus) : undefined,
-        type: !segmentId && !builtinFilter && filters.type !== "ANY" ? (filters.type as ContactType) : undefined,
-        q: !segmentId && !builtinFilter ? filters.search.trim() || undefined : undefined,
-        segmentId: segmentId || undefined,
-      });
+      // Same parameters as the list, so the file holds exactly the rows on screen.
+      const blob = await contactService.exportContacts(
+        segmentId ? { segmentId } : buildContactListParams(filters, builtinFilter),
+      );
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -267,7 +245,11 @@ export function ContactsPage() {
 
           {showBasicFilters && (
             <div className="mb-4">
-              <ContactFilters value={filters} onChange={setFilters} />
+              <ContactFilters
+                value={filters}
+                onChange={setFilters}
+                lockedType={builtinFilter?.kind === "type" ? builtinFilter.value : undefined}
+              />
             </div>
           )}
 

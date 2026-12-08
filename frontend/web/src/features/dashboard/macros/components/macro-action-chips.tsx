@@ -15,7 +15,7 @@ export function MacroActionChips({ actions, describe, onRemove, className = "" }
   if (actions.length === 0) return null;
   return (
     <div className={`flex flex-wrap items-center gap-1.5 ${className}`}>
-      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Sau khi gửi</span>
+      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">After sending</span>
       {actions.map((action) => {
         const key = actionKey(action);
         return (
@@ -28,8 +28,8 @@ export function MacroActionChips({ actions, describe, onRemove, className = "" }
               type="button"
               onClick={() => onRemove(key)}
               className="ml-0.5 text-violet-300/70 hover:text-red-300"
-              title="Bỏ action này"
-              aria-label={`Bỏ action: ${describe(action)}`}
+              title="Remove this action"
+              aria-label={`Remove action: ${describe(action)}`}
             >
               ✕
             </button>

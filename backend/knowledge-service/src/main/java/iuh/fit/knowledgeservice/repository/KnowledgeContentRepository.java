@@ -51,6 +51,24 @@ public interface KnowledgeContentRepository extends JpaRepository<KnowledgeConte
     List<KnowledgeContent> searchPublicHelpCenter(@Param("tenantId") String tenantId,
             @Param("pattern") String pattern, Pageable pageable);
 
+    /**
+     * Full-text search over title and body ({@code search_vector}, migration V18), ranked by relevance with
+     * title words weighted above body words. {@code tsQuery} must be built from letters and digits only,
+     * see {@code KnowledgePublicContentService.toPrefixTsQuery}.
+     */
+    @Query(value = """
+            SELECT c.* FROM knowledge_contents c, to_tsquery('simple', :tsQuery) q
+            WHERE c.tenant_id = :tenantId
+              AND c.type = 'PUBLIC_ARTICLE'
+              AND c.status = 'PUBLISHED'
+              AND c.helpcenter_enabled = true
+              AND c.search_vector @@ q
+            ORDER BY ts_rank(c.search_vector, q, 1) DESC, c.published_at DESC NULLS LAST
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<KnowledgeContent> fullTextSearchPublicHelpCenter(@Param("tenantId") String tenantId,
+            @Param("tsQuery") String tsQuery, @Param("limit") int limit);
+
     List<KnowledgeContent> findByTenantIdAndSourceId(String tenantId, String sourceId);
 
     Optional<KnowledgeContent> findFirstByTenantIdAndSourceIdOrderByUpdatedAtDesc(

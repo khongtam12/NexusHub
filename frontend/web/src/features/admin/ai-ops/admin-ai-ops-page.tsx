@@ -60,7 +60,7 @@ export function AdminAiOpsPage() {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          toast.error(err instanceof ApiError ? err.message : "Không tải được danh sách workspace");
+          toast.error(err instanceof ApiError ? err.message : "Couldn't load the workspace list");
         }
       })
       .finally(() => {
@@ -83,7 +83,7 @@ export function AdminAiOpsPage() {
     } catch (err) {
       setTurns([]);
       setLookupError(
-        err instanceof ApiError ? err.message : "Không tải được danh sách lượt xử lý AI gần đây",
+        err instanceof ApiError ? err.message : "Couldn't load recent AI turns",
       );
     } finally {
       setLoadingTurns(false);
@@ -102,7 +102,7 @@ export function AdminAiOpsPage() {
     e.stopPropagation();
     void navigator.clipboard.writeText(value);
     setCopiedKey(key);
-    toast.success(`Đã sao chép ${label}`);
+    toast.success(`Copied ${label}`);
     window.setTimeout(() => {
       setCopiedKey((prev) => (prev === key ? null : prev));
     }, 1500);
@@ -116,14 +116,14 @@ export function AdminAiOpsPage() {
       const detail =
         res.result && typeof res.result === "object"
           ? JSON.stringify(res.result)
-          : "Đã đưa yêu cầu vào hàng đợi đồng bộ";
+          : "Request added to the sync queue";
       setLastResyncInfo({
         at: new Date().toLocaleTimeString("vi-VN"),
         summary: detail.length > 120 ? `${detail.slice(0, 120)}...` : detail,
       });
-      toast.success("Đã kích hoạt đồng bộ lại kho tri thức");
+      toast.success("Knowledge base resync started");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Đồng bộ thất bại, vui lòng thử lại");
+      toast.error(err instanceof ApiError ? err.message : "Sync failed. Please try again.");
     } finally {
       setResyncing(false);
     }
@@ -141,7 +141,7 @@ export function AdminAiOpsPage() {
     async (targetTraceId: string, overrideTenantId?: string, withPayload = false) => {
       const cleaned = (targetTraceId ?? "").trim();
       if (!cleaned) {
-        toast.error("Lượt xử lý này chưa có mã Trace ID");
+        toast.error("This turn has no Trace ID");
         return;
       }
       const effectiveTenantId = overrideTenantId ?? (tenantId || undefined);
@@ -158,11 +158,11 @@ export function AdminAiOpsPage() {
         )) as TraceSpanItem[];
         setTraceSpans(spans);
         if (!spans.length) {
-          setSpanError("Không tìm thấy bước xử lý nào cho Trace ID này.");
+          setSpanError("No steps found for this Trace ID.");
         }
       } catch (err) {
         setTraceSpans([]);
-        setSpanError(err instanceof ApiError ? err.message : "Không tải được chi tiết trace");
+        setSpanError(err instanceof ApiError ? err.message : "Couldn't load trace details");
       } finally {
         setLoadingSpans(false);
       }
@@ -173,7 +173,7 @@ export function AdminAiOpsPage() {
   const handleSearch = async () => {
     const query = searchInput.trim();
     if (!query) {
-      toast.error("Vui lòng nhập mã cần tra cứu");
+      toast.error("Enter an ID to look up");
       return;
     }
 
@@ -197,14 +197,14 @@ export function AdminAiOpsPage() {
       setTurns(results);
       if (!results.length) {
         setLookupError(
-          `Không tìm thấy lượt xử lý AI nào khớp với ${
+          `No AI turns match the ${
             searchMode === "conversation" ? "Conversation ID" : "Message ID"
-          } đã nhập.`,
+          } you entered.`,
         );
       }
     } catch (err) {
       setTurns([]);
-      setLookupError(err instanceof ApiError ? err.message : "Không tra cứu được dữ liệu");
+      setLookupError(err instanceof ApiError ? err.message : "Lookup failed");
     } finally {
       setLoadingTurns(false);
     }
@@ -225,9 +225,9 @@ export function AdminAiOpsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8]">Vận hành AI</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8]">AI operations</h1>
           <p className="mt-0.5 text-xs text-[#9BA3B2]">
-            Đồng bộ kho tri thức và giám sát metadata kỹ thuật các lượt xử lý Fin AI
+            Sync the knowledge base and monitor technical metadata for Fin AI turns
           </p>
         </div>
 
@@ -246,10 +246,10 @@ export function AdminAiOpsPage() {
               setSpanError(null);
               setLastResyncInfo(null);
             }}
-            placeholder="Chọn workspace"
+            placeholder="Choose a workspace"
             className="w-64 sm:!w-72"
             options={[
-              { value: "", label: "Tất cả workspace" },
+              { value: "", label: "All workspaces" },
               ...tenants.map((t) => ({ value: t.id, label: `${t.name} (${t.slug})` })),
             ]}
           />
@@ -258,7 +258,7 @@ export function AdminAiOpsPage() {
               href={`/admin/tenants/${currentTenant.id}`}
               className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#141720] px-2.5 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.06]"
             >
-              Chi tiết tenant
+              Tenant details
               <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           )}

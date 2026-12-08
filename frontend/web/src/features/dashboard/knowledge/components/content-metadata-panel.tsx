@@ -6,7 +6,7 @@ import { InfoCircleOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { formatServerTime } from "@/lib/datetime";
 import { useKnowledgeFolders } from "@/hooks/use-knowledge-folders";
-import { KNOWLEDGE_LOCALES } from "../constants/locales";
+import { KNOWLEDGE_LOCALE_UI_ENABLED, KNOWLEDGE_LOCALES } from "../constants/locales";
 import { useTeammateNames } from "../hooks/use-teammate-names";
 import { AUTHORITY_LABELS } from "./knowledge-authority-field";
 import {
@@ -87,13 +87,15 @@ export function ContentMetadataPanel({
             {content.id.slice(0, 8)}…
           </span>
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-slate-500">Language</span>
-          <span className="text-slate-300">
-            {KNOWLEDGE_LOCALES.find((l) => l.value === content.locale)?.label ??
-              content.locale}
-          </span>
-        </div>
+        {KNOWLEDGE_LOCALE_UI_ENABLED && (
+          <div className="flex items-center justify-between">
+            <span className="text-slate-500">Language</span>
+            <span className="text-slate-300">
+              {KNOWLEDGE_LOCALES.find((l) => l.value === content.locale)?.label ??
+                content.locale}
+            </span>
+          </div>
+        )}
         <div className="flex items-center justify-between">
           <span className="text-slate-500">Created</span>
           <span className="text-slate-300">
@@ -167,18 +169,20 @@ export function ContentMetadataPanel({
         </div>
       </div>
 
-      <div>
-        <label className="mb-1 block text-xs font-medium text-slate-400">
-          Locale
-        </label>
-        <Select
-          className="w-full"
-          disabled={disabled}
-          value={content.locale}
-          onChange={(locale) => onChange({ locale })}
-          options={KNOWLEDGE_LOCALES}
-        />
-      </div>
+      {KNOWLEDGE_LOCALE_UI_ENABLED && (
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-400">
+            Locale
+          </label>
+          <Select
+            className="w-full"
+            disabled={disabled}
+            value={content.locale}
+            onChange={(locale) => onChange({ locale })}
+            options={KNOWLEDGE_LOCALES}
+          />
+        </div>
+      )}
 
       <div className="border-t border-white/8 pt-3">
         <div className="mb-2 flex items-center justify-between">

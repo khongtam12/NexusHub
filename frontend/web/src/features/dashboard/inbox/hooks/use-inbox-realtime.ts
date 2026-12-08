@@ -49,6 +49,7 @@ export function useInboxRealtime({
   const [viewers, setViewers] = useState<string[]>([]);
   const [typers, setTypers] = useState<string[]>([]);
   const [aiProcessingStep, setAiProcessingStep] = useState<string | null>(null);
+  const aiTakeoverRef = useRef<{ conversationId: string; blocked: boolean } | null>(null);
   const processedMessageEventsRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
@@ -68,14 +69,25 @@ export function useInboxRealtime({
         setViewers(viewersList.filter((id) => id !== currentAgentId));
         return;
       }
+      if (payload.type === "conversation.ai_availability") {
+        const botHandling = payload.data?.botHandling;
+        if (payload.scopeId === selectedConvId && typeof botHandling === "boolean") {
+          aiTakeoverRef.current = { conversationId: selectedConvId, blocked: !botHandling };
+          if (!botHandling) setAiProcessingStep(null);
+        }
+        return;
+      }
+
       if (payload.type === "ai.process" && payload.data) {
         const targetId = payload.scopeId;
         if (targetId === selectedConvId) {
+          if (aiTakeoverRef.current?.conversationId === targetId && aiTakeoverRef.current.blocked) return;
           const eventType = payload.data.type;
           if (eventType === "agent.started") {
             setAiProcessingStep("AI is analyzing the request...");
           } else if (eventType === "agent.processing.step") {
-            setAiProcessingStep(payload.data.step || "AI is processing...");
+            const step = payload.data.step || "AI is processing...";
+            setAiProcessingStep((previous) => previous === null ? null : step);
           } else if (eventType === "agent.completed" || eventType === "agent.failed") {
             setAiProcessingStep(null);
           }
@@ -404,8 +416,8 @@ export function useInboxRealtime({
           playChime();
           showToast({
             conversationId: data.conversationId,
-            contactName: data.contactName || "Bạn được @mention",
-            content: data.preview || "Bạn vừa được nhắc đến trong ghi chú nội bộ",
+            contactName: data.contactName || "You were @mentioned",
+            content: data.preview || "You were mentioned in an internal note",
             channelType: data.channelType,
           });
 

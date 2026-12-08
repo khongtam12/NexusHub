@@ -278,6 +278,9 @@ public class AuthorizationFilter implements WebFilter {
                         return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, "TENANT_MEMBERSHIP_REQUIRED",
                                 "You do not have access to this workspace.", Map.of());
                     }
+                    exchange.getAttributes().put(
+                            GatewayRateLimitFilter.VERIFIED_WORKSPACE_MEMBER,
+                            new GatewayRateLimitFilter.WorkspaceMember(tenantId, userId));
                     return evaluateModulePermission(exchange, chain, path, jsonPermissions, tenantId, userId);
                 })
                 .onErrorResume(e -> {

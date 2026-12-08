@@ -24,6 +24,7 @@
     "@uiw/react-md-editor": "^4.1.1",
     "antd": "^6.6.1",
     "axios": "^1.18.1",
+    "cmdk": "^1.1.1",
     "dayjs": "^1.11.23",
     "dompurify": "^3.4.15",
     "emoji-picker-react": "^4.19.1",
@@ -36,6 +37,8 @@
     "react-is": "^19.2.4",
     "react-markdown": "^10.1.0",
     "recharts": "^3.10.1",
+    "rehype-slug": "^6.0.0",
+    "remark-gfm": "^4.0.1",
     "sonner": "^2.0.8",
     "zustand": "^5.0.8"
   },

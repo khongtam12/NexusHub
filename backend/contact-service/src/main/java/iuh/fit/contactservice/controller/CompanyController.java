@@ -9,8 +9,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
@@ -33,8 +35,12 @@ public class CompanyController {
     @GetMapping
     public ResponseEntity<Page<CompanyResponse>> listCompanies(@RequestHeader("X-Tenant-Id") String tenantId,
             @RequestParam(required = false) String q,
+            @RequestParam(required = false) Integer createdWithinDays,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return ResponseEntity.ok(companyService.searchCompanies(tenantId, q, pageable));
+        if (createdWithinDays != null && (createdWithinDays < 1 || createdWithinDays > 3650)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "createdWithinDays must be between 1 and 3650");
+        }
+        return ResponseEntity.ok(companyService.searchCompanies(tenantId, q, createdWithinDays, pageable));
     }
 
     @GetMapping("/{id}")

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Button, Skeleton, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { ReloadOutlined, SyncOutlined } from "@ant-design/icons";
@@ -14,7 +15,7 @@ import {
   type SourceSyncRunStatus,
 } from "@/services/knowledge-source.service";
 import { useTeammateNames } from "../hooks/use-teammate-names";
-import { describeSkipReasons, syncErrorMessage } from "../lib/crawl-quality";
+import { QUALITY_REVIEW_HREF, describeSkipReasons, syncErrorMessage } from "../lib/crawl-quality";
 
 interface SourceSyncRunsPanelProps {
   sourceId: string;
@@ -153,7 +154,19 @@ export function SourceSyncRunsPanel({
     {
       title: "What changed",
       key: "progress",
-      render: (_, run) => <span className="text-xs leading-5 text-slate-300">{progressSummary(run)}</span>,
+      render: (_, run) => (
+        <span className="text-xs leading-5 text-slate-300">
+          {progressSummary(run)}
+          {run.pagesFlagged > 0 && (
+            <>
+              {" · "}
+              <Link href={QUALITY_REVIEW_HREF} className="text-orange-400 hover:text-orange-300">
+                Review flagged pages
+              </Link>
+            </>
+          )}
+        </span>
+      ),
     },
     {
       title: "Started by",

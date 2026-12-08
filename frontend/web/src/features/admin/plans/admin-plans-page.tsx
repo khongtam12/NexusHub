@@ -45,11 +45,11 @@ interface EditableFeature {
 }
 
 const QUOTA_LABELS: Record<string, { label: string; unit: string }> = {
-  MAX_AGENTS: { label: "Nhân viên hoạt động", unit: "nhân viên" },
-  MAX_CHANNELS: { label: "Kênh kết nối", unit: "kênh" },
-  MAX_TEAM_INBOXES: { label: "Hộp thư nhóm", unit: "hộp thư" },
-  MAX_BRANDS: { label: "Thương hiệu", unit: "thương hiệu" },
-  MAX_KB_SIZE_MB: { label: "Dung lượng tri thức", unit: "MB" },
+  MAX_AGENTS: { label: "Active agents", unit: "agents" },
+  MAX_CHANNELS: { label: "Connected channels", unit: "channels" },
+  MAX_TEAM_INBOXES: { label: "Team inboxes", unit: "inboxes" },
+  MAX_BRANDS: { label: "Brands", unit: "brands" },
+  MAX_KB_SIZE_MB: { label: "Knowledge storage", unit: "MB" },
 };
 
 function formatVnd(amount: number): string {
@@ -62,7 +62,7 @@ function formatQuotaValue(
   quotaKey: string,
   fallbackUnit: string,
 ): string {
-  if (unlimited) return "Không giới hạn";
+  if (unlimited) return "Unlimited";
   const formatted = new Intl.NumberFormat("vi-VN").format(limitValue ?? 0);
   const unit = QUOTA_LABELS[quotaKey]?.unit ?? fallbackUnit.toLowerCase();
   return `${formatted} ${unit}`;
@@ -93,7 +93,7 @@ export function AdminPlansPage() {
       const data = await adminPlanService.listPlans();
       setPlans(data);
     } catch (err: unknown) {
-      setLoadError(err instanceof Error ? err.message : "Không thể tải danh sách gói dịch vụ.");
+      setLoadError(err instanceof Error ? err.message : "Couldn't load subscription plans.");
     } finally {
       setLoading(false);
     }
@@ -111,7 +111,7 @@ export function AdminPlansPage() {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : "Không thể tải danh sách gói dịch vụ.");
+          setLoadError(err instanceof Error ? err.message : "Couldn't load subscription plans.");
         }
       })
       .finally(() => {
@@ -190,11 +190,11 @@ export function AdminPlansPage() {
   const handleSave = async () => {
     if (!editingPlan) return;
     if (!name.trim()) {
-      toast.error("Vui lòng nhập tên gói dịch vụ.");
+      toast.error("Enter a plan name.");
       return;
     }
     if (!reason.trim()) {
-      toast.error("Vui lòng nhập lý do thay đổi để lưu vào nhật ký quản trị.");
+      toast.error("Enter a reason for the change so it can be saved to the admin log.");
       return;
     }
 
@@ -224,7 +224,7 @@ export function AdminPlansPage() {
     try {
       const updated = await adminPlanService.updatePlan(editingPlan.id, payload);
       setPlans((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-      toast.success(`Đã cập nhật gói ${updated.name}.`);
+      toast.success(`Plan ${updated.name} updated.`);
       setEditingPlan(null);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "";
@@ -233,7 +233,7 @@ export function AdminPlansPage() {
         msg.includes("An unexpected error occurred") ||
         msg.includes("Reference:") ||
         msg.includes("Request failed");
-      toast.error(isGenericTechnical ? "Không thể lưu thay đổi lúc này. Vui lòng thử lại sau." : msg);
+      toast.error(isGenericTechnical ? "Couldn't save changes right now. Please try again later." : msg);
     } finally {
       setSaving(false);
     }
@@ -245,12 +245,12 @@ export function AdminPlansPage() {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-4">
         <div>
           <h1 className="text-lg font-semibold tracking-tight text-[#F5F6F8] m-0">
-            Gói dịch vụ
+            Subscription plans
           </h1>
           <p className="mt-1 text-xs text-[#8B93A1] m-0">
-            Quản lý bảng giá, hạn mức tài nguyên và quyền tính năng của 3 gói hệ thống ·{" "}
+            Manage pricing, resource limits and feature access for the 3 system plans ·{" "}
             <span className="text-[#D1D7E0] font-medium tabular-nums">{totalActiveTenants}</span>{" "}
-            workspace đang hoạt động
+            active workspaces
           </p>
         </div>
 
@@ -261,7 +261,7 @@ export function AdminPlansPage() {
           className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-transparent px-3 text-xs font-medium text-[#C8CFD9] transition-colors hover:border-white/[0.2] hover:bg-white/[0.04] hover:text-[#F5F6F8] disabled:opacity-50 cursor-pointer"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          <span>Làm mới</span>
+          <span>Refresh</span>
         </button>
       </div>
 
@@ -304,11 +304,11 @@ export function AdminPlansPage() {
                           plan.active ? "bg-emerald-400" : "bg-[#6B7280]"
                         }`}
                       />
-                      {plan.active ? "Đang mở bán" : "Đang ẩn"}
+                      {plan.active ? "On sale" : "Hidden"}
                     </span>
                   </div>
                   <p className="mt-1.5 min-h-[34px] text-xs leading-relaxed text-[#8B93A1] m-0">
-                    {plan.description || "Chưa có mô tả"}
+                    {plan.description || "No description"}
                   </p>
                 </div>
 
@@ -319,17 +319,17 @@ export function AdminPlansPage() {
                       <span className="text-xl font-semibold tracking-tight text-[#F5F6F8] tabular-nums">
                         {monthly ? formatVnd(monthly.amountMinor) : "—"}
                       </span>
-                      <span className="ml-1 text-xs text-[#7D8594]">/ tháng</span>
+                      <span className="ml-1 text-xs text-[#7D8594]">/ month</span>
                     </div>
                     <div className="text-right text-xs text-[#8B93A1] tabular-nums">
-                      Năm:{" "}
+                      Yearly:{" "}
                       <span className="font-medium text-[#D1D7E0]">
-                        {yearly ? formatVnd(yearly.amountMinor) : "Chưa bật"}
+                        {yearly ? formatVnd(yearly.amountMinor) : "Not enabled"}
                       </span>
                     </div>
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs text-[#8B93A1]">
-                    <span>Workspace đang dùng</span>
+                    <span>Workspaces on this plan</span>
                     <span className="font-medium text-[#E2E7F0] tabular-nums">
                       {plan.activeTenantCount}
                     </span>
@@ -339,7 +339,7 @@ export function AdminPlansPage() {
                 {/* Quotas */}
                 <div className="border-b border-white/[0.06] px-5 py-4">
                   <div className="mb-2.5 text-[11px] font-medium text-[#7D8594]">
-                    Hạn mức tài nguyên
+                    Resource limits
                   </div>
                   <div className="space-y-2">
                     {plan.quotas.map((q) => (
@@ -358,7 +358,7 @@ export function AdminPlansPage() {
                 {/* Features */}
                 <div className="flex-1 px-5 py-4">
                   <div className="mb-2.5 flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-[#7D8594]">Tính năng</span>
+                    <span className="text-[11px] font-medium text-[#7D8594]">Features</span>
                     <span className="text-[11px] font-medium text-[#9BA3B2] tabular-nums">
                       {enabledCount}/{sortedFeatures.length}
                     </span>
@@ -393,12 +393,12 @@ export function AdminPlansPage() {
                       {isExpanded ? (
                         <>
                           <ChevronUp className="h-3.5 w-3.5" />
-                          <span>Thu gọn</span>
+                          <span>Show less</span>
                         </>
                       ) : (
                         <>
                           <ChevronDown className="h-3.5 w-3.5" />
-                          <span>Xem thêm {sortedFeatures.length - 7} tính năng</span>
+                          <span>Show {sortedFeatures.length - 7} more features</span>
                         </>
                       )}
                     </button>
@@ -414,7 +414,7 @@ export function AdminPlansPage() {
                       className="flex h-8.5 w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.12] bg-white/[0.04] px-3 text-xs font-medium text-[#F5F6F8] transition-colors hover:border-white/[0.22] hover:bg-white/[0.08] cursor-pointer"
                     >
                       <Pencil className="h-3.5 w-3.5 text-[#9BA3B2]" />
-                      <span>Chỉnh sửa cấu hình</span>
+                      <span>Edit configuration</span>
                     </button>
                   </div>
                 )}
@@ -430,14 +430,14 @@ export function AdminPlansPage() {
           editingPlan ? (
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-[#F5F6F8]">
-                Chỉnh sửa gói {editingPlan.name}
+                Edit plan {editingPlan.name}
               </span>
               <span className="rounded border border-white/[0.1] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-[#9BA3B2]">
                 {editingPlan.code}
               </span>
             </div>
           ) : (
-            "Chỉnh sửa gói"
+            "Edit plan"
           )
         }
         open={editingPlan !== null}
@@ -452,7 +452,7 @@ export function AdminPlansPage() {
               disabled={saving}
               className="inline-flex h-8.5 items-center justify-center rounded-lg border border-white/[0.12] bg-transparent px-4 text-xs font-medium text-[#C8CFD9] transition-colors hover:bg-white/[0.05] hover:text-[#F5F6F8] disabled:opacity-50 cursor-pointer"
             >
-              Hủy
+              Cancel
             </button>
             <button
               type="button"
@@ -460,7 +460,7 @@ export function AdminPlansPage() {
               disabled={saving}
               className="inline-flex h-8.5 items-center justify-center rounded-lg bg-[#F5F6F8] px-4 text-xs font-semibold text-[#0B0D12] transition-colors hover:bg-white disabled:opacity-50 cursor-pointer"
             >
-              {saving ? "Đang lưu..." : "Lưu thay đổi"}
+              {saving ? "Saving..." : "Save changes"}
             </button>
           </div>
         }
@@ -468,13 +468,13 @@ export function AdminPlansPage() {
         <div className="divide-y divide-white/[0.07]">
           {/* 1. Basic Info */}
           <section className="space-y-3 pb-5">
-            <div className="text-xs font-semibold text-[#F5F6F8]">Thông tin chung</div>
+            <div className="text-xs font-semibold text-[#F5F6F8]">General</div>
             <div>
-              <label className="mb-1.5 block text-xs text-[#9BA3B2]">Tên hiển thị</label>
+              <label className="mb-1.5 block text-xs text-[#9BA3B2]">Display name</label>
               <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs text-[#9BA3B2]">Mô tả ngắn</label>
+              <label className="mb-1.5 block text-xs text-[#9BA3B2]">Short description</label>
               <Input.TextArea
                 rows={2}
                 value={description}
@@ -484,9 +484,9 @@ export function AdminPlansPage() {
             </div>
             <div className="flex items-center justify-between gap-4 pt-1">
               <div>
-                <div className="text-xs font-medium text-[#E2E7F0]">Hiển thị trên bảng giá</div>
+                <div className="text-xs font-medium text-[#E2E7F0]">Show on pricing page</div>
                 <div className="text-[11px] text-[#7D8594]">
-                  Ẩn khỏi trang đăng ký mới; không ảnh hưởng workspace đang sử dụng
+                  Hides it from new sign-ups; workspaces already on it are not affected
                 </div>
               </div>
               <Switch checked={active} onChange={setActive} />
@@ -495,7 +495,7 @@ export function AdminPlansPage() {
 
           {/* 2. Pricing */}
           <section className="space-y-3 py-5">
-            <div className="text-xs font-semibold text-[#F5F6F8]">Giá gói (VND)</div>
+            <div className="text-xs font-semibold text-[#F5F6F8]">Plan price (VND)</div>
             <div className="space-y-2.5">
               {prices.map((price, idx) => (
                 <div
@@ -514,10 +514,10 @@ export function AdminPlansPage() {
                     />
                     <div>
                       <div className="text-xs font-medium text-[#E2E7F0]">
-                        {price.billingCycle === "MONTHLY" ? "Theo tháng" : "Theo năm"}
+                        {price.billingCycle === "MONTHLY" ? "Monthly" : "Yearly"}
                       </div>
                       <div className="text-[11px] text-[#7D8594]">
-                        {price.active ? "Đang áp dụng" : "Chưa bật"}
+                        {price.active ? "Active" : "Not enabled"}
                       </div>
                     </div>
                   </div>
@@ -556,7 +556,7 @@ export function AdminPlansPage() {
 
           {/* 3. Quotas */}
           <section className="space-y-3 py-5">
-            <div className="text-xs font-semibold text-[#F5F6F8]">Hạn mức tài nguyên</div>
+            <div className="text-xs font-semibold text-[#F5F6F8]">Resource limits</div>
             <div className="space-y-2">
               {quotas.map((q, idx) => (
                 <div
@@ -572,7 +572,7 @@ export function AdminPlansPage() {
                       min={0}
                       disabled={q.unlimited}
                       value={q.unlimited ? null : q.limitValue}
-                      placeholder="Không giới hạn"
+                      placeholder="Unlimited"
                       style={{ width: 120 }}
                       onChange={(val) =>
                         setQuotas((prev) =>
@@ -594,7 +594,7 @@ export function AdminPlansPage() {
                           )
                         }
                       />
-                      <span>Không giới hạn</span>
+                      <span>Unlimited</span>
                     </label>
                   </div>
                 </div>
@@ -605,9 +605,9 @@ export function AdminPlansPage() {
           {/* 4. Features */}
           <section className="space-y-3 py-5">
             <div className="flex items-center justify-between">
-              <div className="text-xs font-semibold text-[#F5F6F8]">Tính năng bao gồm</div>
+              <div className="text-xs font-semibold text-[#F5F6F8]">Included features</div>
               <span className="text-xs text-[#8B93A1] tabular-nums">
-                {features.filter((f) => f.enabled).length}/{features.length} đang bật
+                {features.filter((f) => f.enabled).length}/{features.length} enabled
               </span>
             </div>
 
@@ -616,7 +616,7 @@ export function AdminPlansPage() {
               <Input
                 value={featureSearch}
                 onChange={(e) => setFeatureSearch(e.target.value)}
-                placeholder="Lọc tính năng..."
+                placeholder="Filter features..."
                 style={{ paddingLeft: 32 }}
               />
             </div>
@@ -635,7 +635,7 @@ export function AdminPlansPage() {
                       {f.locked && (
                         <span className="inline-flex items-center gap-0.5 text-[10px] text-[#7D8594]">
                           <Lock className="h-2.5 w-2.5" />
-                          Lõi
+                          Core
                         </span>
                       )}
                     </div>
@@ -663,16 +663,16 @@ export function AdminPlansPage() {
           {/* 5. Audit Reason */}
           <section className="space-y-1.5 pt-5">
             <label className="block text-xs font-semibold text-[#F5F6F8]">
-              Lý do thay đổi <span className="text-rose-400">*</span>
+              Reason for change <span className="text-rose-400">*</span>
             </label>
             <p className="text-[11px] text-[#7D8594] m-0">
-              Được lưu kèm người thực hiện trong Nhật ký quản trị (Audit Log).
+              Saved with the actor in the admin log (Audit Log).
             </p>
             <Input.TextArea
               rows={2}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Ví dụ: Điều chỉnh giá tháng gói Essential và tăng hạn mức nhân viên"
+              placeholder="Example: Adjust the Essential monthly price and raise the agent limit"
             />
           </section>
         </div>

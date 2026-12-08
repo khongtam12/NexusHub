@@ -11,11 +11,9 @@ import iuh.fit.channelservice.client.ContactClient;
 import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.MessageClient;
 import iuh.fit.channelservice.client.KnowledgeClient;
-import iuh.fit.channelservice.client.StorageClient;
 import iuh.fit.channelservice.dto.request.CreateGuestContactRequest;
 import iuh.fit.channelservice.dto.request.SaveMessageRequest;
 import iuh.fit.channelservice.dto.request.WidgetMessageRequest;
-import iuh.fit.channelservice.dto.request.WidgetPresignedUrlRequest;
 import iuh.fit.channelservice.dto.response.WidgetMessageResponse;
 import iuh.fit.channelservice.dto.response.WidgetMediaResponse;
 import iuh.fit.channelservice.model.TenantChannel;
@@ -31,6 +29,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.http.MediaType;
@@ -44,6 +43,7 @@ import static java.util.UUID.randomUUID;
 @RequiredArgsConstructor
 public class WidgetPublicService {
 
+        private static final Set<String> REACTION_EMOJIS = Set.of("👍", "❤️", "😂", "😮", "😢", "🙏");
         private final TenantChannelRepository tenantChannelRepository;
         private final ContactClient contactClient;
         private final ConversationClient conversationClient;
@@ -51,7 +51,6 @@ public class WidgetPublicService {
         private final InboundMessageOutboxService inboundMessageOutboxService;
         private final InboundOutboxFeatureFlags inboundOutboxFeatureFlags;
         private final WorkspaceClient workspaceClient;
-        private final StorageClient storageClient;
         private final KnowledgeClient knowledgeClient;
         private final TenantStatusGuard tenantStatusGuard;
         private final WidgetOrderIdentity identities;
@@ -63,10 +62,16 @@ public class WidgetPublicService {
                 return identities.access(activeIdentityTenant(channel, origin), channel, guest, token, session);
         }
 
-        public String socketTicket(String channelId, WidgetOrderIdentity.Access access) {
+        public String socketTicket(String channelId, String origin, WidgetOrderIdentity.Access access) {
                 var channel = findChannelByIdentifier(channelId);
+                assertChannelAvailable(channel);
+                if (!WidgetOriginPolicy.isAllowed(channel.getConfig(), origin)) {
+                        throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+                }
+                // Slot 4 (contact for order grants) carries the bound origin for WS grants.
                 return identities.saveGrant("ws", access, channel.getTenantId(), channelId,
-                                resolveWidgetConversation(channel, access.chatGuest()), "", "", 30);
+                                resolveWidgetConversation(channel, access.chatGuest()),
+                                WidgetOriginPolicy.normalizeOrigin(origin), "", 30);
         }
 
         @Value("${fin.ticket.ingress.secret:${FIN_TICKET_INGRESS_SECRET:}}")
@@ -99,8 +104,13 @@ public class WidgetPublicService {
         }
 
         public String activeIdentityTenant(String channelId, String origin) {
-                TenantChannel channel = findChannelByIdentifier(channelId);
-                assertChannelAvailable(channel);
+                TenantChannel channel;
+                try {
+                        channel = findChannelByIdentifier(channelId);
+                        assertChannelAvailable(channel);
+                } catch (IllegalArgumentException | IllegalStateException e) {
+                        throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+                }
                 if (!WidgetOriginPolicy.isAllowed(channel.getConfig(), origin))
                         throw new ResponseStatusException(HttpStatus.FORBIDDEN);
                 return channel.getTenantId();
@@ -131,11 +141,12 @@ public class WidgetPublicService {
 
         public boolean isOriginAllowed(String channelId, String origin) {
                 if (channelId == null || channelId.isBlank()) {
-                        return true;
+                        return false;
                 }
                 return tenantChannelRepository.findById(channelId)
+                                .filter(channel -> channel.getChannelType() == iuh.fit.channelservice.model.ChannelType.WEB_WIDGET)
                                 .map(channel -> WidgetOriginPolicy.isAllowed(channel.getConfig(), origin))
-                                .orElse(true);
+                                .orElse(false);
         }
 
         public WidgetMessageResponse processWidgetMessage(WidgetMessageRequest request) {
@@ -270,11 +281,16 @@ public class WidgetPublicService {
                                 messageId);
         }
 
-        public Map<String, Object> toggleReaction(String messageId, Map<String, Object> body) {
-                if (body != null && body.containsKey("userId") && !body.containsKey("user_id")) {
-                        body.put("user_id", body.get("userId"));
+        public Map<String, Object> toggleReaction(String channelId, WidgetOrderIdentity.Access access,
+                        String messageId, String emoji) {
+                if (emoji == null || !REACTION_EMOJIS.contains(emoji)) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
                 }
-                return messageClient.toggleReaction(messageId, body);
+                TenantChannel channel = findChannelByIdentifier(channelId);
+                assertChannelAvailable(channel);
+                requireVisibleMessage(channel, access.chatGuest(), messageId);
+                return messageClient.toggleReaction(messageId, Map.of("emoji", emoji,
+                        "user_id", access.chatGuest(), "user_name", "Khách", "sender_type", "CUSTOMER", "source", "widget"));
         }
 
         public Map<String, Object> getWidgetMessages(String channelId, String guestId, Integer limit, String beforeId) {
@@ -308,13 +324,7 @@ public class WidgetPublicService {
                         String assetId) {
                 TenantChannel channel = findChannelByIdentifier(channelId);
                 assertChannelAvailable(channel);
-                String conversationId = resolveWidgetConversation(channel, guestId);
-
-                Map<String, Object> message = unwrapData(messageClient.getMessageById(messageId));
-                if (!conversationId.equals(stringValue(message.get("conversation_id")))
-                                && !conversationId.equals(stringValue(message.get("conversationId")))) {
-                        throw new IllegalArgumentException("Media does not belong to this widget conversation");
-                }
+                Map<String, Object> message = requireVisibleMessage(channel, guestId, messageId);
                 if (!containsKnowledgeAsset(message.get("payload"), assetId)) {
                         throw new IllegalArgumentException("Media is not attached to this message");
                 }
@@ -328,6 +338,27 @@ public class WidgetPublicService {
                 return new WidgetMediaResponse(bytes,
                                 contentType != null ? contentType.toString()
                                                 : MediaType.APPLICATION_OCTET_STREAM_VALUE);
+        }
+
+        private Map<String, Object> requireVisibleMessage(TenantChannel channel, String guestId, String messageId) {
+                if (messageId == null || !messageId.matches("[0-9a-fA-F]{24}")) {
+                        throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+                }
+                Map<String, Object> message;
+                try {
+                        message = unwrapData(messageClient.getMessageById(messageId));
+                } catch (feign.FeignException.NotFound e) {
+                        throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+                }
+                String conversationId = resolveWidgetConversation(channel, guestId);
+                boolean sameConversation = conversationId != null && !conversationId.isBlank()
+                        && (conversationId.equals(stringValue(message.get("conversation_id")))
+                                || conversationId.equals(stringValue(message.get("conversationId"))));
+                if (!sameConversation || Boolean.TRUE.equals(message.get("is_internal"))
+                        || Boolean.TRUE.equals(message.get("isInternal"))) {
+                        throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+                }
+                return message;
         }
 
         private String resolveWidgetConversation(TenantChannel channel, String guestId) {
@@ -361,41 +392,4 @@ public class WidgetPublicService {
                 return value == null ? null : String.valueOf(value);
         }
 
-        public Map<String, Object> generateWidgetPresignedUrl(WidgetPresignedUrlRequest req) {
-                TenantChannel channel = findChannelByIdentifier(req.getChannelId());
-                assertChannelAvailable(channel);
-                if (attachmentService.privateAttachmentsEnabled()) {
-                        // The legacy flow stores a permanent public URL, which a private bucket cannot serve.
-                        throw new IllegalStateException("Use POST /api/v1/public/widget/attachments instead.");
-                }
-
-                long maxSizeBytes = 10 * 1024 * 1024L;
-                if (req.getFileSize() != null && req.getFileSize() > maxSizeBytes) {
-                        throw new IllegalArgumentException("Dung lượng tệp vượt quá giới hạn tối đa (10MB)!");
-                }
-
-                String mime = req.getContentType() != null ? req.getContentType().toLowerCase() : "";
-                boolean isAllowedMime = mime.startsWith("image/") ||
-                                mime.equals("application/pdf") ||
-                                mime.contains("officedocument") ||
-                                mime.contains("msword") ||
-                                mime.contains("excel") ||
-                                mime.equals("application/zip") ||
-                                mime.equals("text/plain");
-
-                if (!isAllowedMime) {
-                        throw new IllegalArgumentException("Loại tệp không được hỗ trợ để tải lên!");
-                }
-
-                String cleanFileName = req.getFileName() != null ? req.getFileName().replaceAll("[^a-zA-Z0-9.-]", "_")
-                                : "file";
-                String safeKey = String.format("widget/%s/%s/%d_%s_%s",
-                                channel.getTenantId(),
-                                channel.getId(),
-                                System.currentTimeMillis(),
-                                randomUUID().toString().substring(0, 8),
-                                cleanFileName);
-
-                return storageClient.getPresignedUrl(safeKey, req.getContentType());
-        }
 }

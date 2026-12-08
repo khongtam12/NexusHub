@@ -63,7 +63,7 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-sm font-semibold text-[#F5F6F8]">Chi tiết chuỗi bước xử lý</h2>
+            <h2 className="text-sm font-semibold text-[#F5F6F8]">Processing step details</h2>
             {selectedTraceId && (
               <button
                 type="button"
@@ -80,7 +80,7 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
             )}
             {summary && (
               <span className="text-xs text-[#6B7280]">
-                {spans.length} bước · {formatDuration(summary.totalLatency)} ·{" "}
+                {spans.length} steps · {formatDuration(summary.totalLatency)} ·{" "}
                 {summary.totalInputTokens.toLocaleString("vi-VN")} /{" "}
                 {summary.totalOutputTokens.toLocaleString("vi-VN")} tokens
               </span>
@@ -102,12 +102,12 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
                 {showDebugPayload ? (
                   <>
                     <EyeOff className="h-3.5 w-3.5" />
-                    Ẩn payload gỡ lỗi
+                    Hide debug payload
                   </>
                 ) : (
                   <>
                     <Eye className="h-3.5 w-3.5" />
-                    Hiện payload gỡ lỗi
+                    Show debug payload
                   </>
                 )}
               </button>
@@ -117,7 +117,7 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
               type="button"
               onClick={onClose}
               className="rounded-lg p-1 text-[#6B7280] transition hover:bg-white/[0.06] hover:text-[#D1D7E0]"
-              title="Đóng chi tiết trace"
+              title="Close trace details"
             >
               <X className="h-4 w-4" />
             </button>
@@ -130,8 +130,8 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
             <div className="flex items-center gap-2 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-2 text-xs text-amber-200">
               <ShieldAlert className="h-4 w-4 shrink-0" />
               <span>
-                Chế độ gỡ lỗi đang bật (email và số điện thoại được tự động che). Bấm vào từng bước
-                để mở xem chi tiết đầu vào / đầu ra.
+                Debug mode is on (emails and phone numbers are masked automatically). Click a step
+                to see its input / output details.
               </span>
             </div>
           )}
@@ -144,11 +144,11 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
             <div className="flex flex-col gap-2">
               {/* Column header row */}
               <div className="hidden items-center justify-between gap-3 px-4 py-1 text-[11px] font-medium uppercase tracking-wider text-[#6B7280] sm:flex">
-                <span>Bước xử lý &amp; Mô hình</span>
+                <span>Step &amp; model</span>
                 <div className="flex shrink-0 items-center gap-4">
-                  <span className="w-[128px] text-right">Độ trễ</span>
-                  <span className="w-28 text-right">Token (Vào / Ra)</span>
-                  <span className="w-20 text-right">Thời điểm</span>
+                  <span className="w-[128px] text-right">Latency</span>
+                  <span className="w-28 text-right">Tokens (In / Out)</span>
+                  <span className="w-20 text-right">Time</span>
                 </div>
               </div>
 
@@ -240,7 +240,7 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
                         <div className="min-w-0">
                           <div className="mb-1.5 flex items-center justify-between">
                             <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9BA3B2]">
-                              Đầu vào (Input)
+                              Input
                             </span>
                             <button
                               type="button"
@@ -249,7 +249,7 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
                                   e,
                                   `in-${span.id}`,
                                   redactPiiInJson(span.input_summary),
-                                  "JSON đầu vào",
+                                  "Input JSON",
                                 )
                               }
                               className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#6B7280] transition hover:bg-white/[0.06] hover:text-[#D1D7E0]"
@@ -259,7 +259,7 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
                               ) : (
                                 <Copy className="h-3 w-3" />
                               )}
-                              Sao chép
+                              Copy
                             </button>
                           </div>
                           <pre className="max-h-60 overflow-auto rounded-lg border border-white/[0.06] bg-[#111318] p-3 font-mono text-[11px] leading-relaxed text-sky-300">
@@ -270,7 +270,7 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
                         <div className="min-w-0">
                           <div className="mb-1.5 flex items-center justify-between">
                             <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9BA3B2]">
-                              Đầu ra (Output)
+                              Output
                             </span>
                             <button
                               type="button"
@@ -279,7 +279,7 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
                                   e,
                                   `out-${span.id}`,
                                   redactPiiInJson(span.output_summary),
-                                  "JSON đầu ra",
+                                  "Output JSON",
                                 )
                               }
                               className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#6B7280] transition hover:bg-white/[0.06] hover:text-[#D1D7E0]"
@@ -289,7 +289,7 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
                               ) : (
                                 <Copy className="h-3 w-3" />
                               )}
-                              Sao chép
+                              Copy
                             </button>
                           </div>
                           <pre className="max-h-60 overflow-auto rounded-lg border border-white/[0.06] bg-[#111318] p-3 font-mono text-[11px] leading-relaxed text-emerald-300">

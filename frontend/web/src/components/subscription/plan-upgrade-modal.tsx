@@ -65,7 +65,7 @@ function priceLabel(
 
   return {
     amount: formatted,
-    period: cycle === "MONTHLY" ? "/tháng" : "/năm",
+    period: cycle === "MONTHLY" ? "/month" : "/year",
   };
 }
 

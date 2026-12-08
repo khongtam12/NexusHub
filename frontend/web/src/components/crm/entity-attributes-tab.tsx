@@ -58,7 +58,7 @@ export function EntityAttributesTab({
       })
       .catch((err) => {
         console.error("Failed to load attribute definitions", err);
-        toast.error("Không tải được danh sách attribute");
+        toast.error("Couldn't load attributes");
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -82,11 +82,11 @@ export function EntityAttributesTab({
     try {
       setIsSaving(true);
       await updateAttributes(entityId, payload);
-      toast.success("Đã lưu attribute");
+      toast.success("Attributes saved");
       onSaved();
     } catch (err) {
       console.error("Failed to save attributes", err);
-      toast.error("Không lưu được attribute");
+      toast.error("Couldn't save attributes");
     } finally {
       setIsSaving(false);
     }
@@ -98,10 +98,10 @@ export function EntityAttributesTab({
   return (
     <Form form={form} layout="vertical" onFinish={handleSave}>
       {isLoading ? (
-        <div className="py-8 text-center text-sm text-slate-500">Đang tải...</div>
+        <div className="py-8 text-center text-sm text-slate-500">Loading...</div>
       ) : definitions.length === 0 ? (
         <Empty
-          description={`Chưa có attribute nào cho ${entityType === "CONTACT" ? "Contact" : "Company"}`}
+          description={`No attributes for ${entityType === "CONTACT" ? "Contact" : "Company"} yet`}
           image={Empty.PRESENTED_IMAGE_SIMPLE}
         />
       ) : (
@@ -120,7 +120,7 @@ export function EntityAttributesTab({
             </Form.Item>
           ))}
           <Button type="primary" htmlType="submit" loading={isSaving}>
-            Lưu attribute
+            Save attributes
           </Button>
         </>
       )}

@@ -382,9 +382,22 @@ export function SourcesPage() {
           <CreateSourceModal
             initialConnectorKind={createSourceKind}
             onClose={() => setCreateSourceKind(null)}
-            onCreated={() => {
+            onCreated={(sourceId, runId, startedRuns) => {
+              const kind = createSourceKind;
               setCreateSourceKind(null);
-              reload();
+              const run =
+                sourceId && runId ? { sourceId, runId } : startedRuns?.[0];
+              if (!run) {
+                reload();
+                return;
+              }
+              // Manage sources follows the first sync and reports what was added, flagged or skipped.
+              const params = new URLSearchParams({
+                connectorKind: kind,
+                justCreatedSourceId: run.sourceId,
+                justCreatedRunId: run.runId,
+              });
+              router.push(`/dashboard/knowledge/sources/manage?${params.toString()}`);
             }}
           />
         )}

@@ -104,6 +104,10 @@ export interface SearchContentParams {
   sourceId?: string;
   connectorKind?: ConnectorKind;
   hasPendingChange?: boolean;
+  /** Only crawled pages held back by the quality check (true) or only the rest (false). */
+  qualityFlagged?: boolean;
+  /** Content carrying any of these tags. */
+  tagIds?: string[];
   page?: number;
   size?: number;
   sort?: string;
@@ -170,8 +174,11 @@ class KnowledgeContentService {
   }
 
   async searchContent(params: SearchContentParams): Promise<KnowledgePageResponse<ContentSummaryResponse>> {
+    const { tagIds, ...rest } = params;
     const response = await apiClient.get<KnowledgePageResponse<ContentSummaryResponse>>("/knowledge/contents/search", {
-      params,
+      // The server reads repeated ?tagId=a&tagId=b, not axios's default tagId[]=a.
+      params: { ...rest, tagId: tagIds && tagIds.length > 0 ? tagIds : undefined },
+      paramsSerializer: { indexes: null },
     });
     return response.data;
   }

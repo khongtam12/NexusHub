@@ -78,7 +78,7 @@ export default function DevWidgetOrderDemoPage() {
         const data = (await res.json()) as { assertion: string };
         return data.assertion;
       });
-      setStatus(`Verified as '${customerRef}'! Try asking Fin: "Đơn A02 tới đâu?" or "Đơn hàng gần nhất?"`);
+      setStatus(`Verified as '${customerRef}'! Try asking Fin: "Where is order A02?" or "What was my latest order?"`);
     } catch (err) {
       setStatus(`Verification failed: ${err instanceof Error ? err.message : String(err)}`);
     }

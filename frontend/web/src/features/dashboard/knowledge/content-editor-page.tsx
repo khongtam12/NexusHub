@@ -22,6 +22,7 @@ import { ContentMetadataPanel } from "./components/content-metadata-panel";
 import { KnowledgeAuthorityField } from "./components/knowledge-authority-field";
 import { ContentTagsPanel } from "./components/content-tags-panel";
 import { ContentTranslationsPanel } from "./components/content-translations-panel";
+import { KNOWLEDGE_LOCALE_UI_ENABLED } from "./constants/locales";
 import { ContentVersionsPanel } from "./components/content-versions-panel";
 import { PdfOriginalPreview } from "./components/pdf-original-preview";
 import { FaqDraftDialog } from "./components/faq-draft-dialog";
@@ -54,7 +55,7 @@ function EditorAttachmentLink({ href, children }: ComponentPropsWithoutRef<"a">)
           link.click();
           link.remove();
         } catch {
-          toast.error("Không tải được tệp đính kèm.");
+          toast.error("Couldn't load the attachment.");
         } finally {
           setLoading(false);
         }
@@ -309,7 +310,7 @@ export function ContentEditorPage() {
       const { body: resolvedBody, failed } = await uploadRegistry.resolve(currentBody, content.id, setUploadProgress);
       if (resolvedBody !== currentBody) setBody(resolvedBody);
       if (failed.length > 0) {
-        toast.error(`Không tải lên được: ${failed.join(", ")} -- thử lưu lại`);
+        toast.error(`Upload failed: ${failed.join(", ")}. Try saving again.`);
         return null;
       }
       return resolvedBody;
@@ -430,7 +431,7 @@ export function ContentEditorPage() {
             <span className="flex items-center gap-2 text-xs text-sky-300">
               <Spin size="small" />
               <span className="max-w-[22rem] truncate">
-                Đang tải lên {uploadProgress.fileName}
+                Uploading {uploadProgress.fileName}
                 {uploadProgress.total > 1 && ` (${uploadProgress.index}/${uploadProgress.total})`} —{" "}
                 {uploadProgress.percent}%
               </span>
@@ -517,7 +518,7 @@ export function ContentEditorPage() {
                   ]}
                 />
               </div>
-              <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-l-2 border-sky-400/55 bg-white/[0.03] px-3 py-2 text-sm text-slate-300">
+              <div className="mb-3 shrink-0 border-l-2 border-sky-400/55 bg-white/[0.03] px-3 py-2 text-sm text-slate-300">
                 <p className="max-w-prose">
                   {pdfViewTab === "original"
                     ? "Compare the original PDF with the extracted content before using this article in Fin or Copilot."
@@ -525,9 +526,6 @@ export function ContentEditorPage() {
                       ? "Fin and Copilot index the published text when enabled. Check tables and scanned pages against the original. You can edit the text here without uploading the PDF again."
                       : "Fin and Copilot index this text when the article is published and enabled for them. Use the original PDF to verify it."}
                 </p>
-                <Button size="small" onClick={() => setPdfViewTab(pdfViewTab === "original" ? "extracted" : "original")}>
-                  {pdfViewTab === "original" ? "Review extracted content" : "View original PDF"}
-                </Button>
               </div>
               {pdfViewTab === "original" ? (
                 <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-white/8 bg-white/[0.02]">
@@ -588,11 +586,15 @@ export function ContentEditorPage() {
                 label: "Tags",
                 children: <ContentTagsPanel contentId={content.id} disabled={!editableFields} />,
               },
-              {
-                key: "translations",
-                label: "Translations",
-                children: <ContentTranslationsPanel content={content} disabled={!editableFields} />,
-              },
+              ...(KNOWLEDGE_LOCALE_UI_ENABLED
+                ? [
+                    {
+                      key: "translations",
+                      label: "Translations",
+                      children: <ContentTranslationsPanel content={content} disabled={!editableFields} />,
+                    },
+                  ]
+                : []),
               {
                 key: "versions",
                 label: "History",
@@ -600,6 +602,7 @@ export function ContentEditorPage() {
                   <ContentVersionsPanel
                     contentId={content.id}
                     onRestored={load}
+                    refreshKey={content.updatedAt}
                     canRestore={canPublish && !isArchived}
                   />
                 ),

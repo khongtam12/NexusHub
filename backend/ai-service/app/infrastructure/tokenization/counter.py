@@ -1,13 +1,25 @@
 from __future__ import annotations
 
+import logging
+import os
 from functools import lru_cache
+from hashlib import sha1, sha256
 from math import ceil
+from pathlib import Path
 
 from app.application.ports.token_counter import TokenCounterPort
 from app.config.settings import settings
 from app.domain.token_usage import TokenCount, TokenCountMethod
 from app.infrastructure.llm.types import Provider
 
+
+logger = logging.getLogger(__name__)
+
+# Match the vocabularies and content hashes in the pinned tiktoken release.
+_VOCABULARY_SHA256 = {
+    "cl100k_base": "223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7",
+    "o200k_base": "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d",
+}
 
 _PROVIDER_CHAR_RATIOS = {
     Provider.GEMINI: 3.5,
@@ -24,13 +36,32 @@ def _with_margin(tokens: int, margin_percent: float) -> int:
 def _openai_encoding(model: str):
     try:
         import tiktoken
-
-        try:
-            return tiktoken.encoding_for_model(model)
-        except KeyError:
-            return tiktoken.get_encoding("o200k_base")
+        from tiktoken.model import encoding_name_for_model
     except ImportError:
         return None
+
+    try:
+        name = encoding_name_for_model(model)
+    except KeyError:
+        name = "o200k_base"
+
+    cache_dir = os.environ.get("TIKTOKEN_CACHE_DIR")
+    expected_hash = _VOCABULARY_SHA256.get(name)
+    if not cache_dir or expected_hash is None:
+        return None
+
+    url = f"https://openaipublic.blob.core.windows.net/encodings/{name}.tiktoken"
+    cache_file = Path(cache_dir) / sha1(url.encode()).hexdigest()
+    try:
+        with cache_file.open("rb") as vocabulary:
+            valid = sha256(vocabulary.read()).hexdigest() == expected_hash
+    except OSError:
+        valid = False
+    # tiktoken downloads on missing/corrupt cache; use the existing estimate instead.
+    if not valid:
+        logger.warning("Local tokenizer vocabulary unavailable encoding=%s; using estimate", name)
+        return None
+    return tiktoken.get_encoding(name)
 
 
 class LocalTokenCounter(TokenCounterPort):

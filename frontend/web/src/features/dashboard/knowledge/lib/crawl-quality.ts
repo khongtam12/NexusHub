@@ -1,5 +1,11 @@
 import type { QualityReason } from "@/services/knowledge-content.service";
 
+/** Review-status filter value for crawled pages held back by the quality check. */
+export const QUALITY_FLAGGED_FILTER = "QUALITY_FLAGGED";
+
+/** Content list showing every crawled page that is waiting for a quality review. */
+export const QUALITY_REVIEW_HREF = "/dashboard/knowledge/contents?review=quality";
+
 interface ReasonCopy {
   label: string;
   description: string;

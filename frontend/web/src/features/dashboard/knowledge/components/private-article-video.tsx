@@ -26,13 +26,13 @@ export function PrivateArticleVideo({ contentId, assetId }: { contentId: string;
 
   if (failed) return (
     <div className="my-4 text-sm" role="status">
-      Không phát được video.{" "}
+      Couldn't play the video.{" "}
       <button type="button" className="underline" onClick={() => { retried.current = false; reload(); }}>
-        Thử lại
+        Retry
       </button>
     </div>
   );
-  if (!grant) return <p role="status">Đang chuẩn bị video…</p>;
+  if (!grant) return <p role="status">Preparing video…</p>;
 
   return (
     <video controls preload="metadata" className="my-4 w-full rounded-lg bg-black" src={grant.url}

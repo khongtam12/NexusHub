@@ -30,11 +30,11 @@ function AdminLoginForm() {
     e.preventDefault();
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      setError("Vui lòng nhập email quản trị.");
+      setError("Enter your admin email.");
       return;
     }
     if (!password) {
-      setError("Vui lòng nhập mật khẩu.");
+      setError("Enter your password.");
       return;
     }
 
@@ -51,7 +51,7 @@ function AdminLoginForm() {
       if (role !== "SUPER_ADMIN" && role !== "SUPPORT_ADMIN") {
         await authService.logout();
         setError(
-          "Tài khoản này không có quyền truy cập cổng quản trị hệ thống (chỉ dành cho SUPPORT_ADMIN và SUPER_ADMIN).",
+          "This account doesn't have access to the system admin portal (only SUPPORT_ADMIN and SUPER_ADMIN do).",
         );
         return;
       }
@@ -61,7 +61,7 @@ function AdminLoginForm() {
       const message =
         err instanceof ApiError
           ? err.message
-          : "Email hoặc mật khẩu không đúng. Vui lòng thử lại.";
+          : "Incorrect email or password. Please try again.";
       setError(message);
     } finally {
       setLoading(false);
@@ -80,10 +80,10 @@ function AdminLoginForm() {
             NexusHub Operations
           </div>
           <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8] m-0">
-            Đăng nhập quản trị
+            Admin sign-in
           </h1>
           <p className="mt-1 text-xs text-[#8B93A1] m-0">
-            Dành cho tài khoản vận hành nền tảng
+            For platform operator accounts
           </p>
         </div>
 
@@ -103,7 +103,7 @@ function AdminLoginForm() {
               type="button"
               onClick={() => setError("")}
               className="text-rose-300/70 transition-colors hover:text-rose-100 cursor-pointer"
-              aria-label="Đóng thông báo"
+              aria-label="Dismiss message"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -138,7 +138,7 @@ function AdminLoginForm() {
                   type="button"
                   tabIndex={-1}
                   onClick={() => setEmail("")}
-                  aria-label="Xóa email"
+                  aria-label="Clear email"
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#6E7685] transition-colors hover:bg-white/[0.06] hover:text-[#D1D7E0] cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -152,7 +152,7 @@ function AdminLoginForm() {
               htmlFor="admin-login-password"
               className="mb-1.5 block text-xs font-medium text-[#C8CFD9]"
             >
-              Mật khẩu
+              Password
             </label>
             <div className="relative">
               <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E7685]" />
@@ -171,7 +171,7 @@ function AdminLoginForm() {
                 type="button"
                 tabIndex={-1}
                 onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                aria-label={showPassword ? "Hide password" : "Show password"}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#6E7685] transition-colors hover:bg-white/[0.06] hover:text-[#D1D7E0] cursor-pointer"
               >
                 {showPassword ? (
@@ -188,7 +188,7 @@ function AdminLoginForm() {
             disabled={loading}
             className="mt-2 flex h-10 w-full items-center justify-center rounded-lg bg-[#F5F6F8] px-4 text-xs font-semibold text-[#0B0D12] transition-colors hover:bg-white disabled:opacity-50 cursor-pointer"
           >
-            {loading ? "Đang đăng nhập..." : "Đăng nhập"}
+            {loading ? "Signing in..." : "Sign in"}
           </button>
         </form>
       </div>

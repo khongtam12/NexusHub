@@ -91,7 +91,7 @@ export function ContentTranslationsPanel({ content, disabled }: ContentTranslati
             <Select
               options={[
                 { value: "en", label: "English (en)" },
-                { value: "vi", label: "Tiếng Việt (vi)" },
+                { value: "vi", label: "Vietnamese (vi)" },
               ]}
             />
           </Form.Item>

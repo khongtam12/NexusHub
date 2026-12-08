@@ -27,7 +27,7 @@ export function MacroBodyEditor({
   initialValue,
   onChange,
   variables,
-  placeholder = "Nhập nội dung trả lời...",
+  placeholder = "Type the reply content...",
   disabled = false,
 }: MacroBodyEditorProps) {
   const onChangeRef = useRef(onChange);
@@ -104,10 +104,10 @@ export function MacroBodyEditor({
           }}
         >
           <Button size="small" type="text" icon={<PlusOutlined />}>
-            Chèn biến
+            Insert variable
           </Button>
         </Dropdown>
-        <span className="text-[11px] text-slate-500">Link để nguyên URL, kênh chat tự nhận diện</span>
+        <span className="text-[11px] text-slate-500">Keep links as plain URLs; chat channels detect them automatically</span>
       </div>
     </div>
   );

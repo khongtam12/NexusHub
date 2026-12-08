@@ -20,19 +20,19 @@ const GLOBAL_STATUS_META: Record<
   { label: string; dot: string; badge: string; text: string }
 > = {
   HEALTHY: {
-    label: "Hoạt động tốt",
+    label: "Healthy",
     dot: "bg-emerald-400",
     badge: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
     text: "text-emerald-400",
   },
   DEGRADED: {
-    label: "Suy giảm",
+    label: "Degraded",
     dot: "bg-amber-400",
     badge: "border-amber-500/30 bg-amber-500/10 text-amber-200",
     text: "text-amber-300",
   },
   DOWN: {
-    label: "Gián đoạn",
+    label: "Outage",
     dot: "bg-rose-400",
     badge: "border-rose-500/30 bg-rose-500/10 text-rose-300",
     text: "text-rose-400",
@@ -41,23 +41,23 @@ const GLOBAL_STATUS_META: Record<
 
 const TIER_META: Record<string, { label: string; badge: string }> = {
   CRITICAL: {
-    label: "Trọng yếu",
+    label: "Critical",
     badge: "border-rose-500/30 bg-rose-500/10 text-rose-300",
   },
   IMPORTANT: {
-    label: "Quan trọng",
+    label: "Important",
     badge: "border-sky-400/25 bg-sky-500/10 text-sky-300",
   },
   SUPPORTING: {
-    label: "Hỗ trợ",
+    label: "Supporting",
     badge: "border-white/[0.1] bg-white/[0.04] text-[#9BA3B2]",
   },
 };
 
 const ITEM_STATUS_META: Record<string, { label: string; dot: string; text: string }> = {
-  UP: { label: "Đang hoạt động", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
-  DEGRADED: { label: "Suy giảm", dot: "bg-amber-400", text: "text-amber-200" },
-  DOWN: { label: "Ngừng phản hồi", dot: "bg-rose-400", text: "text-rose-300" },
+  UP: { label: "Up", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
+  DEGRADED: { label: "Degraded", dot: "bg-amber-400", text: "text-amber-200" },
+  DOWN: { label: "Not responding", dot: "bg-rose-400", text: "text-rose-300" },
 };
 
 function formatUptime(seconds: number): string {
@@ -100,7 +100,7 @@ export function AdminSystemHealthPage() {
       setLastUpdated(new Date().toLocaleTimeString("vi-VN", { hour12: false }));
     } catch (err) {
       const message =
-        err instanceof ApiError ? err.message : "Không thể kiểm tra sức khoẻ hệ thống";
+        err instanceof ApiError ? err.message : "Couldn't check system health";
       setLoadError(message);
       if (!isSilent) {
         toast.error(message);
@@ -165,14 +165,14 @@ export function AdminSystemHealthPage() {
 
   const dbColumns: TableProps<DatabaseHealthItem>["columns"] = [
     {
-      title: "Hạ tầng / Lưu trữ",
+      title: "Infrastructure / Storage",
       dataIndex: "name",
       key: "name",
       className: "whitespace-nowrap",
       render: (name: string) => <span className="text-sm font-medium text-[#F5F6F8]">{name}</span>,
     },
     {
-      title: "Cấp độ",
+      title: "Tier",
       dataIndex: "tier",
       key: "tier",
       className: "whitespace-nowrap",
@@ -188,7 +188,7 @@ export function AdminSystemHealthPage() {
       },
     },
     {
-      title: "Trạng thái",
+      title: "Status",
       dataIndex: "status",
       key: "status",
       className: "whitespace-nowrap",
@@ -203,7 +203,7 @@ export function AdminSystemHealthPage() {
       },
     },
     {
-      title: "Độ trễ",
+      title: "Latency",
       dataIndex: "latencyMs",
       key: "latencyMs",
       className: "whitespace-nowrap",
@@ -221,7 +221,7 @@ export function AdminSystemHealthPage() {
         ),
     },
     {
-      title: "Mô tả",
+      title: "Description",
       dataIndex: "details",
       key: "details",
       render: (details: string) => <span className="text-xs text-[#9BA3B2]">{details || "—"}</span>,
@@ -230,7 +230,7 @@ export function AdminSystemHealthPage() {
 
   const serviceColumns: TableProps<ServiceHealthItem>["columns"] = [
     {
-      title: "Dịch vụ",
+      title: "Service",
       dataIndex: "name",
       key: "name",
       className: "whitespace-nowrap",
@@ -239,7 +239,7 @@ export function AdminSystemHealthPage() {
       ),
     },
     {
-      title: "Địa chỉ nội bộ",
+      title: "Internal address",
       key: "endpoint",
       className: "whitespace-nowrap",
       render: (_: unknown, record) => (
@@ -249,7 +249,7 @@ export function AdminSystemHealthPage() {
       ),
     },
     {
-      title: "Cấp độ",
+      title: "Tier",
       dataIndex: "tier",
       key: "tier",
       className: "whitespace-nowrap",
@@ -265,7 +265,7 @@ export function AdminSystemHealthPage() {
       },
     },
     {
-      title: "Trạng thái",
+      title: "Status",
       dataIndex: "status",
       key: "status",
       className: "whitespace-nowrap",
@@ -280,7 +280,7 @@ export function AdminSystemHealthPage() {
       },
     },
     {
-      title: "Phản hồi",
+      title: "Response",
       dataIndex: "latencyMs",
       key: "latencyMs",
       align: "right",
@@ -305,16 +305,16 @@ export function AdminSystemHealthPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8]">Sức khoẻ hệ thống</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8]">System health</h1>
           <p className="mt-0.5 text-xs text-[#9BA3B2]">
-            Giám sát trạng thái hoạt động của các microservices, cơ sở dữ liệu và tài nguyên máy chủ
-            {lastUpdated ? ` · Cập nhật lúc ${lastUpdated}` : ""}
+            Monitor the status of microservices, databases and server resources
+            {lastUpdated ? ` · Updated at ${lastUpdated}` : ""}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-white/[0.08] bg-[#111318] px-3 py-1.5 text-xs text-[#9BA3B2]">
-            <span>Tự động quét (15s)</span>
+            <span>Auto-scan (15s)</span>
             <Switch size="small" checked={autoRefresh} onChange={setAutoRefresh} />
           </label>
 
@@ -325,7 +325,7 @@ export function AdminSystemHealthPage() {
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#F5F6F8] px-3.5 py-2 text-xs font-semibold text-[#0B0D12] transition hover:bg-white disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading || refreshing ? "animate-spin" : ""}`} />
-            Quét lại
+            Scan again
           </button>
         </div>
       </div>
@@ -335,7 +335,7 @@ export function AdminSystemHealthPage() {
         <Alert
           type="error"
           showIcon
-          title="Không thể cập nhật trạng thái hệ thống"
+          title="Couldn't update system status"
           description={loadError}
           action={
             <button
@@ -343,7 +343,7 @@ export function AdminSystemHealthPage() {
               onClick={() => void fetchHealth(false)}
               className="rounded-md border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-[#F5F6F8] hover:bg-white/[0.1]"
             >
-              Thử lại
+              Retry
             </button>
           }
         />
@@ -360,8 +360,8 @@ export function AdminSystemHealthPage() {
               <Alert
                 type="warning"
                 showIcon
-                title="Hệ thống đang hoạt động ở trạng thái suy giảm"
-                description="Một số dịch vụ hỗ trợ hoặc kết nối lưu trữ hiện chưa phản hồi. Các luồng chính vẫn đang hoạt động."
+                title="The system is running in a degraded state"
+                description="Some supporting services or storage connections aren't responding. The main flows are still working."
               />
             )}
 
@@ -369,8 +369,8 @@ export function AdminSystemHealthPage() {
               <Alert
                 type="error"
                 showIcon
-                title="Hệ thống đang bị gián đoạn"
-                description="Một hoặc nhiều thành phần trọng yếu đang ngừng phản hồi. Cần kiểm tra ngay các mục được đánh dấu đỏ bên dưới."
+                title="The system is experiencing an outage"
+                description="One or more critical components have stopped responding. Check the items marked in red below right away."
               />
             )}
 
@@ -378,7 +378,7 @@ export function AdminSystemHealthPage() {
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <div className="rounded-xl border border-white/[0.08] bg-[#111318] p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-[#9BA3B2]">Trạng thái toàn cục</span>
+                  <span className="text-xs text-[#9BA3B2]">Overall status</span>
                   {globalStatusMeta && (
                     <span
                       className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium ${globalStatusMeta.badge}`}
@@ -394,12 +394,12 @@ export function AdminSystemHealthPage() {
                   {globalStatusMeta?.label ?? "—"}
                 </div>
                 <div className="mt-1.5 text-[11px] text-[#6B7280]">
-                  {lastUpdated ? `Quét gần nhất: ${lastUpdated}` : "—"}
+                  {lastUpdated ? `Last scan: ${lastUpdated}` : "—"}
                 </div>
               </div>
 
               <div className="rounded-xl border border-white/[0.08] bg-[#111318] p-4">
-                <div className="text-xs text-[#9BA3B2]">Microservices sẵn sàng</div>
+                <div className="text-xs text-[#9BA3B2]">Microservices ready</div>
                 <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
                   <span
                     className={`text-2xl font-semibold ${
@@ -408,17 +408,17 @@ export function AdminSystemHealthPage() {
                   >
                     {servicesUpCount}
                   </span>
-                  <span className="text-xs text-[#6B7280]">/ {totalServices} đang hoạt động</span>
+                  <span className="text-xs text-[#6B7280]">/ {totalServices} up</span>
                 </div>
                 <div className="mt-1.5 text-[11px] text-[#6B7280]">
                   {serviceIssueCount === 0
-                    ? "Tất cả dịch vụ đều phản hồi"
-                    : `${serviceIssueCount} dịch vụ đang gặp sự cố`}
+                    ? "All services are responding"
+                    : `${serviceIssueCount} services have issues`}
                 </div>
               </div>
 
               <div className="rounded-xl border border-white/[0.08] bg-[#111318] p-4">
-                <div className="text-xs text-[#9BA3B2]">Cơ sở dữ liệu &amp; Hàng đợi</div>
+                <div className="text-xs text-[#9BA3B2]">Databases &amp; queues</div>
                 <div className="mt-2 flex items-baseline gap-1.5 tabular-nums">
                   <span
                     className={`text-2xl font-semibold ${
@@ -427,7 +427,7 @@ export function AdminSystemHealthPage() {
                   >
                     {dbsUpCount}
                   </span>
-                  <span className="text-xs text-[#6B7280]">/ {totalDbs} kết nối</span>
+                  <span className="text-xs text-[#6B7280]">/ {totalDbs} connections</span>
                 </div>
                 <div className="mt-1.5 truncate text-[11px] text-[#6B7280]">
                   PostgreSQL · Redis · RabbitMQ · MongoDB
@@ -435,7 +435,7 @@ export function AdminSystemHealthPage() {
               </div>
 
               <div className="rounded-xl border border-white/[0.08] bg-[#111318] p-4">
-                <div className="text-xs text-[#9BA3B2]">Thời gian chạy (Uptime)</div>
+                <div className="text-xs text-[#9BA3B2]">Uptime</div>
                 <div className="mt-2 text-2xl font-semibold tabular-nums text-[#F5F6F8]">
                   {formatUptime(health.uptimeSeconds)}
                 </div>
@@ -450,10 +450,10 @@ export function AdminSystemHealthPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-semibold text-[#F5F6F8]">
-                    Tài nguyên bộ nhớ JVM (Identity &amp; Admin)
+                    JVM memory (Identity &amp; Admin)
                   </h2>
                   <p className="mt-0.5 text-xs text-[#6B7280]">
-                    Heap đang dùng:{" "}
+                    Heap used:{" "}
                     <span className="font-medium text-[#D1D7E0]">
                       {health.jvm.heapUsedMb.toLocaleString("vi-VN")} MB
                     </span>{" "}
@@ -490,7 +490,7 @@ export function AdminSystemHealthPage() {
               <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
                 <div className="flex items-center gap-2">
                   <h2 className="text-sm font-semibold text-[#F5F6F8]">
-                    Cơ sở dữ liệu &amp; Hàng đợi
+                    Databases &amp; queues
                   </h2>
                   <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-xs text-[#9BA3B2]">
                     {dbsUpCount}/{totalDbs}
@@ -513,11 +513,11 @@ export function AdminSystemHealthPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3.5">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <h2 className="text-sm font-semibold text-[#F5F6F8]">
-                    Danh sách Microservices ({totalServices})
+                    Microservices ({totalServices})
                   </h2>
                   {avgServiceLatency != null && (
                     <span className="text-xs text-[#6B7280]">
-                      Phản hồi TB: <span className="font-mono text-[#9BA3B2]">{avgServiceLatency} ms</span>
+                      Avg response: <span className="font-mono text-[#9BA3B2]">{avgServiceLatency} ms</span>
                     </span>
                   )}
                 </div>
@@ -526,9 +526,9 @@ export function AdminSystemHealthPage() {
                   <div className="inline-flex rounded-lg border border-white/[0.08] bg-[#0B0D12] p-0.5 text-xs">
                     {(
                       [
-                        { id: "ALL", label: "Tất cả" },
-                        { id: "CRITICAL", label: "Trọng yếu" },
-                        { id: "ISSUES", label: `Đang lỗi (${serviceIssueCount})` },
+                        { id: "ALL", label: "All" },
+                        { id: "CRITICAL", label: "Critical" },
+                        { id: "ISSUES", label: `Failing (${serviceIssueCount})` },
                       ] as const
                     ).map((tab) => (
                       <button
@@ -548,7 +548,7 @@ export function AdminSystemHealthPage() {
 
                   <Input
                     prefix={<Search className="h-3.5 w-3.5 text-[#6B7280]" />}
-                    placeholder="Lọc theo tên dịch vụ..."
+                    placeholder="Filter by service name..."
                     value={serviceQuery}
                     onChange={(e) => setServiceQuery(e.target.value)}
                     allowClear
@@ -564,7 +564,7 @@ export function AdminSystemHealthPage() {
                 scroll={{ x: "max-content" }}
                 columns={serviceColumns}
                 dataSource={filteredServices}
-                locale={{ emptyText: "Không có dịch vụ nào khớp bộ lọc" }}
+                locale={{ emptyText: "No services match the filters" }}
                 rowClassName={(record) => (record.status !== "UP" ? "bg-rose-500/[0.05]" : "")}
               />
             </section>

@@ -13,9 +13,9 @@ const { TextArea } = Input;
 const { RangePicker } = DatePicker;
 
 const LEVEL_OPTIONS: { value: AnnouncementLevel; label: string }[] = [
-  { value: "INFO", label: "Thông tin — Cập nhật, tính năng mới" },
-  { value: "WARNING", label: "Cảnh báo — Sự cố hoặc gián đoạn nhẹ" },
-  { value: "CRITICAL", label: "Khẩn cấp — Bảo trì toàn hệ thống" },
+  { value: "INFO", label: "Info — Updates, new features" },
+  { value: "WARNING", label: "Warning — Incident or minor disruption" },
+  { value: "CRITICAL", label: "Critical — System-wide maintenance" },
 ];
 
 const PREVIEW_STYLES: Record<
@@ -26,19 +26,19 @@ const PREVIEW_STYLES: Record<
     container: "border-sky-500/30 bg-sky-500/[0.08]",
     dot: "bg-sky-400",
     badge: "text-sky-300",
-    label: "Thông tin",
+    label: "Info",
   },
   WARNING: {
     container: "border-amber-500/30 bg-amber-500/[0.08]",
     dot: "bg-amber-400",
     badge: "text-amber-200",
-    label: "Cảnh báo",
+    label: "Warning",
   },
   CRITICAL: {
     container: "border-rose-500/30 bg-rose-500/[0.08]",
     dot: "bg-rose-400",
     badge: "text-rose-300",
-    label: "Khẩn cấp",
+    label: "Critical",
   },
 };
 
@@ -139,10 +139,10 @@ export function AnnouncementFormModal({
       <div className="p-6">
         <div className="mb-5">
           <h3 className="text-base font-semibold text-[#F5F6F8]">
-            {editingItem ? "Chỉnh sửa thông báo hệ thống" : "Đăng thông báo hệ thống mới"}
+            {editingItem ? "Edit system announcement" : "New system announcement"}
           </h3>
           <p className="mt-1 text-xs text-[#9BA3B2]">
-            Banner sẽ hiển thị tới các workspace đang hoạt động trong khung thời gian cấu hình.
+            The banner is shown to active workspaces during the configured time window.
           </p>
         </div>
 
@@ -155,18 +155,18 @@ export function AnnouncementFormModal({
                 {previewStyle.label}
               </span>
               <span className="text-xs font-semibold text-[#F5F6F8]">
-                {watchedTitle?.trim() || "Tiêu đề thông báo xem trước"}
+                {watchedTitle?.trim() || "Announcement title preview"}
               </span>
             </div>
             {(previewStart || previewEnd) && (
               <span className="text-[11px] text-[#9BA3B2]">
-                {previewStart ? previewStart.format("DD/MM HH:mm") : "Ngay lập tức"}
+                {previewStart ? previewStart.format("DD/MM HH:mm") : "Immediately"}
                 {previewEnd ? ` → ${previewEnd.format("DD/MM HH:mm")}` : ""}
               </span>
             )}
           </div>
           <p className="mt-1 text-xs text-[#D1D7E0]">
-            {watchedContent?.trim() || "Nội dung chi tiết thông báo sẽ hiển thị tại đây..."}
+            {watchedContent?.trim() || "The announcement details will appear here..."}
           </p>
         </div>
 
@@ -175,22 +175,22 @@ export function AnnouncementFormModal({
             name="title"
             label={
               <span className="text-xs font-medium text-[#D1D7E0]">
-                Tiêu đề <span className="text-rose-400">*</span>
+                Title <span className="text-rose-400">*</span>
               </span>
             }
-            rules={[{ required: true, whitespace: true, message: "Vui lòng nhập tiêu đề" }]}
+            rules={[{ required: true, whitespace: true, message: "Enter a title" }]}
           >
-            <Input placeholder="Ví dụ: Bảo trì nâng cấp hệ thống AI" />
+            <Input placeholder="Example: AI system upgrade maintenance" />
           </Form.Item>
 
           <Form.Item
             name="level"
             label={
               <span className="text-xs font-medium text-[#D1D7E0]">
-                Mức độ <span className="text-rose-400">*</span>
+                Severity <span className="text-rose-400">*</span>
               </span>
             }
-            rules={[{ required: true, message: "Vui lòng chọn mức độ" }]}
+            rules={[{ required: true, message: "Choose a severity" }]}
           >
             <Select options={LEVEL_OPTIONS} />
           </Form.Item>
@@ -199,14 +199,14 @@ export function AnnouncementFormModal({
             name="content"
             label={
               <span className="text-xs font-medium text-[#D1D7E0]">
-                Nội dung chi tiết <span className="text-rose-400">*</span>
+                Details <span className="text-rose-400">*</span>
               </span>
             }
-            rules={[{ required: true, whitespace: true, message: "Vui lòng nhập nội dung" }]}
+            rules={[{ required: true, whitespace: true, message: "Enter the details" }]}
           >
             <TextArea
               rows={3}
-              placeholder="Mô tả thời gian dự kiến, phạm vi ảnh hưởng hoặc hướng dẫn cho người dùng..."
+              placeholder="Describe the expected timing, affected areas or instructions for users..."
             />
           </Form.Item>
 
@@ -214,7 +214,7 @@ export function AnnouncementFormModal({
             name="dateRange"
             label={
               <span className="text-xs font-medium text-[#D1D7E0]">
-                Khung thời gian hiển thị (để trống nếu muốn hiển thị liên tục)
+                Display window (leave empty to always show)
               </span>
             }
           >
@@ -223,14 +223,14 @@ export function AnnouncementFormModal({
               format="DD/MM/YYYY HH:mm"
               allowEmpty={[true, true]}
               className="!w-full"
-              placeholder={["Thời điểm bắt đầu", "Thời điểm kết thúc"]}
+              placeholder={["Start time", "End time"]}
             />
           </Form.Item>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
             <Form.Item
               name="active"
-              label={<span className="text-xs font-medium text-[#D1D7E0]">Kích hoạt</span>}
+              label={<span className="text-xs font-medium text-[#D1D7E0]">Active</span>}
               valuePropName="checked"
               className="!mb-0 sm:col-span-3"
             >
@@ -241,12 +241,12 @@ export function AnnouncementFormModal({
               name="reason"
               label={
                 <span className="text-xs font-medium text-[#D1D7E0]">
-                  Lý do cập nhật (ghi nhật ký quản trị)
+                  Reason for update (written to the admin log)
                 </span>
               }
               className="!mb-0 sm:col-span-9"
             >
-              <Input placeholder="Ví dụ: Thông báo lịch bảo trì định kỳ cuối tuần" />
+              <Input placeholder="Example: Announce the regular weekend maintenance window" />
             </Form.Item>
           </div>
 
@@ -257,7 +257,7 @@ export function AnnouncementFormModal({
               disabled={submitting}
               className="rounded-lg border border-white/[0.1] bg-transparent px-4 py-2 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.05] disabled:opacity-50"
             >
-              Huỷ
+              Cancel
             </button>
             <button
               type="button"
@@ -265,7 +265,7 @@ export function AnnouncementFormModal({
               disabled={submitting}
               className="rounded-lg bg-[#F5F6F8] px-4 py-2 text-xs font-semibold text-[#0B0D12] transition hover:bg-white disabled:opacity-50"
             >
-              {submitting ? "Đang lưu..." : editingItem ? "Lưu thay đổi" : "Đăng thông báo"}
+              {submitting ? "Saving..." : editingItem ? "Save changes" : "Publish announcement"}
             </button>
           </div>
         </Form>
