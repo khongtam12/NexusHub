@@ -10,9 +10,12 @@ import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.service.ChannelService;
 import iuh.fit.channelservice.service.TenantStatusGuard;
 import iuh.fit.channelservice.service.WidgetPublicService;
+import iuh.fit.channelservice.service.WidgetWriteRateLimiter;
+import iuh.fit.channelservice.service.WidgetWriteRateLimiter.Operation;
 import iuh.fit.channelservice.util.WidgetOriginPolicy;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.CacheControl;
@@ -33,22 +36,18 @@ public class WidgetPublicController {
     private final WidgetPublicService widgetPublicService;
     private final TenantStatusGuard tenantStatusGuard;
     private final WorkspaceClient workspaceClient;
+    private final WidgetWriteRateLimiter writeRateLimiter;
 
-    public WidgetPublicController(ChannelService channelService,
-            WidgetPublicService widgetPublicService,
-            TenantStatusGuard tenantStatusGuard) {
-        this(channelService, widgetPublicService, tenantStatusGuard, null);
-    }
-
-    @Autowired
     public WidgetPublicController(ChannelService channelService,
             WidgetPublicService widgetPublicService,
             TenantStatusGuard tenantStatusGuard,
-            WorkspaceClient workspaceClient) {
+            WorkspaceClient workspaceClient,
+            WidgetWriteRateLimiter writeRateLimiter) {
         this.channelService = channelService;
         this.widgetPublicService = widgetPublicService;
         this.tenantStatusGuard = tenantStatusGuard;
         this.workspaceClient = workspaceClient;
+        this.writeRateLimiter = writeRateLimiter;
     }
 
     private static final String ORIGIN_HEADER = "Origin";
@@ -89,7 +88,7 @@ public class WidgetPublicController {
         }
         configWithFlags.put("showAttribution", showAttribution);
         channel.setConfig(configWithFlags);
-        return ResponseEntity.ok(channel);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(channel);
     }
 
     @PostMapping("/session/{channelId}")
@@ -101,7 +100,7 @@ public class WidgetPublicController {
         }
         try {
             var session = widgetPublicService.createVisitorSession(channelId);
-            return ResponseEntity.ok(Map.of(
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of(
                     "guestId", session.guestId(),
                     "visitorToken", session.visitorToken(),
                     "expiresAt", session.expiresAt()));
@@ -130,6 +129,8 @@ public class WidgetPublicController {
             request.setVisitorToken(visitorTokenHeader);
         }
         var access = widgetPublicService.access(request.getChannelId(), origin, request.getGuestId(), request.getVisitorToken(), session);
+        var limited = checkWriteQuota(Operation.MESSAGE, request.getChannelId(), request.getGuestId());
+        if (limited != null) return limited;
         try {
             WidgetMessageResponse response = widgetPublicService.processWidgetMessage(request, access);
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
@@ -169,18 +170,24 @@ public class WidgetPublicController {
             @RequestHeader("X-Widget-Visitor-Token") String visitor,
             @RequestHeader(value = "X-Widget-Session", required = false) UUID session) {
         var access = widgetPublicService.access(channelId, origin, guestId, visitor, session);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("ticket", widgetPublicService.socketTicket(channelId, access)));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+                Map.of("ticket", widgetPublicService.socketTicket(channelId, origin, access)));
     }
 
     @PostMapping("/messages/{messageId}/reactions")
-    public ResponseEntity<?> toggleReaction(@PathVariable String messageId, @RequestBody Map<String, Object> request) {
-        try {
-            Object response = widgetPublicService.toggleReaction(messageId, request);
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            return internalError("toggle widget reaction", e);
-        }
+    public ResponseEntity<?> toggleReaction(@PathVariable String messageId,
+            @RequestParam String channelId, @RequestParam String guestId,
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin,
+            @RequestHeader("X-Widget-Visitor-Token") String visitor,
+            @RequestHeader(value = "X-Widget-Session", required = false) UUID session,
+            @RequestBody WidgetReaction request) {
+        var access = widgetPublicService.access(channelId, origin, guestId, visitor, session);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(widgetPublicService.toggleReaction(channelId, access, messageId, request.emoji()));
     }
+
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
+    public record WidgetReaction(String emoji) {}
 
     @GetMapping("/messages/{messageId}/media/{assetId}")
     public ResponseEntity<?> getKnowledgeMedia(
@@ -198,6 +205,8 @@ public class WidgetPublicController {
                     .contentType(MediaType.parseMediaType(media.contentType()))
                     .cacheControl(CacheControl.noStore())
                     .body(media.bytes());
+        } catch (org.springframework.web.server.ResponseStatusException e) {
+            throw e;
         } catch (IllegalStateException | IllegalArgumentException e) {
             return publicError(HttpStatus.NOT_FOUND, "WIDGET_MEDIA_NOT_FOUND", "The requested media is unavailable.");
         } catch (Exception e) {
@@ -221,6 +230,8 @@ public class WidgetPublicController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
         }
         var access = widgetPublicService.access(channelId, origin, guestId, visitor, session);
+        var limited = checkWriteQuota(Operation.ATTACHMENT, channelId, guestId);
+        if (limited != null) return limited;
         try {
             var response = widgetPublicService.uploadAttachment(channelId, access, file.getOriginalFilename(),
                     file.getContentType(), file.getBytes());
@@ -263,14 +274,7 @@ public class WidgetPublicController {
         if (!widgetPublicService.isOriginAllowed(request.getChannelId(), origin)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
         }
-        try {
-            Map<String, Object> response = widgetPublicService.generateWidgetPresignedUrl(request);
-            return ResponseEntity.ok(response);
-        } catch (IllegalStateException | IllegalArgumentException e) {
-            return publicError(HttpStatus.BAD_REQUEST, "WIDGET_UPLOAD_REJECTED", "The upload request is invalid.");
-        } catch (Exception e) {
-            return internalError("create widget upload URL", e);
-        }
+        return publicError(HttpStatus.GONE, "WIDGET_UPLOAD_RETIRED", "Use the widget attachments endpoint.");
     }
 
     private ResponseEntity<Map<String, String>> internalError(String operation, Exception error) {
@@ -280,6 +284,21 @@ public class WidgetPublicController {
                 "code", "INTERNAL_ERROR",
                 "message", "An unexpected error occurred. Please try again.",
                 "traceId", traceId));
+    }
+
+    private ResponseEntity<?> checkWriteQuota(Operation operation, String channelId, String verifiedGuestId) {
+        try {
+            long retry = writeRateLimiter.retryAfterSeconds(operation, channelId, verifiedGuestId);
+            if (retry == 0) return null;
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .cacheControl(CacheControl.noStore())
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(retry))
+                    .body(Map.of("code", "RATE_LIMIT_EXCEEDED", "message", "Please wait before trying again.",
+                            "traceId", UUID.randomUUID().toString()));
+        } catch (DataAccessException | IllegalStateException e) {
+            log.warn("Widget write rate limit unavailable operation={} error={}", operation, e.getClass().getSimpleName());
+            return publicError(HttpStatus.SERVICE_UNAVAILABLE, "RATE_LIMIT_UNAVAILABLE", "Please try again shortly.");
+        }
     }
 
     private ResponseEntity<Map<String, String>> publicError(HttpStatus status, String code, String message) {

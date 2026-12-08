@@ -1,0 +1,106 @@
+{
+  "info": {
+    "name": "NexusHub Gateway Rate Limit (local)",
+    "description": "Run all requests in order with a single iteration and zero delay. Use the local test limits auth=1,8,8 and otp=1,8,8. Wait at least 8 seconds since the last matching request before each run. Invalid request bodies avoid login and email delivery.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" }
+  ],
+  "auth": { "type": "noauth" },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const name = pm.info.requestName;",
+          "const headers = pm.response.headers;",
+          "const remaining = headers.get('X-RateLimit-Remaining');",
+          "if (name.endsWith('[allowed]')) {",
+          "  pm.test('Gateway allows request and Identity rejects invalid payload', () => {",
+          "    pm.response.to.have.status(400);",
+          "    pm.expect(remaining).to.eql('0');",
+          "    pm.expect(headers.has('Retry-After')).to.eql(false);",
+          "  });",
+          "} else if (name.endsWith('[limited]')) {",
+          "  pm.test('Gateway returns 429 with a retry delay', () => {",
+          "    pm.response.to.have.status(429);",
+          "    pm.expect(remaining).to.eql('0');",
+          "    pm.expect(headers.get('Retry-After')).to.match(/^[1-9][0-9]*$/);",
+          "    pm.expect(headers.get('Cache-Control')).to.include('no-store');",
+          "  });",
+          "  pm.test('Gateway returns its rate-limit error envelope', () => {",
+          "    const body = pm.response.json();",
+          "    pm.expect(body.code).to.eql('RATE_LIMIT_EXCEEDED');",
+          "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+          "    pm.expect(body.traceId).to.be.a('string').and.not.empty;",
+          "    pm.expect(headers.get('X-Trace-Id')).to.eql(body.traceId);",
+          "  });",
+          "} else {",
+          "  pm.test('Request is rejected by authentication, not by rate limiting', () => {",
+          "    pm.response.to.have.status(401);",
+          "    pm.expect(headers.has('X-RateLimit-Remaining')).to.eql(false);",
+          "  });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Login first request [allowed]",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/api/v1/auth/login"
+      }
+    },
+    {
+      "name": "02 Login second request [limited]",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/api/v1/auth/login"
+      }
+    },
+    {
+      "name": "03 Forgot password first request [allowed]",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/api/v1/auth/forgot-password"
+      }
+    },
+    {
+      "name": "04 Resend OTP shares forgot password bucket [limited]",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/api/v1/auth/resend-otp"
+      }
+    },
+    {
+      "name": "05 Fin AI read without session [unauthenticated]",
+      "protocolProfileBehavior": { "disableCookies": true },
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/fin-ai/deployment"
+      }
+    },
+    {
+      "name": "06 Fin AI preview without session [unauthenticated]",
+      "protocolProfileBehavior": { "disableCookies": true },
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{}" },
+        "url": "{{baseUrl}}/api/v1/fin-ai/test-lab/runs"
+      }
+    }
+  ]
+}

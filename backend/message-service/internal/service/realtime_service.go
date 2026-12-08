@@ -116,10 +116,27 @@ func (s *RealtimeService) BroadcastConversationUpdated(conversationID, workspace
 		Data:        data,
 	}
 
-	s.hub.Broadcast("conversation:"+conversationID, event)
-
+	topic := "conversation:" + conversationID
+	s.hub.BroadcastStaffOnly(topic, event)
 	if workspaceID != "" {
-		s.hub.Broadcast("workspace:"+workspaceID+":conversations", event)
+		s.hub.BroadcastStaffOnly("workspace:"+workspaceID+":conversations", event)
+	}
+
+	// Guests share the conversation room, but only need to know if Fin can handle it.
+	switch data["eventName"] {
+	case "assignee.changed", "status.changed", "conversation.inbox_changed":
+		status, _ := data["status"].(string)
+		switch status {
+		case "BOT_HANDLED", "AGENT_HANDLED", "PENDING_AGENT", "RESOLVED", "SPAM":
+			assignee, _ := data["assignedAgentId"].(string)
+			s.hub.Broadcast(topic, dto.RealtimeEvent{
+				Type:      "conversation.ai_availability",
+				Scope:     "conversation",
+				ScopeID:   conversationID,
+				Timestamp: event.Timestamp,
+				Data:      map[string]any{"botHandling": status == "BOT_HANDLED" && assignee == ""},
+			})
+		}
 	}
 }
 func (s *RealtimeService) BroadcastReactionUpdated(msgID, conversationID string, reactions []domain.Reaction) {

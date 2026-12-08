@@ -1,0 +1,1 @@
+NexusHub local Widget attachment rate-limit test fixture.

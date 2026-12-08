@@ -40,6 +40,9 @@ public class SecurityConfig {
         @Value("${app.cors.allowed-origins}")
         private String allowedOrigins;
 
+        @Value("${GATEWAY_WIDGET_CORS_ENABLED:false}")
+        private boolean widgetCorsEnabled;
+
         @Autowired
         private ReactiveStringRedisTemplate redisTemplate;
 
@@ -201,13 +204,42 @@ public class SecurityConfig {
                                 .toList());
                 config.setAllowedMethods(List.of("*"));
                 config.setAllowedHeaders(List.of("*"));
-                config.setExposedHeaders(List.of("Set-Cookie", "Authorization"));
+                config.setExposedHeaders(List.of("Set-Cookie", "Authorization", "Retry-After", "X-RateLimit-Remaining"));
                 config.setAllowCredentials(true);
                 config.setMaxAge(Duration.ofMinutes(10));
 
                 UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+                if (widgetCorsEnabled) {
+                        String prefix = "/api/v1/public/widget";
+                        CorsConfiguration widgetRead = widgetCors("GET");
+                        CorsConfiguration widgetWrite = widgetCors("POST");
+                        source.registerCorsConfiguration(prefix + "/messages/*/reactions", widgetWrite);
+                        source.registerCorsConfiguration(prefix + "/messages/*/attachment-urls", widgetRead);
+                        source.registerCorsConfiguration(prefix + "/messages/*/media/*", widgetRead);
+                        source.registerCorsConfiguration(prefix + "/messages/*/*", widgetRead);
+                        source.registerCorsConfiguration(prefix + "/config/*", widgetRead);
+                        source.registerCorsConfiguration(prefix + "/session/*", widgetWrite);
+                        source.registerCorsConfiguration(prefix + "/identity/*", widgetWrite);
+                        source.registerCorsConfiguration(prefix + "/identity/*/logout", widgetWrite);
+                        source.registerCorsConfiguration(prefix + "/socket-ticket/*/*", widgetWrite);
+                        source.registerCorsConfiguration(prefix + "/attachments", widgetWrite);
+                        source.registerCorsConfiguration(prefix + "/messages", widgetWrite);
+                        // WebSocket Origin is enforced by the one-use guest ticket in message-service.
+                        source.registerCorsConfiguration("/ws/guest", widgetRead);
+                }
                 source.registerCorsConfiguration("/**", config);
                 return source;
+        }
+
+        private static CorsConfiguration widgetCors(String method) {
+                CorsConfiguration config = new CorsConfiguration();
+                config.setAllowedOrigins(List.of("*"));
+                config.setAllowCredentials(false);
+                config.setAllowedMethods(List.of(method, "OPTIONS"));
+                config.setAllowedHeaders(List.of("Content-Type", "X-Widget-Visitor-Token", "X-Widget-Session"));
+                config.setExposedHeaders(List.of("Retry-After"));
+                config.setMaxAge(Duration.ofMinutes(10));
+                return config;
         }
 
         @Bean

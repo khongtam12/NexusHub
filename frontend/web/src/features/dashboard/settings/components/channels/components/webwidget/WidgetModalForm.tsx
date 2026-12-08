@@ -5,6 +5,7 @@ import { Sparkles, X, Upload, Loader2, Inbox, Globe } from "lucide-react";
 import { storageService } from "@/services/storage.service";
 import { toast } from "@/components/ui/toast";
 import { WidgetLivePreview } from "./WidgetLivePreview";
+import { normalizeWidgetOrigins } from "./widget-origins";
 import { useAuthStore } from "@/stores/auth-store";
 import {
   conversationService,
@@ -87,6 +88,7 @@ export function WidgetModalForm({
   const [errors, setErrors] = useState<{
     displayName?: string;
     title?: string;
+    domain?: string;
   }>({});
   useEffect(() => {
     if (tenantId && isOpen) {
@@ -116,7 +118,13 @@ export function WidgetModalForm({
   };
 
   const handleSubmit = async () => {
-    const newErrors: { displayName?: string; title?: string } = {};
+    const newErrors: { displayName?: string; title?: string; domain?: string } = {};
+    const cleanDomain = normalizeWidgetOrigins(domain);
+    if (cleanDomain === null) {
+      newErrors.domain = "Enter valid HTTP or HTTPS website addresses, separated by commas.";
+    } else {
+      setDomain(cleanDomain);
+    }
 
     if (!displayName.trim()) {
       newErrors.displayName = "Please enter an internal channel name.";
@@ -126,9 +134,9 @@ export function WidgetModalForm({
       newErrors.title = "Please enter a chat window title.";
     }
 
-    if (Object.keys(newErrors).length > 0) {
+    if (cleanDomain === null || Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
-      toast.warning("Please fill in all required fields.");
+      toast.warning("Please check the highlighted fields.");
       return;
     }
 
@@ -136,18 +144,6 @@ export function WidgetModalForm({
     setIsSaving(true);
 
     try {
-      const cleanDomain = domain
-        .split(",")
-        .map((d) =>
-          d
-            .trim()
-            .replace(/^(https?:\/\/)?(www\.)?/, "")
-            .split("/")[0]
-            .toLowerCase(),
-        )
-        .filter(Boolean)
-        .join(", ");
-
       let finalLogoUrl = logoUrl;
 
       if (logoFile) {
@@ -170,9 +166,9 @@ export function WidgetModalForm({
       });
 
       onClose();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Failed to save channel:", err);
-      toast.error(err.message || "Failed to save channel. Please try again.");
+      toast.error(err instanceof Error && err.message ? err.message : "Failed to save channel. Please try again.");
     } finally {
       setIsSaving(false);
     }
@@ -230,18 +226,28 @@ export function WidgetModalForm({
           <div>
             <label className="text-xs text-slate-400 block mb-1 flex items-center gap-1 font-medium">
               <Globe className="w-3.5 h-3.5 text-orange-400" />
-              <span>Allowed Website Domains (comma-separated)</span>
+              <span>Allowed website origins (comma-separated) *</span>
             </label>
             <input
               type="text"
-              placeholder="mycompany.com, shop.mycompany.com"
+              placeholder="https://shop.mycompany.com, http://localhost:3001"
               value={domain}
-              onChange={(e) => setDomain(e.target.value)}
+              onChange={(e) => {
+                setDomain(e.target.value);
+                if (errors.domain) setErrors((prev) => ({ ...prev, domain: undefined }));
+              }}
+              onBlur={(e) => {
+                const cleanDomain = normalizeWidgetOrigins(e.currentTarget.value);
+                if (cleanDomain !== null) setDomain(cleanDomain);
+              }}
+              aria-invalid={Boolean(errors.domain)}
               className="w-full bg-[#090a0d] border border-slate-800 rounded-xl p-2.5 text-xs text-white outline-none focus:border-orange-500 font-mono"
             />
             <p className="text-[11px] text-slate-500 mt-1">
-              All listed domains will be saved and verified automatically.
+              Paste full website URLs and separate them with commas. We keep only the scheme, host, and port.
+              This allows all pages on that origin. List www and non-www separately.
             </p>
+            {errors.domain && <p className="text-[11px] text-rose-400 mt-1">{errors.domain}</p>}
           </div>
           {/* Target team inbox */}
           <div>

@@ -15,17 +15,18 @@ class WidgetOriginPolicyTest {
             Map.of("enforceDomain", true, "domain", "shop.example.com, Other.Example.org");
 
     @Test
-    void anyOriginPassesWhenEnforcementIsOff() {
-        assertThat(WidgetOriginPolicy.isAllowed(Map.of("domain", "shop.example.com"), "https://evil.test")).isTrue();
-        assertThat(WidgetOriginPolicy.isAllowed(Map.of("enforceDomain", false), null)).isTrue();
-        assertThat(WidgetOriginPolicy.isAllowed(null, null)).isTrue();
+    void configuredDomainIsRequiredRegardlessOfLegacyFlag() {
+        var config = Map.<String, Object>of("domain", "shop.example.com", "enforceDomain", false);
+        assertThat(WidgetOriginPolicy.isAllowed(config, "https://evil.test")).isFalse();
+        assertThat(WidgetOriginPolicy.isAllowed(config, "https://shop.example.com")).isTrue();
+        assertThat(WidgetOriginPolicy.isAllowed(Map.of("enforceDomain", false), null)).isFalse();
+        assertThat(WidgetOriginPolicy.isAllowed(null, null)).isFalse();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {
             "https://shop.example.com",
-            "http://shop.example.com:8443",
-            "https://www.shop.example.com",
+            "https://shop.example.com:443",
             "https://SHOP.example.com",
             "https://other.example.org"
     })
@@ -41,7 +42,11 @@ class WidgetOriginPolicyTest {
             "https://evil.test",
             "https://shop.example.com.evil.test",
             "https://evilshop.example.com",
-            "https://sub.shop.example.com"
+            "https://sub.shop.example.com",
+            "https://www.shop.example.com",
+            "http://shop.example.com",
+            "https://shop.example.com:8443",
+            "https://shop.example.com/path"
     })
     void otherOriginsAreRejected(String origin) {
         assertThat(WidgetOriginPolicy.isAllowed(ENFORCED, origin)).isFalse();
@@ -53,8 +58,12 @@ class WidgetOriginPolicyTest {
     }
 
     @Test
-    void readsEnforcementStoredAsText() {
-        assertThat(WidgetOriginPolicy.isEnforced(Map.of("enforceDomain", "true"))).isTrue();
+    void supportsExistingLocalConfigurationAndExplicitPorts() {
+        var config = Map.<String, Object>of("domain", "localhost:3001, https://www.shop.example.com:8443");
+        assertThat(WidgetOriginPolicy.isAllowed(config, "http://localhost:3001")).isTrue();
+        assertThat(WidgetOriginPolicy.isAllowed(config, "https://www.shop.example.com:8443")).isTrue();
+        assertThat(WidgetOriginPolicy.isAllowed(config, "http://localhost:3000")).isFalse();
+        assertThat(WidgetOriginPolicy.isAllowed(config, "https://localhost:3001")).isFalse();
     }
 
     @Test

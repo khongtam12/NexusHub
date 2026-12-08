@@ -579,6 +579,7 @@ class ChannelServiceTest {
     void taoKenhWidget_clientTuGuiDauVanTay_thiKhongLuu() {
         Map<String, Object> config = new HashMap<>();
         config.put(ChannelConfigPolicies.IDENTITY_FINGERPRINT, "van-tay-gia");
+        config.put("domain", "https://shop.example.com");
         when(tenantChannelRepository.save(any(TenantChannel.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         channelService.createChannel(CreateChannelRequest.builder()
@@ -846,6 +847,7 @@ class ChannelServiceTest {
                 .tenantId("tenant-client-tu-dat")
                 .channelType(ChannelType.WEB_WIDGET)
                 .displayName("Widget")
+                .domain("https://shop.example.com")
                 .build();
         when(tenantChannelRepository.save(any(TenantChannel.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -1127,7 +1129,7 @@ class ChannelServiceTest {
         channelService.createChannel(CreateChannelRequest.builder()
                 .channelType(ChannelType.WEB_WIDGET)
                 .displayName("Widget")
-                .config(Map.of("color", "#fff"))
+                .config(Map.of("color", "#fff", "domain", "https://shop.example.com"))
                 .build(), TENANT_ID);
 
         verify(tenantChannelRepository).save(any(TenantChannel.class));
@@ -1332,11 +1334,11 @@ class ChannelServiceTest {
     }
 
     @Test
-    void updateChannel_khongChoBatGioiHanDomainKhiChuaKhaiBao() {
+    void updateChannel_khongChoKichHoatWidgetKhiChuaKhaiBaoDomain() {
         TenantChannel widget = channel("widget-1", ChannelType.WEB_WIDGET);
         when(tenantChannelRepository.findById("widget-1")).thenReturn(Optional.of(widget));
         UpdateChannelRequest request = new UpdateChannelRequest();
-        request.setConfig(Map.of("enforceDomain", true));
+        request.setIsActive(true);
 
         assertThatThrownBy(() -> channelService.updateChannel("widget-1", request, TENANT_ID))
                 .isInstanceOf(IllegalArgumentException.class);

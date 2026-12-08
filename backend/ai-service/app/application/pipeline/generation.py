@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from app.application.ports.pipeline import get_pipeline_dependencies
 from app.application.pipeline.context_compiler import (
@@ -35,6 +36,18 @@ _RESPONSE_SCHEMA = {
     "required": ["draft_sentences"],
     "additionalProperties": False,
 }
+
+# The generator occasionally repeats its structured citations at the end of text.
+_TRAILING_CITATIONS = re.compile(r"(?:[ \t]*\[c[1-9][0-9]*\])+[ \t]*(?=[.!?…]?\s*\Z)")
+_CITATION_LABEL = re.compile(r"\[(c[1-9][0-9]*)\]")
+
+
+def _strip_trailing_citations(text: str, cited_labels: list[str]) -> str:
+    match = _TRAILING_CITATIONS.search(text)
+    if match and set(_CITATION_LABEL.findall(match.group())) <= set(cited_labels):
+        # Citation IDs stay in the structured field; only remove their duplicate in prose.
+        return (text[:match.start()] + text[match.end():]).rstrip()
+    return text
 
 
 def _compile(data: DraftGenerationInput) -> CompiledContext:
@@ -84,15 +97,16 @@ async def run(data: DraftGenerationInput) -> DraftGenerationOutput:
         "actual_output_tokens": llm_response.output_tokens,
     })
     parsed = json.loads(llm_response.text)
-    sentences = [
-        DraftSentence(
-            text=s["text"],
-            cited_chunk_ids=[
-                compiled.chunk_labels[label]
-                for label in s.get("cited_chunk_ids") or []
-                if label in compiled.chunk_labels
-            ],
-        )
-        for s in parsed.get("draft_sentences", [])
-    ]
+    sentences: list[DraftSentence] = []
+    for s in parsed.get("draft_sentences", []):
+        cited_labels = [
+            label for label in s.get("cited_chunk_ids") or []
+            if label in compiled.chunk_labels
+        ]
+        text = _strip_trailing_citations(s["text"], cited_labels)
+        if text.strip():
+            sentences.append(DraftSentence(
+                text=text,
+                cited_chunk_ids=[compiled.chunk_labels[label] for label in cited_labels],
+            ))
     return DraftGenerationOutput(draft_sentences=sentences, context_metadata=actual_metadata)
