@@ -23,11 +23,15 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
 public class KnowledgeFolderService {
     private static final int MAX_DEPTH = 10;
+    static final int MAX_DESCRIPTION_LENGTH = 200;
+    /** Icon keys are chosen from the web app's list; only their shape is checked here. */
+    private static final Pattern ICON_KEY = Pattern.compile("[a-z0-9-]{1,40}");
 
     private final KnowledgeFolderRepository folderRepository;
     private final KnowledgeContentRepository contentRepository;
@@ -61,6 +65,8 @@ public class KnowledgeFolderService {
                 .tenantId(tenantId)
                 .parent(parent)
                 .name(request.getName())
+                .description(normalizeDescription(request.getDescription()))
+                .icon(normalizeIcon(request.getIcon()))
                 .sortOrder(request.getSortOrder() != null ? request.getSortOrder() : 0)
                 .depth(depth)
                 .createdBy(userId)
@@ -88,6 +94,13 @@ public class KnowledgeFolderService {
         }
         if (request.getSortOrder() != null) {
             folder.setSortOrder(request.getSortOrder());
+        }
+        // null leaves a field as it is; an empty string clears it.
+        if (request.getDescription() != null) {
+            folder.setDescription(normalizeDescription(request.getDescription()));
+        }
+        if (request.getIcon() != null) {
+            folder.setIcon(normalizeIcon(request.getIcon()));
         }
         return mapper.toFolderResponse(folderRepository.save(folder));
     }
@@ -212,5 +225,28 @@ public class KnowledgeFolderService {
             queue.addAll(folderRepository.findByTenantIdAndParentId(tenantId, current.getId()));
         }
         return result;
+    }
+
+    static String normalizeDescription(String description) {
+        if (description == null || description.isBlank()) {
+            return null;
+        }
+        String trimmed = description.trim().replaceAll("\\s+", " ");
+        if (trimmed.length() > MAX_DESCRIPTION_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Description must be at most " + MAX_DESCRIPTION_LENGTH + " characters");
+        }
+        return trimmed;
+    }
+
+    static String normalizeIcon(String icon) {
+        if (icon == null || icon.isBlank()) {
+            return null;
+        }
+        String trimmed = icon.trim();
+        if (!ICON_KEY.matcher(trimmed).matches()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid icon");
+        }
+        return trimmed;
     }
 }

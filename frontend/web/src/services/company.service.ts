@@ -32,6 +32,8 @@ export interface UpdateCompanyRequest {
 
 export interface ListCompaniesParams {
   q?: string;
+  /** Companies created within the last N days (server clock). */
+  createdWithinDays?: number;
   page?: number;
   size?: number;
 }
@@ -40,6 +42,7 @@ class CompanyService {
   async listCompanies(params: ListCompaniesParams = {}): Promise<PageResponse<CompanyResponse>> {
     const query = new URLSearchParams();
     if (params.q) query.append("q", params.q);
+    if (params.createdWithinDays !== undefined) query.append("createdWithinDays", String(params.createdWithinDays));
     if (params.page !== undefined) query.append("page", String(params.page));
     if (params.size !== undefined) query.append("size", String(params.size));
 

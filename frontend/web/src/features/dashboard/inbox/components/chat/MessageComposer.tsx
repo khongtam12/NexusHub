@@ -446,7 +446,7 @@ export function MessageComposer({
               onMouseDown={(e) => e.preventDefault()}
               onClick={openMacroPicker}
               className="h-7 px-2 rounded-lg text-slate-400 hover:text-sky-400 hover:bg-white/10 flex items-center justify-center gap-1 text-xs transition cursor-pointer"
-              title="Chèn macro (gõ / trong ô soạn tin)"
+              title="Insert macro (type / in the composer)"
             >
               <span className="font-mono font-bold">/</span>
               <span className="text-[11px] font-medium hidden sm:inline">Macro</span>

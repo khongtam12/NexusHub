@@ -25,6 +25,7 @@ from app.application.knowledge.ingestion.multimodal import (
     append_image_context,
     image_context_from_content,
     media_references_for_section,
+    prepare_pdf_text_for_index,
     section_image_urls_from_content,
 )
 from app.application.knowledge.ingestion.quality_gate import assess_document
@@ -87,11 +88,16 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
         raise KnowledgeContentNotIndexableError(event.content_id, quality.flags)
 
     index_version = new_index_version()
+    attachments = data.get("attachments") or ()
+    chunk_source = (
+        prepare_pdf_text_for_index(normalized_content, attachments)
+        if data.get("connectorKind") == "PDF_UPLOAD" else normalized_content
+    ) or normalized_content
 
     chunks = build_chunks(
         document_id=document_id,
         tenant_id=UUID(event.tenant_id),
-        text=normalized_content,
+        text=chunk_source,
         visibility=Visibility[data["visibility"]],
         owner_id=UUID(data["ownerId"]) if data.get("ownerId") else None,
         effective_from=_parse_java_ts(data["effectiveFrom"]),
@@ -117,7 +123,6 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
         connector_kind=data.get("connectorKind"),
         id_for_index=lambda index: chunk_id(document_id, index, index_version),
     )
-    attachments = data.get("attachments") or ()
     section_image_urls = section_image_urls_from_content(raw_content)
     for chunk in chunks:
         chunk.media_references = media_references_for_section(

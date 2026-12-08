@@ -22,22 +22,22 @@ const { RangePicker } = DatePicker;
 const PAGE_SIZE = 20;
 
 const ACTION_OPTIONS: { label: string; value: AdminAuditAction }[] = [
-  { label: "Tạo admin đầu tiên (bootstrap)", value: "BOOTSTRAP_SUPER_ADMIN" },
-  { label: "Tạo tài khoản vận hành", value: "CREATE_ADMIN_ACCOUNT" },
-  { label: "Đổi vai trò hệ thống", value: "CHANGE_SYSTEM_ROLE" },
-  { label: "Khoá tài khoản", value: "SUSPEND_USER" },
-  { label: "Mở khoá tài khoản", value: "ACTIVATE_USER" },
-  { label: "Buộc đăng xuất", value: "FORCE_LOGOUT" },
-  { label: "Gửi mã đặt lại mật khẩu", value: "SEND_PASSWORD_RESET" },
-  { label: "Truy cập admin bị từ chối", value: "ADMIN_ACCESS_DENIED" },
-  { label: "Khoá tenant", value: "SUSPEND_TENANT" },
-  { label: "Mở khoá tenant", value: "ACTIVATE_TENANT" },
-  { label: "Xoá tenant", value: "DELETE_TENANT" },
-  { label: "Khôi phục tenant", value: "RESTORE_TENANT" },
-  { label: "Cập nhật chế độ / quota tenant", value: "UPDATE_TENANT_QUOTA" },
-  { label: "Cập nhật gói dịch vụ", value: "UPDATE_SUBSCRIPTION_PLAN" },
-  { label: "Lưu thông báo hệ thống", value: "UPSERT_SYSTEM_ANNOUNCEMENT" },
-  { label: "Xoá thông báo hệ thống", value: "DELETE_SYSTEM_ANNOUNCEMENT" },
+  { label: "Create first admin (bootstrap)", value: "BOOTSTRAP_SUPER_ADMIN" },
+  { label: "Create operator account", value: "CREATE_ADMIN_ACCOUNT" },
+  { label: "Change system role", value: "CHANGE_SYSTEM_ROLE" },
+  { label: "Suspend account", value: "SUSPEND_USER" },
+  { label: "Unsuspend account", value: "ACTIVATE_USER" },
+  { label: "Force sign-out", value: "FORCE_LOGOUT" },
+  { label: "Send password reset code", value: "SEND_PASSWORD_RESET" },
+  { label: "Admin access denied", value: "ADMIN_ACCESS_DENIED" },
+  { label: "Suspend tenant", value: "SUSPEND_TENANT" },
+  { label: "Unsuspend tenant", value: "ACTIVATE_TENANT" },
+  { label: "Delete tenant", value: "DELETE_TENANT" },
+  { label: "Restore tenant", value: "RESTORE_TENANT" },
+  { label: "Update tenant mode / quota", value: "UPDATE_TENANT_QUOTA" },
+  { label: "Update subscription plan", value: "UPDATE_SUBSCRIPTION_PLAN" },
+  { label: "Save system announcement", value: "UPSERT_SYSTEM_ANNOUNCEMENT" },
+  { label: "Delete system announcement", value: "DELETE_SYSTEM_ANNOUNCEMENT" },
 ];
 
 export const ACTION_LABEL: Record<AdminAuditAction, string> = Object.fromEntries(
@@ -45,22 +45,22 @@ export const ACTION_LABEL: Record<AdminAuditAction, string> = Object.fromEntries
 ) as Record<AdminAuditAction, string>;
 
 export const OUTCOME_LABEL: Record<AdminAuditOutcome, string> = {
-  SUCCESS: "Thành công",
-  DENIED: "Bị từ chối",
-  FAILED: "Thất bại",
+  SUCCESS: "Success",
+  DENIED: "Denied",
+  FAILED: "Failed",
 };
 
 const OUTCOME_META: Record<AdminAuditOutcome, { label: string; dot: string; text: string }> = {
-  SUCCESS: { label: "Thành công", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
-  DENIED: { label: "Bị từ chối", dot: "bg-amber-400", text: "text-amber-200" },
-  FAILED: { label: "Thất bại", dot: "bg-rose-400", text: "text-rose-300" },
+  SUCCESS: { label: "Success", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
+  DENIED: { label: "Denied", dot: "bg-amber-400", text: "text-amber-200" },
+  FAILED: { label: "Failed", dot: "bg-rose-400", text: "text-rose-300" },
 };
 
 const TARGET_TYPE_LABEL: Record<string, string> = {
-  USER: "Người dùng",
+  USER: "User",
   TENANT: "Workspace",
-  PLAN: "Gói dịch vụ",
-  ANNOUNCEMENT: "Thông báo",
+  PLAN: "Subscription plan",
+  ANNOUNCEMENT: "Announcement",
   ENDPOINT: "Endpoint",
 };
 
@@ -169,7 +169,7 @@ export function AdminAuditLogPage() {
       setData(result.content);
       setTotal(result.totalElements);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Không tải được nhật ký quản trị";
+      const message = err instanceof ApiError ? err.message : "Couldn't load the admin log";
       setLoadError(message);
       toast.error(message);
     } finally {
@@ -248,7 +248,7 @@ export function AdminAuditLogPage() {
 
   const columns: TableProps<AdminAuditLogResponse>["columns"] = [
     {
-      title: "Thời điểm",
+      title: "Time",
       dataIndex: "createdAt",
       key: "createdAt",
       className: "whitespace-nowrap",
@@ -258,14 +258,14 @@ export function AdminAuditLogPage() {
       ),
     },
     {
-      title: "Người thực hiện",
+      title: "Actor",
       key: "actor",
       className: "whitespace-nowrap",
       render: (_, record) => (
         <div className="flex flex-col gap-0.5">
           <span className="text-xs font-medium text-[#F5F6F8]">
             {record.actorEmail || (
-              <span className="font-normal text-[#6B7280]">Ẩn danh (chưa xác thực)</span>
+              <span className="font-normal text-[#6B7280]">Anonymous (unauthenticated)</span>
             )}
           </span>
           {record.actorRole && (
@@ -275,7 +275,7 @@ export function AdminAuditLogPage() {
       ),
     },
     {
-      title: "Hành động",
+      title: "Action",
       dataIndex: "action",
       key: "action",
       className: "whitespace-nowrap",
@@ -284,7 +284,7 @@ export function AdminAuditLogPage() {
       ),
     },
     {
-      title: "Đối tượng",
+      title: "Target",
       key: "target",
       className: "whitespace-nowrap",
       render: (_, record) =>
@@ -306,7 +306,7 @@ export function AdminAuditLogPage() {
         ),
     },
     {
-      title: "Lý do / Ghi chú",
+      title: "Reason / Note",
       dataIndex: "reason",
       key: "reason",
       render: (reason: string | null) =>
@@ -317,7 +317,7 @@ export function AdminAuditLogPage() {
         ),
     },
     {
-      title: "Kết quả",
+      title: "Result",
       dataIndex: "outcome",
       key: "outcome",
       className: "whitespace-nowrap",
@@ -340,7 +340,7 @@ export function AdminAuditLogPage() {
       className: "whitespace-nowrap",
       render: () => (
         <span className="inline-flex items-center gap-1 text-xs font-medium text-[#9BA3B2] transition group-hover:text-[#F5F6F8]">
-          Chi tiết
+          Details
           <ArrowRight className="h-3.5 w-3.5" />
         </span>
       ),
@@ -352,10 +352,10 @@ export function AdminAuditLogPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8]">Nhật ký quản trị</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8]">Admin log</h1>
           <p className="mt-0.5 text-xs text-[#9BA3B2]">
-            Theo dõi toàn bộ thao tác vận hành và thay đổi cấu hình hệ thống · Tổng{" "}
-            <span className="font-medium text-[#E5E7EB]">{total.toLocaleString("vi-VN")}</span> bản
+            Track every operational action and system configuration change · Total{" "}
+            <span className="font-medium text-[#E5E7EB]">{total.toLocaleString("vi-VN")}</span> entries
             ghi
           </p>
         </div>
@@ -368,7 +368,7 @@ export function AdminAuditLogPage() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#141720] px-3 py-2 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.06] disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Làm mới
+            Refresh
           </button>
 
           <button
@@ -378,7 +378,7 @@ export function AdminAuditLogPage() {
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#F5F6F8] px-3.5 py-2 text-xs font-semibold text-[#0B0D12] transition hover:bg-white disabled:opacity-45"
           >
             <Download className="h-3.5 w-3.5" />
-            Xuất CSV
+            Export CSV
           </button>
         </div>
       </div>
@@ -388,7 +388,7 @@ export function AdminAuditLogPage() {
         <div className="flex flex-1 flex-wrap items-center gap-2.5">
           <Input
             prefix={<Search className="h-3.5 w-3.5 text-[#6B7280]" />}
-            placeholder="Tìm email, mã đối tượng, lý do, IP..."
+            placeholder="Search email, target ID, reason, IP..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             allowClear
@@ -398,7 +398,7 @@ export function AdminAuditLogPage() {
           <Select
             showSearch
             optionFilterProp="label"
-            placeholder="Người thực hiện (Email)"
+            placeholder="Actor (email)"
             allowClear
             value={actorUserId}
             onChange={(value) => {
@@ -412,7 +412,7 @@ export function AdminAuditLogPage() {
           <Select
             showSearch
             optionFilterProp="label"
-            placeholder="Tất cả hành động"
+            placeholder="All actions"
             allowClear
             value={action}
             onChange={(value) => {
@@ -424,7 +424,7 @@ export function AdminAuditLogPage() {
           />
 
           <RangePicker
-            placeholder={["Từ ngày", "Đến ngày"]}
+            placeholder={["From", "To"]}
             format="DD/MM/YYYY"
             value={dateRange}
             onChange={(range) => {
@@ -441,7 +441,7 @@ export function AdminAuditLogPage() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-transparent px-3 py-1.5 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.05]"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Xoá bộ lọc
+            Clear filters
           </button>
         )}
       </div>
@@ -451,7 +451,7 @@ export function AdminAuditLogPage() {
         <Alert
           type="error"
           showIcon
-          title="Không tải được nhật ký quản trị"
+          title="Couldn't load the admin log"
           description={loadError}
           action={
             <button
@@ -459,7 +459,7 @@ export function AdminAuditLogPage() {
               onClick={() => void loadLogs()}
               className="rounded-md border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-[#F5F6F8] hover:bg-white/[0.1]"
             >
-              Thử lại
+              Retry
             </button>
           }
         />
@@ -472,7 +472,7 @@ export function AdminAuditLogPage() {
             columns={columns}
             dataSource={data}
             scroll={{ x: "max-content" }}
-            locale={{ emptyText: "Chưa có nhật ký nào khớp bộ lọc" }}
+            locale={{ emptyText: "No log entries match the filters" }}
             rowClassName={(record) =>
               record.outcome !== "SUCCESS"
                 ? "group cursor-pointer bg-rose-500/[0.05]"
@@ -488,7 +488,7 @@ export function AdminAuditLogPage() {
               showSizeChanger: false,
               showTotal: (t, range) => (
                 <span className="text-xs text-[#6B7280]">
-                  Hiển thị {range[0]}–{range[1]} / {t} bản ghi
+                  Showing {range[0]}–{range[1]} of {t} entries
                 </span>
               ),
               onChange: (newPage) => setPage(newPage - 1),

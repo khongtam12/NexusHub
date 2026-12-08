@@ -9,5 +9,7 @@ import lombok.*;
 @AllArgsConstructor
 public class UpdateFolderRequest {
     private String name;
+    private String description;
+    private String icon;
     private Integer sortOrder;
 }

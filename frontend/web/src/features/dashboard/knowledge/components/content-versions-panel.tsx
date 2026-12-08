@@ -12,11 +12,13 @@ interface ContentVersionsPanelProps {
   contentId: string;
   onRestored: () => void;
   canRestore: boolean;
+  /** Changes whenever the content is saved, so the list refetches without a page reload. */
+  refreshKey?: string;
 }
 
 const TRIGGER_LABELS: Record<string, string> = { PUBLISH: "Published", EDIT: "Edited", RESTORE: "Restored" };
 
-export function ContentVersionsPanel({ contentId, onRestored, canRestore }: ContentVersionsPanelProps) {
+export function ContentVersionsPanel({ contentId, onRestored, canRestore, refreshKey }:ContentVersionsPanelProps) {
   const { modal } = App.useApp();
   const [loaded, setLoaded] = useState<{ contentId: string; versions: ContentVersionResponse[] } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -35,7 +37,7 @@ export function ContentVersionsPanel({ contentId, onRestored, canRestore }: Cont
     return () => {
       cancelled = true;
     };
-  }, [contentId, reloadKey]);
+  }, [contentId, reloadKey, refreshKey]);
 
   const isLoading = loaded?.contentId !== contentId;
   const versions = loaded?.versions ?? [];
@@ -86,7 +88,7 @@ export function ContentVersionsPanel({ contentId, onRestored, canRestore }: Cont
                   onClick={() =>
                     modal.confirm({
                       title: `Restore to "${v.titleSnapshot}"?`,
-                      content: "Nội dung hiện tại sẽ bị thay bằng bản này. Có thể restore lại bản khác sau.",
+                      content: "The current content will be replaced by this version. You can restore another version later.",
                       okText: "Restore",
                       onOk: () => handleRestore(v),
                     })

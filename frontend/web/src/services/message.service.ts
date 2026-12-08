@@ -231,7 +231,7 @@ export class MessageService {
       direction: payload.direction || "OUTBOUND",
       sender_type: payload.sender_type || "AGENT",
       sender_id: payload.sender_id || "agent-current",
-      sender_name: payload.sender_name || "Bạn (Agent)",
+      sender_name: payload.sender_name || "You (Agent)",
       message_type: payload.message_type || "TEXT",
       content: payload.content || "",
       reply: payload.reply,
@@ -301,7 +301,7 @@ export class MessageService {
         }
       }
     } catch (err) {
-      console.error("Lỗi khi toggle reaction:", err);
+      console.error("Error toggling reaction:", err);
     }
     return undefined;
   }

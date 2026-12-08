@@ -5,6 +5,7 @@ import iuh.fit.contactservice.client.TaxonomyServiceClient;
 import iuh.fit.contactservice.dto.request.AssignTagRequest;
 import iuh.fit.contactservice.dto.request.BatchTagAssignmentRequest;
 import iuh.fit.contactservice.dto.request.BulkTargetRequest;
+import iuh.fit.contactservice.dto.request.ContactSearchCriteria;
 import iuh.fit.contactservice.dto.request.CreateContactNoteRequest;
 import iuh.fit.contactservice.dto.request.CreateContactRequest;
 import iuh.fit.contactservice.dto.request.CreateGuestContactRequest;
@@ -21,11 +22,13 @@ import iuh.fit.contactservice.repository.ChannelRepository;
 import iuh.fit.contactservice.repository.CompanyRepository;
 import iuh.fit.contactservice.repository.ContactNoteRepository;
 import iuh.fit.contactservice.repository.ContactRepository;
+import iuh.fit.contactservice.repository.ContactSpecifications;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,9 +37,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -111,9 +116,16 @@ public class ContactService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ContactResponse> searchContacts(String tenantId, ContactStatus status, ContactType type, String q, Pageable pageable) {
-        String normalizedQuery = (q == null || q.isBlank()) ? null : q.trim();
-        Page<Contact> page = contactRepository.search(tenantId, status, type, normalizedQuery, pageable);
+    public Page<ContactResponse> searchContacts(String tenantId, ContactSearchCriteria criteria, Pageable pageable) {
+        List<String> taggedIds = null;
+        if (criteria.hasTagFilter()) {
+            taggedIds = resolveTaggedContactIds(tenantId, criteria.tagIds());
+            if (taggedIds.isEmpty()) {
+                return Page.empty(pageable);
+            }
+        }
+        Page<Contact> page = contactRepository.findAll(
+                ContactSpecifications.matching(tenantId, criteria, taggedIds), pageable);
         List<String> contactIds = page.getContent().stream().map(Contact::getId).toList();
         Map<String, List<ContactChannelResponse>> channelsByContact = loadChannelsFor(contactIds);
         Map<String, List<TagResponse>> tagsByContact = loadTagsFor(tenantId, contactIds);
@@ -123,6 +135,27 @@ public class ContactService {
             response.setTags(tagsByContact.getOrDefault(contact.getId(), List.of()));
             return response;
         });
+    }
+
+    /**
+     * Contact ids carrying any of the tags. Unlike tag display, a tag filter cannot degrade
+     * silently when taxonomy-service is down: dropping it would return contacts the
+     * user did not ask for, so the request fails with 503 instead.
+     */
+    private List<String> resolveTaggedContactIds(String tenantId, List<String> tagIds) {
+        Set<String> ids = new LinkedHashSet<>();
+        try {
+            for (String tagId : tagIds) {
+                List<String> tagged = taxonomyServiceClient.listEntityIdsForTag(tagId, tenantId, "CONTACT");
+                if (tagged != null) {
+                    ids.addAll(tagged);
+                }
+            }
+            return List.copyOf(ids);
+        } catch (FeignException e) {
+            log.warn("Could not resolve contacts for tags {} of tenant {}: {}", tagIds, tenantId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Tag filter is temporarily unavailable");
+        }
     }
 
     private Map<String, List<ContactChannelResponse>> loadChannelsFor(List<String> contactIds) {
@@ -570,15 +603,17 @@ public class ContactService {
 
 
     @Transactional(readOnly = true)
-    public void exportContacts(String tenantId, ContactStatus status, ContactType type, String q,
-            String segmentId, java.io.Writer writer) throws java.io.IOException {
+    public void exportContacts(String tenantId, ContactSearchCriteria criteria, String segmentId,
+            java.io.Writer writer) throws java.io.IOException {
         List<Contact> contacts;
         if (segmentId != null && !segmentId.isBlank()) {
             contacts = contactRepository.findByIdIn(segmentService.resolveContactIds(tenantId, segmentId));
         } else {
-            String normalizedQuery = (q == null || q.isBlank()) ? null : q.trim();
-            contacts = contactRepository.search(tenantId, status, type, normalizedQuery,
-                    org.springframework.data.domain.Pageable.unpaged()).getContent();
+            List<String> taggedIds = criteria.hasTagFilter() ? resolveTaggedContactIds(tenantId, criteria.tagIds()) : null;
+            contacts = taggedIds != null && taggedIds.isEmpty()
+                    ? List.of()
+                    : contactRepository.findAll(ContactSpecifications.matching(tenantId, criteria, taggedIds),
+                            Sort.by(Sort.Direction.DESC, "createdAt"));
         }
 
         try (org.apache.commons.csv.CSVPrinter printer = new org.apache.commons.csv.CSVPrinter(writer,

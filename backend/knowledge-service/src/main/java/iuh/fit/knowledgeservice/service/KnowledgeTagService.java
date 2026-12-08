@@ -1,5 +1,6 @@
 package iuh.fit.knowledgeservice.service;
 
+import feign.FeignException;
 import iuh.fit.knowledgeservice.client.TaxonomyServiceClient;
 import iuh.fit.knowledgeservice.dto.request.AssignTagRequest;
 import iuh.fit.knowledgeservice.dto.response.TagResponse;
@@ -9,7 +10,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 // Epic 1.5 -- gắn tag cho KnowledgeContent qua taxonomy-service. Không tạo
 // bảng liên kết ở knowledge-service (knowledge-schema-v0.1.md §2.5): tránh 2
@@ -52,6 +55,26 @@ public class KnowledgeTagService {
     public List<TagResponse> listTags(String tenantId, String contentId) {
         requireContentExists(tenantId, contentId);
         return taxonomyServiceClient.listTagsForEntity(tenantId, ENTITY_TYPE, contentId);
+    }
+
+    /**
+     * Ids of the content carrying any of the tags, for the list filter. A filter
+     * cannot degrade silently when taxonomy-service is down (it would list content
+     * the user did not ask for), so this fails with 503 instead.
+     */
+    public List<String> listContentIdsForTags(String tenantId, List<String> tagIds) {
+        Set<String> ids = new LinkedHashSet<>();
+        try {
+            for (String tagId : tagIds) {
+                List<String> tagged = taxonomyServiceClient.listEntityIdsForTag(tagId, tenantId, ENTITY_TYPE);
+                if (tagged != null) {
+                    ids.addAll(tagged);
+                }
+            }
+            return List.copyOf(ids);
+        } catch (FeignException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Tag filter is temporarily unavailable", e);
+        }
     }
 
     private void requireContentExists(String tenantId, String contentId) {

@@ -93,12 +93,35 @@ class PdfUploadConnectorImageTest {
         }
     }
 
-    @Test
-    void mirroredImage_appendedAtEndWithPageCaption() throws Exception {
-        byte[] pdfBytes = onePagePdfWithImage("Page one content", randomImage(200, 200, 1));
+    /** Builds one page per entry; a null text gives an image-only page, a null image a text-only page. */
+    private static byte[] pdfWithPages(String[] texts, BufferedImage[] images) throws Exception {
+        try (PDDocument doc = new PDDocument()) {
+            PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            for (int i = 0; i < texts.length; i++) {
+                PDPage page = new PDPage(PDRectangle.A4);
+                doc.addPage(page);
+                try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                    if (texts[i] != null) {
+                        cs.beginText();
+                        cs.setFont(font, 12);
+                        cs.newLineAtOffset(50, 750);
+                        cs.showText(texts[i]);
+                        cs.endText();
+                    }
+                    if (images[i] != null) {
+                        PDImageXObject xObject = LosslessFactory.createFromImage(doc, images[i]);
+                        cs.drawImage(xObject, 10, 10, images[i].getWidth(), images[i].getHeight());
+                    }
+                }
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            doc.save(out);
+            return out.toByteArray();
+        }
+    }
+
+    private String syncAndCaptureBody(byte[] pdfBytes) throws Exception {
         when(pdfStorage.read(eq("t1"), anyString())).thenReturn(pdfBytes);
-        when(mediaMirrorService.mirrorBytes(eq("t1"), eq("src-1"), any(), eq("image/png"), eq("pdf-page-1")))
-                .thenReturn(new MirroredMedia("asset-1", "https://s3/mirrored.png"));
         when(upserter.upsertPage(anyString(), anyString(), any(), anyString(), anyString(), anyString(),
                 eq(true))).thenReturn(SourceContentUpserter.PageOutcome.CREATED);
 
@@ -107,13 +130,42 @@ class PdfUploadConnectorImageTest {
         ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
         verify(upserter).upsertPage(eq("t1"), eq("u1"), any(), eq("https://s3/original.pdf"), eq("Sổ tay"),
                 bodyCaptor.capture(), eq(true));
-        String body = bodyCaptor.getValue();
-        assertTrue(body.contains("Page one content"), "văn bản gốc không được mất:\n" + body);
-        assertTrue(body.contains("(Ảnh trang 1)"), "phải có chú thích trang:\n" + body);
-        assertTrue(body.contains("![](/api/v1/knowledge/media/asset-1)"),
-                "phải chèn media proxy URL, không làm lộ storage URL:\n" + body);
-        assertTrue(body.indexOf("Page one content") < body.indexOf("(Ảnh trang 1)"),
-                "ảnh phải nằm SAU văn bản, không xen giữa:\n" + body);
+        return bodyCaptor.getValue();
+    }
+
+    @Test
+    void mirroredImage_staysInsideItsOwnPageSection() throws Exception {
+        byte[] pdfBytes = pdfWithPages(
+                new String[] {"Page one content", "Page two content"},
+                new BufferedImage[] {randomImage(200, 200, 1), null});
+        when(mediaMirrorService.mirrorBytes(eq("t1"), eq("src-1"), any(), eq("image/png"), eq("pdf-page-1")))
+                .thenReturn(new MirroredMedia("asset-1", "https://s3/mirrored.png"));
+
+        String body = syncAndCaptureBody(pdfBytes);
+
+        String image = "![](/api/v1/knowledge/media/asset-1)";
+        assertTrue(body.contains(image), "phải chèn media proxy URL, không làm lộ storage URL:\n" + body);
+        assertTrue(body.indexOf("Page one content") < body.indexOf(image),
+                "ảnh phải nằm sau văn bản của trang:\n" + body);
+        assertTrue(body.indexOf(image) < body.indexOf("## PDF page 2"),
+                "ảnh trang 1 không được bị đẩy xuống trang sau:\n" + body);
+        assertTrue(body.contains("Page two content"), "văn bản trang sau không được mất:\n" + body);
+        assertFalse(body.contains("Ảnh trang"), "không còn dòng chú thích thừa:\n" + body);
+    }
+
+    @Test
+    void imageOnlyPage_stillGetsItsPageHeading() throws Exception {
+        byte[] pdfBytes = pdfWithPages(
+                new String[] {"Intro text", null, "Closing text"},
+                new BufferedImage[] {null, randomImage(200, 200, 5), null});
+        when(mediaMirrorService.mirrorBytes(eq("t1"), eq("src-1"), any(), eq("image/png"), eq("pdf-page-2")))
+                .thenReturn(new MirroredMedia("asset-2", "https://s3/mirrored.png"));
+
+        String body = syncAndCaptureBody(pdfBytes);
+
+        String image = "![](/api/v1/knowledge/media/asset-2)";
+        assertTrue(body.contains("## PDF page 2\n\n" + image), "trang chỉ có ảnh vẫn phải có heading:\n" + body);
+        assertTrue(body.indexOf(image) < body.indexOf("## PDF page 3"), body);
     }
 
     @Test
@@ -131,7 +183,8 @@ class PdfUploadConnectorImageTest {
         verify(upserter).upsertPage(eq("t1"), eq("u1"), any(), eq("https://s3/original.pdf"), eq("Sổ tay"),
                 bodyCaptor.capture(), eq(true));
         String body = bodyCaptor.getValue();
-        assertFalse(body.contains("Ảnh trang"), "mirror lỗi thì không được thêm chú thích/ảnh nào:\n" + body);
+        assertFalse(body.contains("!["), "mirror lỗi thì không được thêm ảnh nào:\n" + body);
+        assertTrue(body.contains("Page one content"), body);
     }
 
     @Test

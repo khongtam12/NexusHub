@@ -29,7 +29,7 @@ export function RecentTurnsTable({
 }: RecentTurnsTableProps) {
   const columns: TableProps<TraceLookupItem>["columns"] = [
     {
-      title: "Thời điểm",
+      title: "Time",
       dataIndex: "started_at",
       key: "started_at",
       className: "whitespace-nowrap",
@@ -48,7 +48,7 @@ export function RecentTurnsTable({
           <span className="font-mono text-xs text-[#D1D7E0]">{val}</span>
           <button
             type="button"
-            title="Sao chép Conversation ID"
+            title="Copy Conversation ID"
             onClick={(e) => onCopy(e, `conv-${record.turn_id}`, val, "Conversation ID")}
             className="rounded p-0.5 text-[#6B7280] transition hover:bg-white/[0.06] hover:text-[#D1D7E0]"
           >
@@ -72,7 +72,7 @@ export function RecentTurnsTable({
             <span className="font-mono text-xs text-[#9BA3B2]">{val.slice(0, 12)}...</span>
             <button
               type="button"
-              title="Sao chép Trace ID"
+              title="Copy Trace ID"
               onClick={(e) => onCopy(e, `trace-${record.turn_id}`, val, "Trace ID")}
               className="rounded p-0.5 text-[#6B7280] transition hover:bg-white/[0.06] hover:text-[#D1D7E0]"
             >
@@ -88,7 +88,7 @@ export function RecentTurnsTable({
         ),
     },
     {
-      title: "Trạng thái",
+      title: "Status",
       dataIndex: "status",
       key: "status",
       className: "whitespace-nowrap",
@@ -108,7 +108,7 @@ export function RecentTurnsTable({
       },
     },
     {
-      title: "Độ trễ",
+      title: "Latency",
       dataIndex: "duration_ms",
       key: "duration_ms",
       className: "whitespace-nowrap",
@@ -132,7 +132,7 @@ export function RecentTurnsTable({
           }}
           className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#9BA3B2] transition hover:bg-white/[0.06] hover:text-[#F5F6F8]"
         >
-          {selectedTraceId === record.trace_id ? "Đang xem" : "Xem trace"}
+          {selectedTraceId === record.trace_id ? "Viewing" : "View trace"}
           <ArrowRight className="h-3.5 w-3.5" />
         </button>
       ),
@@ -144,10 +144,10 @@ export function RecentTurnsTable({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-5 py-3.5">
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-semibold text-[#F5F6F8]">
-            {isFilteredSearch ? "Kết quả tra cứu lượt xử lý" : "Lượt xử lý AI gần đây"}
+            {isFilteredSearch ? "Turn lookup results" : "Recent AI turns"}
           </h2>
           <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-xs text-[#9BA3B2]">
-            {turns.length} lượt
+            {turns.length} turns
           </span>
         </div>
 
@@ -158,7 +158,7 @@ export function RecentTurnsTable({
           className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-transparent px-2.5 py-1.5 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.05] disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Làm mới
+          Refresh
         </button>
       </div>
 
@@ -176,7 +176,7 @@ export function RecentTurnsTable({
               image={Empty.PRESENTED_IMAGE_SIMPLE}
               description={
                 <span className="text-xs text-[#6B7280]">
-                  Chưa có lượt xử lý AI nào cho phạm vi đã chọn
+                  No AI turns for the selected scope yet
                 </span>
               }
             />

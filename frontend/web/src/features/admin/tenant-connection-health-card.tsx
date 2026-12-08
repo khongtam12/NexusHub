@@ -27,11 +27,11 @@ const CHANNEL_TYPE_LABEL: Record<string, string> = {
 };
 
 const MAILBOX_STATUS_META: Record<string, { label: string; dot: string; text: string }> = {
-  CONNECTED: { label: "Đã kết nối", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
-  DISCONNECTED: { label: "Mất kết nối", dot: "bg-rose-400", text: "text-rose-300" },
-  EXPIRED: { label: "Hết hạn xác thực", dot: "bg-rose-400", text: "text-rose-300" },
-  ERROR: { label: "Lỗi kết nối", dot: "bg-rose-400", text: "text-rose-300" },
-  PENDING: { label: "Đang chờ", dot: "bg-amber-400", text: "text-amber-200" },
+  CONNECTED: { label: "Connected", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
+  DISCONNECTED: { label: "Disconnected", dot: "bg-rose-400", text: "text-rose-300" },
+  EXPIRED: { label: "Authorization expired", dot: "bg-rose-400", text: "text-rose-300" },
+  ERROR: { label: "Connection error", dot: "bg-rose-400", text: "text-rose-300" },
+  PENDING: { label: "Pending", dot: "bg-amber-400", text: "text-amber-200" },
 };
 
 interface DiagnosticsState {
@@ -51,7 +51,7 @@ function formatDate(value: string | null): string {
 
 function TokenExpiry({ value, now }: { value: string | null; now: number }) {
   if (!value) {
-    return <span className="text-xs text-[#6B7280]">Không dùng token</span>;
+    return <span className="text-xs text-[#6B7280]">No token used</span>;
   }
 
   const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/.test(value);
@@ -61,9 +61,9 @@ function TokenExpiry({ value, now }: { value: string | null; now: number }) {
 
   if (hoursLeft <= 0) {
     return (
-      <Tooltip title="Token đã hết hạn — đây là nguyên nhân phổ biến khiến email ngừng đồng bộ.">
+      <Tooltip title="The token has expired — this is a common reason email stops syncing.">
         <span className="inline-flex items-center rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-xs font-medium text-rose-300">
-          Đã hết hạn · {label}
+          Expired · {label}
         </span>
       </Tooltip>
     );
@@ -71,7 +71,7 @@ function TokenExpiry({ value, now }: { value: string | null; now: number }) {
   if (hoursLeft <= TOKEN_EXPIRY_WARNING_HOURS) {
     return (
       <span className="inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-200">
-        Sắp hết hạn · {label}
+        Expiring soon · {label}
       </span>
     );
   }
@@ -81,10 +81,10 @@ function TokenExpiry({ value, now }: { value: string | null; now: number }) {
 function ChannelStateBadge({ channel }: { channel: AdminChannelDiagnostics }) {
   if (channel.deletedAt) {
     return (
-      <Tooltip title={`Đã xoá lúc ${formatDate(channel.deletedAt)}`}>
+      <Tooltip title={`Deleted at ${formatDate(channel.deletedAt)}`}>
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-[#6B7280]">
           <span className="h-1.5 w-1.5 rounded-full bg-[#6B7280]" />
-          Đã xoá
+          Deleted
         </span>
       </Tooltip>
     );
@@ -92,19 +92,19 @@ function ChannelStateBadge({ channel }: { channel: AdminChannelDiagnostics }) {
   return channel.active ? (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-[#D1D7E0]">
       <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-      Đang bật
+      On
     </span>
   ) : (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-amber-200">
       <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-      Đang tắt
+      Off
     </span>
   );
 }
 
 const channelColumns: TableProps<AdminChannelDiagnostics>["columns"] = [
   {
-    title: "Loại kênh",
+    title: "Channel type",
     dataIndex: "channelType",
     key: "channelType",
     className: "whitespace-nowrap",
@@ -115,13 +115,13 @@ const channelColumns: TableProps<AdminChannelDiagnostics>["columns"] = [
     ),
   },
   {
-    title: "Tên hiển thị",
+    title: "Display name",
     dataIndex: "displayName",
     key: "displayName",
     render: (name: string) => <span className="text-sm text-[#F5F6F8]">{name || "—"}</span>,
   },
   {
-    title: "Trạng thái",
+    title: "Status",
     key: "state",
     className: "whitespace-nowrap",
     render: (_: unknown, channel: AdminChannelDiagnostics) => (
@@ -129,7 +129,7 @@ const channelColumns: TableProps<AdminChannelDiagnostics>["columns"] = [
     ),
   },
   {
-    title: "Lỗi nhận tin gần nhất",
+    title: "Latest inbound error",
     key: "lastInboundError",
     render: (_: unknown, channel: AdminChannelDiagnostics) =>
       channel.lastInboundError ? (
@@ -148,14 +148,14 @@ const channelColumns: TableProps<AdminChannelDiagnostics>["columns"] = [
 function buildMailboxColumns(now: number): TableProps<AdminMailboxDiagnostics>["columns"] {
   return [
     {
-      title: "Hộp thư",
+      title: "Mailbox",
       dataIndex: "mailboxEmail",
       key: "mailboxEmail",
       className: "whitespace-nowrap",
       render: (email: string) => <span className="text-sm text-[#F5F6F8]">{email}</span>,
     },
     {
-      title: "Kết nối qua",
+      title: "Connected via",
       key: "provider",
       className: "whitespace-nowrap",
       render: (_: unknown, mailbox: AdminMailboxDiagnostics) => {
@@ -166,7 +166,7 @@ function buildMailboxColumns(now: number): TableProps<AdminMailboxDiagnostics>["
       },
     },
     {
-      title: "Trạng thái",
+      title: "Status",
       dataIndex: "status",
       key: "status",
       className: "whitespace-nowrap",
@@ -185,7 +185,7 @@ function buildMailboxColumns(now: number): TableProps<AdminMailboxDiagnostics>["
       },
     },
     {
-      title: "Hạn token",
+      title: "Token expiry",
       key: "tokenExpiresAt",
       className: "whitespace-nowrap",
       render: (_: unknown, mailbox: AdminMailboxDiagnostics) => (
@@ -193,22 +193,22 @@ function buildMailboxColumns(now: number): TableProps<AdminMailboxDiagnostics>["
       ),
     },
     {
-      title: "Kênh gắn kèm",
+      title: "Linked channel",
       key: "channel",
       className: "whitespace-nowrap",
       render: (_: unknown, mailbox: AdminMailboxDiagnostics) => {
         if (!mailbox.channelId) {
-          return <span className="text-xs text-[#6B7280]">Chưa gắn kênh</span>;
+          return <span className="text-xs text-[#6B7280]">No linked channel</span>;
         }
         return mailbox.channelActive ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-[#D1D7E0]">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            Kênh đang bật
+            Channel on
           </span>
         ) : (
           <span className="inline-flex items-center gap-1.5 text-xs text-amber-200">
             <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-            Kênh đang tắt
+            Channel off
           </span>
         );
       },
@@ -246,7 +246,7 @@ export function TenantConnectionHealthCard({
           setState((prev) => ({
             ...prev,
             loading: false,
-            error: err instanceof ApiError ? err.message : "Không tải được tình trạng kết nối",
+            error: err instanceof ApiError ? err.message : "Couldn't load connection status",
           }));
         }
       });
@@ -288,15 +288,15 @@ export function TenantConnectionHealthCard({
     <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-sm font-semibold text-[#F5F6F8]">Tình trạng kết nối kênh</h2>
+          <h2 className="text-sm font-semibold text-[#F5F6F8]">Channel connection status</h2>
           {summary && !data?.channelsUnavailable && (
             <span className="inline-flex items-center rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-xs text-[#9BA3B2]">
-              {summary.activeCount}/{summary.liveCount} kênh bật
+              {summary.activeCount}/{summary.liveCount} channels on
             </span>
           )}
           {summary && summary.errorCount + summary.mailboxIssues > 0 && (
             <span className="inline-flex items-center rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-xs font-medium text-rose-300">
-              {summary.errorCount + summary.mailboxIssues} cảnh báo kết nối
+              {summary.errorCount + summary.mailboxIssues} connection warnings
             </span>
           )}
         </div>
@@ -308,14 +308,14 @@ export function TenantConnectionHealthCard({
           className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-transparent px-2.5 py-1.5 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.05] disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Làm mới
+          Refresh
         </button>
       </div>
 
       <div className="p-5">
         <p className="mb-4 text-xs text-[#6B7280]">
-          Kiểm tra trạng thái kết nối kênh và hộp thư của workspace (không phản ánh trạng thái gửi
-          từng email riêng lẻ).
+          Checks the connection status of the workspace's channels and mailboxes (it doesn't reflect the delivery
+          status of individual emails).
         </p>
 
         {loading && !data ? (
@@ -324,7 +324,7 @@ export function TenantConnectionHealthCard({
           <Alert
             type="error"
             showIcon
-            title="Không tải được tình trạng kết nối"
+            title="Couldn't load connection status"
             description={error}
             action={
               <button
@@ -332,7 +332,7 @@ export function TenantConnectionHealthCard({
                 onClick={refresh}
                 className="rounded-md border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-[#F5F6F8] hover:bg-white/[0.1]"
               >
-                Thử lại
+                Retry
               </button>
             }
           />
@@ -342,12 +342,12 @@ export function TenantConnectionHealthCard({
               <div>
                 <div className="mb-2.5 flex items-baseline gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9BA3B2]">
-                    Kênh hội thoại
+                    Conversation channels
                   </h3>
                   {!data.channelsUnavailable && summary && (
                     <span className="text-xs text-[#6B7280]">
-                      {summary.liveCount} đang cấu hình
-                      {summary.deletedCount > 0 ? ` · ${summary.deletedCount} đã xoá` : ""}
+                      {summary.liveCount} configured
+                      {summary.deletedCount > 0 ? ` · ${summary.deletedCount} deleted` : ""}
                     </span>
                   )}
                 </div>
@@ -356,15 +356,15 @@ export function TenantConnectionHealthCard({
                   <Alert
                     type="warning"
                     showIcon
-                    title="Tạm thời chưa tải được danh sách kênh"
-                    description="Dữ liệu kênh hội thoại hiện chưa sẵn sàng. Vui lòng bấm Làm mới sau ít phút."
+                    title="Couldn't load the channel list right now"
+                    description="Channel data isn't available yet. Click Refresh in a few minutes."
                   />
                 ) : data.channels.length === 0 ? (
                   <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
                     description={
                       <span className="text-xs text-[#6B7280]">
-                        Workspace chưa kết nối kênh nào
+                        This workspace hasn't connected any channels
                       </span>
                     }
                   />
@@ -383,11 +383,11 @@ export function TenantConnectionHealthCard({
               <div>
                 <div className="mb-2.5 flex items-baseline gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-[#9BA3B2]">
-                    Hộp thư email đã kết nối
+                    Connected email mailboxes
                   </h3>
                   {!data.mailboxesUnavailable && (
                     <span className="text-xs text-[#6B7280]">
-                      {data.mailboxes.length} hộp thư
+                      {data.mailboxes.length} mailboxes
                     </span>
                   )}
                 </div>
@@ -396,15 +396,15 @@ export function TenantConnectionHealthCard({
                   <Alert
                     type="warning"
                     showIcon
-                    title="Tạm thời chưa tải được danh sách hộp thư"
-                    description="Dữ liệu hộp thư email hiện chưa sẵn sàng. Vui lòng bấm Làm mới sau ít phút."
+                    title="Couldn't load the mailbox list right now"
+                    description="Mailbox data isn't available yet. Click Refresh in a few minutes."
                   />
                 ) : data.mailboxes.length === 0 ? (
                   <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
                     description={
                       <span className="text-xs text-[#6B7280]">
-                        Workspace chưa kết nối hộp thư nào
+                        This workspace hasn't connected any mailboxes
                       </span>
                     }
                   />

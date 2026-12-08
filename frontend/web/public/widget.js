@@ -176,7 +176,7 @@
       // Ẩn Pre-Chat Form nếu đang hiển thị
       const preChatForm = document.getElementById('nh-prechat-form');
       if (preChatForm) preChatForm.style.display = 'none';
-      console.log('[NexusHub SDK] Đã cập nhật thông tin người dùng:', { guestName, guestEmail });
+      console.log('[NexusHub SDK] User info updated:', { guestName, guestEmail });
     }
   };
 
@@ -300,14 +300,14 @@
         }
 
       } catch (err) {
-        console.error('[NexusHub Widget] Lỗi xử lý tin nhắn realtime:', err);
+        console.error('[NexusHub Widget] Error handling realtime message:', err);
       }
     };
 
     socket.onclose = (e) => {
       if (!isCurrentSocket()) return;
       stopAIProcessing();
-      console.warn('[NexusHub Widget] Ngắt kết nối Realtime WebSocket. Sẽ tự động kết nối lại sau 3s...', e.reason);
+      console.warn('[NexusHub Widget] Realtime WebSocket disconnected. Reconnecting in 3s...', e.reason);
       if (pingInterval) clearInterval(pingInterval);
 
       // Tự động kết nối lại sau 3 giây
@@ -319,7 +319,7 @@
     };
 
     ws.onerror = (err) => {
-      console.error('[NexusHub Widget] Lỗi kết nối WebSocket:', err);
+      console.error('[NexusHub Widget] WebSocket connection error:', err);
     };
   }
 
@@ -361,7 +361,7 @@
     if (eventData.type === 'agent.started' || eventData.type === 'agent.processing.step') {
       if (eventData.type === 'agent.processing.step' && aiProcessingTimer === null && !allowStepWithoutStart) return;
       allowStepWithoutStart = false;
-      const stepText = eventData.step || (eventData.type === 'agent.started' ? 'AI đang phân tích yêu cầu...' : 'AI đang xử lý...');
+      const stepText = eventData.step || (eventData.type === 'agent.started' ? 'AI is analyzing your request...' : 'AI is working on it...');
       showTypingIndicator(stepText);
       clearTimeout(aiProcessingTimer);
       aiProcessingTimer = setTimeout(stopAIProcessing, 90000);
@@ -474,8 +474,8 @@
     // 1. Khối Action Hover (Thả Emoji & Reply)
     wrapper.innerHTML = `
     <div class="nh-msg-actions">
-      <button class="nh-action-btn nh-emoji-trigger" title="Thả cảm xúc">😊</button>
-      <button class="nh-action-btn nh-reply-btn" title="Trả lời">↩</button>
+      <button class="nh-action-btn nh-emoji-trigger" title="React">😊</button>
+      <button class="nh-action-btn nh-reply-btn" title="Reply">↩</button>
       <div class="nh-emoji-picker">
         <span class="nh-emoji-item" data-emoji="👍">👍</span>
         <span class="nh-emoji-item" data-emoji="❤️">❤️</span>
@@ -494,7 +494,7 @@
     if (msgObj.reply && msgObj.reply.content) {
       const quoteDiv = document.createElement('div');
       quoteDiv.className = 'nh-msg-reply-quote';
-      quoteDiv.textContent = `${msgObj.reply.sender_name || 'Người dùng'}: ${msgObj.reply.content}`;
+      quoteDiv.textContent = `${msgObj.reply.sender_name || 'User'}: ${msgObj.reply.content}`;
       msgDiv.appendChild(quoteDiv);
     }
 
@@ -542,7 +542,7 @@
           fileLink.target = '_blank';
           const fileName = att.file_name || '';
           const isFacebookGeneratedName = /^facebook-(file|image|sticker|video|audio)-\d+/i.test(fileName);
-          fileLink.textContent = isFacebookGeneratedName ? '📎 Tệp đính kèm' : `📎 ${fileName || 'Tệp đính kèm'}`;
+          fileLink.textContent = isFacebookGeneratedName ? '📎 Attachment' : `📎 ${fileName || 'Attachment'}`;
           fileLink.style.cssText = 'color: #38bdf8; text-decoration: underline; font-size: 12px; display: block; margin-top: 4px;';
           msgDiv.appendChild(fileLink);
         }
@@ -609,8 +609,8 @@
     wrapper.querySelector('.nh-reply-btn').onclick = () => {
       const container = document.getElementById('nh-reply-container');
       const textElem = document.getElementById('nh-reply-preview-text');
-      replyingTo = { id: msgId, senderName: isUser ? 'Bạn' : 'Hỗ trợ', content: text };
-      if (textElem) textElem.textContent = `Đang trả lời (${replyingTo.senderName}): ${text}`;
+      replyingTo = { id: msgId, senderName: isUser ? 'You' : 'Support', content: text };
+      if (textElem) textElem.textContent = `Replying to (${replyingTo.senderName}): ${text}`;
       if (container) container.style.display = 'flex';
     };
 
@@ -626,7 +626,7 @@
             credentials: 'omit',
             redirect: 'error',
             headers: { 'Content-Type': 'application/json', ...authHeaders() },
-            body: JSON.stringify({ emoji: emoji, userId: guestId, user_name: 'Khách vãng lai' })
+            body: JSON.stringify({ emoji: emoji, userId: guestId, user_name: guestName || 'Guest' })
           });
           if (!res.ok) {
             throw new Error(`HTTP ${res.status}`);
@@ -638,7 +638,7 @@
             renderReactionPills(container, reactions);
           }
         } catch (e) {
-          console.error('Lỗi thả cảm xúc:', e);
+          console.error('Error sending reaction:', e);
         }
       };
     });
@@ -652,20 +652,20 @@
   fetch(`${API_BASE_URL}/public/widget/config/${encodeURIComponent(targetId)}`,
     { credentials: 'omit', cache: 'no-store', redirect: 'error' })
     .then(res => {
-      if (!res.ok) throw new Error('Không lấy được cấu hình kênh');
+      if (!res.ok) throw new Error('Could not load channel config');
       return res.json();
     })
     .then(channelData => {
       const isActive = channelData.isActive ?? channelData.active ?? true;
       if (!isActive) {
-        console.warn('NexusHub Widget: Kênh trò chuyện này đang bị tạm dừng bởi quản trị viên.');
+        console.warn('NexusHub Widget: This chat channel has been paused by an administrator.');
         return;
       }
 
       const config = channelData.config || {};
       const primaryColor = config.primaryColor || '#f97316';
-      const title = config.title || 'Hỗ Trợ Khách Hàng';
-      const welcomeMsg = config.welcomeMessage || 'Xin chào! Chúng tôi có thể giúp gì cho bạn?';
+      const title = config.title || 'Customer Support';
+      const welcomeMsg = config.welcomeMessage || 'Hi there! How can we help you?';
       const logoUrl = config.logoUrl || '';
       const showAttribution = config.showAttribution !== false;
 
@@ -892,12 +892,12 @@
           ${showPreChat ? `
           <div id="nh-prechat-form" class="nh-prechat-card">
             <div class="nh-prechat-title" style="display:flex;justify-content:space-between;align-items:center;">
-              <span>${preChatRequired ? 'Vui lòng cho chúng tôi biết tên và email để bắt đầu:' : 'Giới thiệu thông tin để nhận hỗ trợ tốt hơn:'}</span>
-              ${preChatRequired ? '' : `<button id="nh-dismiss-prechat-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;padding:0 2px;line-height:1;" title="Đóng form">✕</button>`}
+              <span>${preChatRequired ? 'Please tell us your name and email to get started:' : 'Introduce yourself so we can help you better:'}</span>
+              ${preChatRequired ? '' : `<button id="nh-dismiss-prechat-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;padding:0 2px;line-height:1;" title="Close form">✕</button>`}
             </div>
             <div class="nh-prechat-input-group">
-              <input id="nh-input-name" class="nh-prechat-input" placeholder="Họ và tên của bạn" />
-              <input id="nh-input-email" class="nh-prechat-input" ${preChatRequired ? 'type="email" placeholder="Email của bạn"' : 'placeholder="Email hoặc Số điện thoại"'} />
+              <input id="nh-input-name" class="nh-prechat-input" placeholder="Your full name" />
+              <input id="nh-input-email" class="nh-prechat-input" ${preChatRequired ? 'type="email" placeholder="Your email"' : 'placeholder="Email or phone number"'} />
             </div>
             <div id="nh-prechat-error" class="nh-prechat-error"></div>
           </div>
@@ -906,14 +906,14 @@
             <div class="nh-msg nh-msg-agent">${welcomeMsg}</div>
           </div>
         <div id="nh-reply-container" style="display:none;" class="nh-reply-bar">
-  <div class="nh-reply-text" id="nh-reply-preview-text">Đang trả lời...</div>
+  <div class="nh-reply-text" id="nh-reply-preview-text">Replying...</div>
   <button id="nh-cancel-reply-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;">✕</button>
 </div>
 <div class="nh-footer">
-  <button id="nh-attach-btn" title="Đính kèm file" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:18px;">📎</button>
+  <button id="nh-attach-btn" title="Attach file" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:18px;">📎</button>
   <input type="file" id="nh-file-input" style="display:none;" multiple />
-  <input type="text" class="nh-input" id="nh-input-field" placeholder="Nhập tin nhắn..." />
-  <button class="nh-send-btn" id="nh-send-btn">Gửi</button>
+  <input type="text" class="nh-input" id="nh-input-field" placeholder="Type a message..." />
+  <button class="nh-send-btn" id="nh-send-btn">Send</button>
 </div>
 ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11px;color:#64748b;background:#0f172a;border-top:1px solid rgba(255,255,255,0.06);">Powered by <strong style="color:#94a3b8;font-weight:600;">NexusHub</strong></div>` : ''}
 
@@ -967,7 +967,7 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
       selectedFilesToUpload.push(...files);
 
       if (replyContainer && replyPreviewText) {
-        replyPreviewText.textContent = `📎 Đã chọn ${selectedFilesToUpload.length} tệp: ${selectedFilesToUpload.map(f => f.name).join(', ')}`;
+        replyPreviewText.textContent = `📎 ${selectedFilesToUpload.length} file(s) selected: ${selectedFilesToUpload.map(f => f.name).join(', ')}`;
         replyContainer.style.display = 'flex';
       }
     };
@@ -991,7 +991,7 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         e.preventDefault();
         selectedFilesToUpload.push(...pastedFiles);
         if (replyContainer && replyPreviewText) {
-          replyPreviewText.textContent = `📎 Đã chọn ${selectedFilesToUpload.length} tệp: ${selectedFilesToUpload.map(f => f.name).join(', ')}`;
+          replyPreviewText.textContent = `📎 ${selectedFilesToUpload.length} file(s) selected: ${selectedFilesToUpload.map(f => f.name).join(', ')}`;
           replyContainer.style.display = 'flex';
         }
       }
@@ -1011,7 +1011,7 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         loadingIndicator = document.createElement('div');
         loadingIndicator.className = 'nh-msg-wrapper';
         loadingIndicator.style.cssText = 'text-align: center; color: #94a3b8; font-size: 12px; padding: 8px 0; width: 100%;';
-        loadingIndicator.textContent = 'Đang tải tin nhắn cũ...';
+        loadingIndicator.textContent = 'Loading earlier messages...';
         msgList.insertBefore(loadingIndicator, msgList.firstChild);
       }
 
@@ -1084,7 +1084,7 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
           }
         }
       } catch (err) {
-        console.error('Lỗi tải lịch sử tin nhắn:', err);
+        console.error('Error loading message history:', err);
         if (loadingIndicator) loadingIndicator.remove();
       } finally {
         if (generation === epoch) isLoadingMore = false;
@@ -1151,8 +1151,8 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         const nameVal = (document.getElementById('nh-input-name')?.value || '').trim();
         const emailVal = (document.getElementById('nh-input-email')?.value || '').trim();
         const errorBox = document.getElementById('nh-prechat-error');
-        const problem = !nameVal ? 'Vui lòng nhập tên của bạn.'
-          : !isValidEmail(emailVal) ? 'Vui lòng nhập email hợp lệ.' : '';
+        const problem = !nameVal ? 'Please enter your name.'
+          : !isValidEmail(emailVal) ? 'Please enter a valid email.' : '';
         if (problem) {
           if (errorBox) {
             errorBox.textContent = problem;
@@ -1168,12 +1168,12 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
       let uploads = [];
       if (draftFiles.length > 0) {
         if (draftFiles.length > 10) {
-          alert('Bạn chỉ gửi được tối đa 10 tệp mỗi tin nhắn.');
+          alert('You can send at most 10 files per message.');
           return;
         }
         const tooLarge = draftFiles.find(f => f.size > 10 * 1024 * 1024);
         if (tooLarge) {
-          alert(`Tệp "${tooLarge.name}" vượt quá 10 MB.`);
+          alert(`File "${tooLarge.name}" is larger than 10 MB.`);
           return;
         }
         try {
@@ -1225,8 +1225,8 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
           });
         } catch (err) {
           if (generation !== epoch) return;
-          console.error('[Widget] Lỗi tải file:', err);
-          alert(err && err.message ? `Tải file thất bại: ${err.message}` : 'Tải file thất bại! Vui lòng thử lại.');
+          console.error('[Widget] File upload error:', err);
+          alert(err && err.message ? `File upload failed: ${err.message}` : 'File upload failed! Please try again.');
           return;
         }
       }
@@ -1248,7 +1248,8 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         const preChatForm = document.getElementById('nh-prechat-form');
         if (preChatForm) preChatForm.style.display = 'none';
       }
-      const finalGuestName = guestName || 'Khách vãng lai';
+      // Blank name: the backend applies its own default guest name.
+      const finalGuestName = guestName || null;
       const clientMessageId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
       const messagePayload = {
         clientMessageId,
@@ -1340,7 +1341,7 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
       } catch (err) {
         if (generation !== epoch) return;
         discardPending();
-        console.error('Lỗi gửi tin nhắn:', err);
+        console.error('Error sending message:', err);
       }
     };
 

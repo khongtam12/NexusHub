@@ -27,6 +27,7 @@ import { MAX_ALLOWED_GITHUB_FILES } from "../lib/github-config";
 
 interface GithubRepoPickerModalProps {
   connectionId: string;
+  initialFolderId?: string | null;
   onClose: () => void;
   onCreated: (sourceId: string, runId?: string) => void;
 }
@@ -48,6 +49,7 @@ interface FormValues {
 
 export function GithubRepoPickerModal({
   connectionId,
+  initialFolderId,
   onClose,
   onCreated,
 }: GithubRepoPickerModalProps) {
@@ -167,6 +169,7 @@ export function GithubRepoPickerModal({
         layout="vertical"
         onFinish={handleFinish}
         initialValues={{
+          folderId: initialFolderId ?? undefined,
           contentType: "PUBLIC_ARTICLE",
           pruneMissing: false,
           autoPublish: false,

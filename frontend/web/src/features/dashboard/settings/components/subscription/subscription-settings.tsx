@@ -667,7 +667,7 @@ export function SubscriptionSettings() {
                     {overview.billingCycle === "ANNUAL" ? "Annual" : "Monthly"}
                     {currentPlan &&
                     formatPrice(currentPlan, overview.billingCycle)
-                      ? ` · ${formatPrice(currentPlan, overview.billingCycle)}/${overview.billingCycle === "ANNUAL" ? "năm" : "tháng"}`
+                      ? ` · ${formatPrice(currentPlan, overview.billingCycle)}/${overview.billingCycle === "ANNUAL" ? "year" : "month"}`
                       : ""}
                   </p>
                 </div>
@@ -836,7 +836,7 @@ export function SubscriptionSettings() {
                       <p className="text-2xl font-bold tracking-tight text-white">
                         {price}
                         <span className="ml-1 text-xs font-normal text-slate-400">
-                          /{billingCycle === "MONTHLY" ? "tháng" : "năm"}
+                          /{billingCycle === "MONTHLY" ? "month" : "year"}
                         </span>
                       </p>
                     ) : (

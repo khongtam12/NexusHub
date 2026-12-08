@@ -21,8 +21,8 @@ export function ConfirmModal({
   isOpen,
   title,
   description,
-  confirmText = "Xác Nhận",
-  cancelText = "Hủy Bỏ",
+  confirmText = "Confirm",
+  cancelText = "Cancel",
   variant = "danger",
   isLoading = false,
   onConfirm,
@@ -77,7 +77,7 @@ export function ConfirmModal({
             onClick={onConfirm}
             className={`px-5 py-2 ${btnBg} disabled:opacity-50 text-white font-bold text-xs rounded-xl transition flex items-center gap-2 shadow-lg`}
           >
-            {isLoading ? "⏳ Đang xử lý..." : confirmText}
+            {isLoading ? "⏳ Processing..." : confirmText}
           </button>
         </div>
       </div>

@@ -116,6 +116,80 @@ def append_image_context(normalized_text: str, image_context: ImageContext) -> s
 
 _PDF_PAGE_RE = re.compile(r"^PDF page\s+(\d+)$", re.IGNORECASE)
 _MD_HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
+_LEVEL2_HEADING_RE = re.compile(r"^##(?!#)\s+(.*)$")
+
+# A slide divider such as "1. Project Overview" is too short to answer anything on
+# its own; it reads better as the lead-in of the page that follows it.
+PDF_TITLE_ONLY_MAX_CHARS = 60
+
+
+def _attachment_pages(attachments: Iterable[dict[str, Any]]) -> set[int]:
+    pages: set[int] = set()
+    for attachment in attachments:
+        if not _is_image_attachment(attachment):
+            continue
+        try:
+            pages.add(int(attachment.get("pageNumber")))
+        except (TypeError, ValueError):
+            continue
+    return pages
+
+
+def prepare_pdf_text_for_index(text: str, attachments: Iterable[dict[str, Any]] = ()) -> str:
+    """Tidy uploaded-PDF text for chunking without changing the stored article.
+
+    PDF images reach answers through their page number, so the image links are
+    dropped from the indexed text. A page that holds only a short title and no
+    image is folded into the next page instead of becoming a chunk of its own.
+    """
+    pages_with_images = _attachment_pages(attachments)
+    sections: list[tuple[str | None, list[str]]] = [(None, [])]
+    for line in text.split("\n"):
+        if _LEVEL2_HEADING_RE.match(line.strip()):
+            sections.append((line.strip(), []))
+        else:
+            sections[-1][1].append(line)
+
+    def page_of(heading: str | None) -> int | None:
+        match = _LEVEL2_HEADING_RE.match(heading or "")
+        page = _PDF_PAGE_RE.match(match.group(1).strip()) if match else None
+        return int(page.group(1)) if page else None
+
+    output: list[str] = []
+    carried = ""
+    for index, (heading, lines) in enumerate(sections):
+        body = "\n".join(lines).strip()
+        page = page_of(heading)
+        if page is None:
+            if carried:
+                output.append(carried)
+                carried = ""
+            if heading:
+                output.append(heading)
+            if body:
+                output.append(body)
+            continue
+
+        without_images = re.sub(r"\n{3,}", "\n\n", _MARKDOWN_IMAGE_RE.sub("", body)).strip()
+        has_images = page in pages_with_images or without_images != body
+        if not without_images and has_images:
+            # Keep an image-only page findable through its links, as before.
+            without_images = body
+        title_only = bool(without_images) and not has_images and len(without_images) < PDF_TITLE_ONLY_MAX_CHARS
+        if carried:
+            without_images = f"{carried}\n\n{without_images}".strip()
+            carried = ""
+
+        next_heading = sections[index + 1][0] if index + 1 < len(sections) else None
+        if title_only and page_of(next_heading) is not None:
+            carried = without_images
+            continue
+        if without_images:
+            output.extend([heading, without_images])
+
+    if carried:
+        output.append(carried)
+    return "\n\n".join(part for part in output if part).strip()
 
 
 def _normalize_section_key(section_path: Iterable[str]) -> tuple[str, ...]:

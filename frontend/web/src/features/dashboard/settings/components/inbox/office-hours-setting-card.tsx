@@ -14,7 +14,7 @@ export interface OfficeHoursConfig {
 
 export const AWAY_MESSAGE_MAX_LENGTH = 1000;
 export const DEFAULT_AWAY_MESSAGE =
-  "Cảm ơn bạn đã liên hệ. Hiện đang ngoài giờ làm việc, chúng tôi sẽ phản hồi ngay khi quay lại.";
+  "Thanks for reaching out. We're currently outside working hours and will reply as soon as we're back.";
 
 interface OfficeHoursSettingCardProps {
   config: OfficeHoursConfig;

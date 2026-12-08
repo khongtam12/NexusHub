@@ -111,6 +111,33 @@ class PageQualityEvaluatorTest {
     }
 
     @Test
+    void shortPageThatIsOnlyFooterLinks_isRejected() {
+        PageQualityEvaluator.Result result = evaluateHtml("""
+                <html><body><main>
+                <a href="/about">About</a> <a href="/press">Press</a> <a href="/copyright">Copyright</a>
+                <a href="/contact">Contact us</a> <a href="/creators">Creators</a> <a href="/ads">Advertise</a>
+                <a href="/dev">Developers</a> <a href="/terms">Terms</a> <a href="/privacy">Privacy</a>
+                <a href="/policy">Policy and Safety</a> <a href="/how">How it works</a>
+                <a href="/new">Test new features</a> <a href="/ticket">Sunday Ticket</a>
+                </main></body></html>""", URL, URL, new HashSet<>());
+
+        assertThat(result.verdict()).isEqualTo(PageQualityEvaluator.Verdict.REJECT);
+        assertThat(result.reason()).isEqualTo(QualityReason.LINK_HEAVY);
+    }
+
+    @Test
+    void unsupportedBrowserNotice_isRejectedAsNeedingJavascript() {
+        PageQualityEvaluator.Result result = evaluateHtml("""
+                <html><body><main><h1>Browser not supported</h1>
+                <p>We recommend using this app with one of the following browsers: Google Chrome,
+                Mozilla Firefox, Microsoft Edge or Safari. Please update your browser to continue.</p>
+                </main></body></html>""", URL, URL, new HashSet<>());
+
+        assertThat(result.verdict()).isEqualTo(PageQualityEvaluator.Verdict.REJECT);
+        assertThat(result.reason()).isEqualTo(QualityReason.JS_REQUIRED);
+    }
+
+    @Test
     void pageMadeMostlyOfLinks_waitsForReview() throws IOException {
         PageQualityEvaluator.Result result = evaluateFixture("link-directory.html");
 

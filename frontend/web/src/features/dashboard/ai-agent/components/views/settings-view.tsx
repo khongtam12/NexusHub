@@ -139,7 +139,7 @@ export function SettingsView() {
                   className="mt-1.5 h-9 w-full rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs text-[#F5F6F8] outline-none cursor-pointer transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
                 >
                   <option value="en">English (US)</option>
-                  <option value="vi">Vietnamese (Tiếng Việt)</option>
+                  <option value="vi">Vietnamese</option>
                   <option value="auto">Auto-detect per session</option>
                 </select>
               </div>

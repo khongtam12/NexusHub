@@ -14,6 +14,8 @@ public class FolderResponse {
     private String tenantId;
     private String parentId;
     private String name;
+    private String description;
+    private String icon;
     private Integer sortOrder;
     private Integer depth;
     private String createdBy;

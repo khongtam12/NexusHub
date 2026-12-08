@@ -17,7 +17,7 @@ export function HelpCenterBreadcrumb({ tenantId, trail }: { tenantId: string; tr
         const isLast = index === crumbs.length - 1;
         return (
           <span key={`${crumb.label}-${index}`} className="flex min-w-0 items-center gap-2">
-            {index > 0 && <RightOutlined className="text-[10px] text-slate-400" />}
+            {index > 0 && <RightOutlined className="text-[10px] text-slate-400!" />}
             {crumb.href && !isLast ? (
               <Link href={crumb.href} className="text-slate-600 transition hover:text-slate-950">
                 {crumb.label}

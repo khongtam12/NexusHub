@@ -75,7 +75,7 @@ export function useOutboundLookups(tenantId: string, creatorIds: string[]): Outb
     (segmentId?: string | null) => {
       if (!segmentId) return "—";
       if (!segments) return "...";
-      return segments[segmentId] ?? "Segment đã xoá";
+      return segments[segmentId] ?? "Deleted segment";
     },
     [segments]
   );
@@ -84,7 +84,7 @@ export function useOutboundLookups(tenantId: string, creatorIds: string[]): Outb
     (channelId?: string | null) => {
       if (!channelId) return "—";
       if (!senders) return "...";
-      return senders[channelId] ?? "Kênh không còn hoạt động";
+      return senders[channelId] ?? "Channel no longer active";
     },
     [senders]
   );

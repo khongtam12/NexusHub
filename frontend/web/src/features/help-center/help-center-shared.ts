@@ -19,3 +19,7 @@ export function articleCountLabel(count: number): string {
 export function sortByPublishedDesc(items: PublicContentSummary[]): PublicContentSummary[] {
   return [...items].sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
 }
+
+export function articleHref(tenantId: string, contentId: string): string {
+  return `/help/${tenantId}/${contentId}`;
+}

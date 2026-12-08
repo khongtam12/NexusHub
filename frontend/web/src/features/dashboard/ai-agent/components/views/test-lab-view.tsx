@@ -44,40 +44,40 @@ const statusClass: Record<string, string> = {
 };
 
 const outcomeLabel: Record<TestLabResult["outcome"], string> = {
-  ANSWER: "Đã trả lời",
-  HANDOFF: "Cần chuyển nhân viên (mô phỏng)",
-  BLOCKED: "Bị chặn (mô phỏng)",
+  ANSWER: "Answered",
+  HANDOFF: "Needs handoff to an agent (simulated)",
+  BLOCKED: "Blocked (simulated)",
 };
 
 function testResultMessage(result: TestLabResult): string {
   if (result.answer) return result.answer;
   if (result.reason === "no_chunks_retrieved") {
-    return "Không tìm thấy tài liệu phù hợp với câu hỏi. Hãy kiểm tra nguồn kiến thức hoặc thử diễn đạt cụ thể hơn.";
+    return "No documents match the question. Check the knowledge sources or try phrasing it more specifically.";
   }
   if (result.reason === "no_safe_retrieval_context") {
     return result.retrieved_count > 0
-      ? "Đã tìm thấy tài liệu nhưng không có đoạn nội dung phù hợp để sử dụng an toàn. Hãy kiểm tra các đoạn bị bộ lọc đánh dấu trong kết quả kiểm thử."
-      : "Không tìm thấy tài liệu phù hợp với câu hỏi. Hãy kiểm tra nguồn kiến thức hoặc thử diễn đạt cụ thể hơn.";
+      ? "Documents were found, but no passage was suitable to use safely. Check the passages flagged by the filter in the test results."
+      : "No documents match the question. Check the knowledge sources or try phrasing it more specifically.";
   }
   if (result.reason === "empty_draft") {
-    return "AI chưa tạo được bản nháp từ tài liệu đã tìm thấy. Hãy kiểm tra tài liệu và cấu hình tạo câu trả lời.";
+    return "The AI couldn't create a draft from the documents it found. Check the documents and the answer generation settings.";
   }
   if (result.reason === "verification_a_failed" || result.reason === "tier_a_failed") {
-    return "Bản nháp không vượt qua kiểm tra nguồn trích dẫn, số liệu hoặc thời gian hiệu lực. Hãy xem chi tiết kiểm chứng để xác định điều kiện không đạt.";
+    return "The draft failed the citation, figures or validity-period checks. See the verification details to find which condition failed.";
   }
   if (result.reason === "no_supported_sentences") {
-    return "Không có câu trả lời nào được nguồn tài liệu xác nhận đầy đủ. Hãy kiểm tra nguồn kiến thức và kết quả kiểm chứng.";
+    return "No answer was fully confirmed by the source documents. Check the knowledge sources and the verification results.";
   }
   if (result.reason === "all_chunks_flagged_injection") {
-    return "Nội dung tìm thấy bị bộ lọc an toàn đánh dấu. Hãy kiểm tra tài liệu trước khi cho phép AI sử dụng.";
+    return "The content found was flagged by the safety filter. Check the documents before letting the AI use them.";
   }
   if (result.reason?.startsWith("policy_pre_")) {
-    return "Câu hỏi không thể tiếp tục xử lý theo policy đã chọn. Hãy kiểm tra quyết định policy ở bước đầu vào.";
+    return "The question can't be processed under the selected policy. Check the policy decision at the input step.";
   }
   if (result.reason?.startsWith("policy_post_")) {
-    return "Bản nháp không thể được sử dụng theo policy đã chọn. Hãy kiểm tra quyết định policy sau khi tạo câu trả lời.";
+    return "The draft can't be used under the selected policy. Check the policy decision after answer generation.";
   }
-  return "Không thể tạo câu trả lời cho lần kiểm thử này. Xem mã kỹ thuật bên dưới để kiểm tra nguyên nhân.";
+  return "Couldn't generate an answer for this test run. See the technical code below to find the cause.";
 }
 
 function versionLabel(value: VersionOption) {
@@ -687,12 +687,12 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
                     </div>
                     {result.outcome === "HANDOFF" && (
                       <p className="mt-1.5 text-[10px] text-[#8B93A1]">
-                        Đây là kết quả kiểm thử; chưa có cuộc hội thoại nào được chuyển cho nhân viên.
+                        This is a test result; no conversation has been handed off to an agent.
                       </p>
                     )}
                     {!result.answer && result.reason && (
                       <p className="mt-1.5 break-all text-[10px] text-[#8B93A1]">
-                        Mã kỹ thuật: {result.reason}
+                        Technical code: {result.reason}
                       </p>
                     )}
                     <KnowledgeMediaGallery

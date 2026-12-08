@@ -15,6 +15,7 @@ import { ContactsNavSidebar } from "@/components/crm/contacts-nav-sidebar";
 import { ColumnPicker } from "@/components/crm/column-picker";
 import { useColumnPreferences } from "@/hooks/use-column-preferences";
 import { COMPANY_BUILTIN_FILTERS } from "../contacts/builtin-filters";
+import { dayWindowParams } from "../contacts/contact-list-params";
 import { COMPANY_BASE_COLUMNS, DEFAULT_COMPANY_VISIBLE_COLUMNS } from "../contacts/column-definitions";
 import { CompanyFilters, type CompanyFiltersValue } from "./components/company-filters";
 import { CompanyTable } from "./components/company-table";
@@ -88,16 +89,12 @@ export function CompaniesPage() {
         const result = await segmentService.getResults<CompanyResponse>(segmentId, { page, size: PAGE_SIZE });
         setCompanies(result.content);
         setTotalElements(result.totalElements);
-      } else if (builtinFilter && builtinFilter.kind === "rule") {
-        const result = await segmentService.previewRule<CompanyResponse>(
-          { entityType: "COMPANY", rule: builtinFilter.rule },
-          { page, size: PAGE_SIZE }
-        );
-        setCompanies(result.content);
-        setTotalElements(result.totalElements);
       } else {
+        // Sidebar filters ("Recently active", "New") narrow the regular list,
+        // so the search box keeps working on top of them.
         const result = await companyService.listCompanies({
           q: filters.search.trim() || undefined,
+          ...dayWindowParams(builtinFilter),
           page,
           size: PAGE_SIZE,
         });

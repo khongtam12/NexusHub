@@ -3,10 +3,8 @@ package iuh.fit.contactservice.repository;
 import iuh.fit.contactservice.model.ChannelType;
 import iuh.fit.contactservice.model.Contact;
 import iuh.fit.contactservice.model.ContactStatus;
-import iuh.fit.contactservice.model.ContactType;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -14,7 +12,7 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
-public interface ContactRepository extends JpaRepository<Contact, String> {
+public interface ContactRepository extends JpaRepository<Contact, String>, JpaSpecificationExecutor<Contact> {
     @Query("SELECT c FROM Contact c LEFT JOIN FETCH c.company WHERE c.id IN :ids")
     List<Contact> findByIdIn(@Param("ids") List<String> ids);
 
@@ -38,21 +36,6 @@ public interface ContactRepository extends JpaRepository<Contact, String> {
     Optional<Contact> findByTenantAndlUser(
             @Param("tenantId") String tenantId,
             @Param("externalUserId") String externalUserId
-    );
-
-    @Query("SELECT c FROM Contact c LEFT JOIN FETCH c.company WHERE c.tenantId = :tenantId "
-            + "AND (:status IS NULL OR c.status = :status) "
-            + "AND (:type IS NULL OR c.type = :type) "
-            + "AND (:q IS NULL "
-            + "     OR LOWER(c.name) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%')) "
-            + "     OR LOWER(c.email) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%')) "
-            + "     OR c.phone LIKE CONCAT('%', CAST(:q AS string), '%'))")
-    Page<Contact> search(
-            @Param("tenantId") String tenantId,
-            @Param("status") ContactStatus status,
-            @Param("type") ContactType type,
-            @Param("q") String q,
-            Pageable pageable
     );
 
     @Modifying
