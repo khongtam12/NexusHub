@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Select, Tag } from "antd";
 import {
   CheckOutlined,
   DownOutlined,
@@ -102,7 +103,8 @@ export interface ContentFiltersValue {
   locale: string;
   reviewStatus: string;
   connectorKind: string;
-  tagId: string;
+  /** Empty means any tag (no tag filter). */
+  tagIds: string[];
 }
 
 export const DEFAULT_CONTENT_FILTERS: ContentFiltersValue = {
@@ -115,7 +117,7 @@ export const DEFAULT_CONTENT_FILTERS: ContentFiltersValue = {
   locale: "ANY",
   reviewStatus: "ANY",
   connectorKind: "ANY",
-  tagId: "ANY",
+  tagIds: [],
 };
 
 interface ContentFiltersProps {
@@ -142,13 +144,17 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
     };
   }, []);
 
-  // A tag picked earlier (or kept in a saved view) may have been deleted since.
+  // Tags picked earlier (or kept in a saved view / ?tagId= link) may have been deleted since.
   useEffect(() => {
-    if (tags && value.tagId !== "ANY" && !tags.some((t) => t.id === value.tagId)) {
-      onChange({ ...value, tagId: "ANY" });
+    if (!tags) return;
+    const known = value.tagIds.filter((id) => tags.some((t) => t.id === id));
+    if (known.length !== value.tagIds.length) {
+      onChange({ ...value, tagIds: known });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tags, value.tagId]);
+  }, [tags, value.tagIds]);
+
+  const tagColor = (id: string) => tags?.find((t) => t.id === id)?.color || undefined;
 
   useEffect(() => {
     setSearchInput(value.search);
@@ -241,18 +247,27 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
         ]}
       />
 
-      {/* Hidden while there are no tags, but never while a tag filter is active. */}
-      {((tags?.length ?? 0) > 0 || value.tagId !== "ANY") && (
-        <FilterDropdown
-          label="Tag"
-          value={value.tagId}
-          onChange={(tagId) => onChange({ ...value, tagId })}
-          options={[
-            { value: "ANY", label: "Any" },
-            ...(tags ?? []).map((t) => ({ value: t.id, label: t.name })),
-          ]}
-        />
-      )}
+      {/* Several tags match content carrying any of them. */}
+      <Select
+        mode="multiple"
+        allowClear
+        showSearch
+        optionFilterProp="label"
+        maxTagCount="responsive"
+        placeholder={tags !== null && tags.length === 0 ? "No content tags yet" : "Tag: Any"}
+        disabled={tags !== null && tags.length === 0}
+        loading={tags === null}
+        value={value.tagIds}
+        onChange={(tagIds: string[]) => onChange({ ...value, tagIds })}
+        options={(tags ?? []).map((t) => ({ value: t.id, label: t.name }))}
+        tagRender={({ label, value: tagId, closable, onClose }) => (
+          <Tag color={tagColor(tagId)} closable={closable} onClose={onClose} className="me-1">
+            {label}
+          </Tag>
+        )}
+        notFoundContent="No matching tags"
+        style={{ flex: "1 1 220px", minWidth: 220, maxWidth: 420 }}
+      />
 
       <div ref={moreRef} className="relative">
         <button

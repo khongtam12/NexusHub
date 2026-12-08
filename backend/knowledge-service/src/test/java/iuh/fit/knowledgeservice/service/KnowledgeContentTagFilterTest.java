@@ -73,9 +73,9 @@ class KnowledgeContentTagFilterTest {
                 helpCenterViewsRepository, helpCenterFeedbackRepository, knowledgeTagService);
     }
 
-    private PageResponse<ContentSummaryResponse> search(String tagId) {
+    private PageResponse<ContentSummaryResponse> search(String... tagIds) {
         return service().searchContent("t1", null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, tagId, 0, 20, null);
+                null, null, null, null, null, null, null, tagIds == null ? null : List.of(tagIds), 0, 20, null);
     }
 
     @Test
@@ -84,7 +84,7 @@ class KnowledgeContentTagFilterTest {
         when(contentRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
 
-        search(null);
+        search((String[]) null);
 
         verifyNoInteractions(knowledgeTagService);
     }
@@ -92,7 +92,7 @@ class KnowledgeContentTagFilterTest {
     @Test
     @SuppressWarnings("unchecked")
     void tagWithoutContent_returnsEmptyPageWithoutQuerying() {
-        when(knowledgeTagService.listContentIdsForTag("t1", "tag-1")).thenReturn(List.of());
+        when(knowledgeTagService.listContentIdsForTags("t1", List.of("tag-1"))).thenReturn(List.of());
 
         PageResponse<ContentSummaryResponse> result = search("tag-1");
 
@@ -106,7 +106,7 @@ class KnowledgeContentTagFilterTest {
     void taggedContent_isQueried() {
         KnowledgeContent content = KnowledgeContent.builder().id("c1").tenantId("t1").build();
         ContentSummaryResponse dto = new ContentSummaryResponse();
-        when(knowledgeTagService.listContentIdsForTag("t1", "tag-1")).thenReturn(List.of("c1"));
+        when(knowledgeTagService.listContentIdsForTags("t1", List.of("tag-1"))).thenReturn(List.of("c1"));
         when(contentRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(content)));
         when(sourceRepository.findAllById(anySet())).thenReturn(List.of());
@@ -118,6 +118,33 @@ class KnowledgeContentTagFilterTest {
     }
 
     @Test
+    void severalTags_matchContentCarryingAnyOfThem() {
+        when(taxonomyServiceClient.listEntityIdsForTag("tag-1", "t1", "KNOWLEDGE_CONTENT")).thenReturn(List.of("c1", "c2"));
+        when(taxonomyServiceClient.listEntityIdsForTag("tag-2", "t1", "KNOWLEDGE_CONTENT")).thenReturn(List.of("c2", "c3"));
+        KnowledgeTagService tagService = new KnowledgeTagService(taxonomyServiceClient, contentRepository);
+
+        assertEquals(List.of("c1", "c2", "c3"), tagService.listContentIdsForTags("t1", List.of("tag-1", "tag-2")));
+    }
+
+    @Test
+    void blankAndDuplicateTagIds_areDroppedBeforeAskingTaxonomy() {
+        when(knowledgeTagService.listContentIdsForTags("t1", List.of("tag-1"))).thenReturn(List.of());
+
+        search(" ", "tag-1", " tag-1 ");
+
+        verify(knowledgeTagService).listContentIdsForTags("t1", List.of("tag-1"));
+    }
+
+    @Test
+    void tooManyTags_isRejected() {
+        String[] tags = java.util.stream.IntStream.range(0, 21).mapToObj(i -> "tag-" + i).toArray(String[]::new);
+
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> search(tags));
+        assertEquals(HttpStatus.BAD_REQUEST, e.getStatusCode());
+        verifyNoInteractions(knowledgeTagService);
+    }
+
+    @Test
     void taxonomyOutage_failsTheTagFilterWith503() {
         Request request = Request.create(Request.HttpMethod.GET, "http://taxonomy/api/v1/tags/tag-1/entities",
                 Map.of(), new byte[0], StandardCharsets.UTF_8, null);
@@ -126,7 +153,7 @@ class KnowledgeContentTagFilterTest {
         KnowledgeTagService tagService = new KnowledgeTagService(taxonomyServiceClient, contentRepository);
 
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
-                () -> tagService.listContentIdsForTag("t1", "tag-1"));
+                () -> tagService.listContentIdsForTags("t1", List.of("tag-1")));
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, e.getStatusCode());
     }
 }

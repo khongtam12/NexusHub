@@ -385,18 +385,26 @@ public class KnowledgeContentService {
     }
 
     private static final Set<String> SEARCH_SORT_WHITELIST = Set.of("updatedAt", "createdAt", "title", "publishedAt");
+    /** Upper bound on tags in one list filter; each costs a taxonomy-service call. */
+    private static final int MAX_TAG_FILTERS = 20;
 
     @Transactional(readOnly = true)
     public PageResponse<ContentSummaryResponse> searchContent(String tenantId, String q, ContentType type,
             ContentStatus status, String folderId, String authorId, LocalDateTime dateFrom, LocalDateTime dateTo,
             Boolean finEnabled, Boolean copilotEnabled, Boolean helpcenterEnabled, String locale,
             ContentSource source, ContentSource sourceNot, ReviewStatus reviewStatus, String sourceId,
-            ConnectorKind connectorKind, Boolean hasPendingChange, Boolean qualityFlagged, String tagId, int page,
+            ConnectorKind connectorKind, Boolean hasPendingChange, Boolean qualityFlagged, List<String> tagIds, int page,
             int size, String sort) {
         int pageSize = Math.min(size, 100);
         List<String> taggedIds = null;
-        if (tagId != null && !tagId.isBlank()) {
-            taggedIds = knowledgeTagService.listContentIdsForTag(tenantId, tagId.trim());
+        List<String> tagFilter = tagIds == null ? List.of()
+                : tagIds.stream().filter(id -> id != null && !id.isBlank()).map(String::trim).distinct().toList();
+        if (tagFilter.size() > MAX_TAG_FILTERS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "At most " + MAX_TAG_FILTERS + " tags can be filtered at once");
+        }
+        if (!tagFilter.isEmpty()) {
+            taggedIds = knowledgeTagService.listContentIdsForTags(tenantId, tagFilter);
             if (taggedIds.isEmpty()) {
                 return PageResponse.<ContentSummaryResponse>builder()
                         .items(List.of()).page(page).size(pageSize).totalElements(0).totalPages(0).build();

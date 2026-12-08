@@ -19,6 +19,8 @@ interface SavedFilterJson {
   locale?: string;
   reviewStatus?: string;
   connectorKind?: string;
+  tagIds?: string[];
+  /** Views saved before several tags could be picked. */
   tagId?: string;
 }
 
@@ -33,7 +35,7 @@ function toFilterJson(value: ContentFiltersValue): string {
   if (value.locale !== "ANY") payload.locale = value.locale;
   if (value.reviewStatus !== "ANY") payload.reviewStatus = value.reviewStatus;
   if (value.connectorKind !== "ANY") payload.connectorKind = value.connectorKind;
-  if (value.tagId !== "ANY") payload.tagId = value.tagId;
+  if (value.tagIds.length > 0) payload.tagIds = value.tagIds;
   return JSON.stringify(payload);
 }
 
@@ -50,7 +52,7 @@ function fromFilterJson(raw: string): ContentFiltersValue {
       locale: parsed.locale ?? "ANY",
       reviewStatus: parsed.reviewStatus ?? "ANY",
       connectorKind: parsed.connectorKind ?? "ANY",
-      tagId: parsed.tagId ?? "ANY",
+      tagIds: parsed.tagIds ?? (parsed.tagId ? [parsed.tagId] : []),
     };
   } catch {
     return DEFAULT_CONTENT_FILTERS;

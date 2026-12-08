@@ -137,7 +137,7 @@ export function KnowledgePage() {
       finEnabled: seedBoolParam("finEnabled"),
       copilotEnabled: seedBoolParam("copilotEnabled"),
       helpcenterEnabled: seedBoolParam("helpcenterEnabled"),
-      tagId: searchParams.get("tagId") || DEFAULT_CONTENT_FILTERS.tagId,
+      tagIds: searchParams.getAll("tagId").filter(Boolean),
       reviewStatus:
         searchParams.get("review") === "quality"
           ? QUALITY_FLAGGED_FILTER
@@ -201,7 +201,7 @@ export function KnowledgePage() {
         filters.connectorKind !== "ANY"
           ? (filters.connectorKind as ContentSectionParams["connectorKind"])
           : undefined,
-      tagId: filters.tagId !== "ANY" ? filters.tagId : undefined,
+      tagIds: filters.tagIds.length > 0 ? filters.tagIds : undefined,
       folderId: folderId || undefined,
       sort: "updatedAt,desc",
     }),
