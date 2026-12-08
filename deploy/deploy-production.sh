@@ -52,14 +52,42 @@ if [[ ! "$gateway_bind" =~ ^127\.0\.0\.1:([0-9]+)$ ]]; then
   echo "Unexpected gateway host binding." >&2
   exit 1
 fi
-gateway_port=${BASH_REMATCH[1]}
-for ((attempt=0; attempt<24; attempt++)); do
-  if status=$(curl --noproxy '*' --silent --output /dev/null --write-out '%{http_code}' \
-    --max-time 3 "http://127.0.0.1:${gateway_port}/actuator/health") && [[ "$status" == 200 ]]; then
-    echo "NEXUSHUB_DEPLOY_OK"
-    exit 0
-  fi
-  sleep 3
-done
-echo "Gateway health check failed after deployment." >&2
-exit 1
+
+wait_for_gateway_health() {
+  local url=$1 budget=$2
+  local started=$SECONDS deadline=$((SECONDS + budget))
+  local attempt=0 remaining probe_timeout pause http_status=000 curl_exit=0
+
+  while (( SECONDS < deadline )); do
+    remaining=$((deadline - SECONDS))
+    (( remaining > 0 )) || break
+    probe_timeout=$((remaining < 5 ? remaining : 5))
+    attempt=$((attempt + 1))
+    curl_exit=0
+    http_status=$(curl --noproxy '*' --silent --output /dev/null --write-out '%{http_code}' \
+      --max-time "$probe_timeout" "$url") || curl_exit=$?
+
+    if (( curl_exit == 0 )) && [[ "$http_status" == 200 ]]; then
+      printf 'Gateway health check passed after %ss (%s attempts).\n' "$((SECONDS - started))" "$attempt"
+      return 0
+    fi
+
+    # Keep SSM output bounded and avoid logging the Actuator response body.
+    if (( attempt == 1 || attempt % 5 == 0 )); then
+      printf 'Gateway not ready after %ss (attempt %s, HTTP %s, curl exit %s).\n' \
+        "$((SECONDS - started))" "$attempt" "${http_status:-000}" "$curl_exit" >&2
+    fi
+
+    remaining=$((deadline - SECONDS))
+    (( remaining > 0 )) || break
+    pause=$((remaining < 3 ? remaining : 3))
+    sleep "$pause"
+  done
+
+  printf 'Gateway health check failed after %ss (%s attempts; last HTTP %s, curl exit %s). Containers were already started; no automatic rollback was performed.\n' \
+    "$((SECONDS - started))" "$attempt" "${http_status:-000}" "$curl_exit" >&2
+  return 1
+}
+
+wait_for_gateway_health "http://${gateway_bind}/actuator/health" 180
+echo "NEXUSHUB_DEPLOY_OK"
