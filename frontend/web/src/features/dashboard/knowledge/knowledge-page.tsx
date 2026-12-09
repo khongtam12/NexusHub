@@ -15,6 +15,7 @@ import {
   type ContentFiltersValue,
 } from "./components/content-filters";
 import { ContentTable } from "./components/content-table";
+import { ContentQuickPreviewDrawer } from "./components/content-quick-preview-drawer";
 import { BulkActionToolbar } from "./components/bulk-action-toolbar";
 import { NewContentEntryModal } from "./components/new-content-entry-modal";
 import { SavedViewsDropdown } from "./components/saved-views-dropdown";
@@ -37,6 +38,7 @@ function ContentSection({
   params,
   reloadKey,
   onSelectContent,
+  onPreviewContent,
   selectedRowKeys,
   onSelectionChange,
   onContentsLoaded,
@@ -47,6 +49,7 @@ function ContentSection({
   params: ContentSectionParams;
   reloadKey: number;
   onSelectContent: (id: string) => void;
+  onPreviewContent: (id: string) => void;
   selectedRowKeys: string[];
   onSelectionChange: (tableIds: string[], nextKeys: string[]) => void;
   onContentsLoaded: (contents: ContentSummaryResponse[]) => void;
@@ -108,6 +111,7 @@ function ContentSection({
         contents={contents}
         isLoading={isLoading}
         onSelectContent={onSelectContent}
+        onPreviewContent={onPreviewContent}
         page={page}
         pageSize={PAGE_SIZE}
         totalElements={totalElements}
@@ -125,6 +129,10 @@ export function KnowledgePage() {
   const searchParams = useSearchParams();
   const folderId = searchParams.get("folderId");
   const { hasPermission } = usePermissions();
+  const canAuthor =
+    hasPermission("knowledge:draft_articles") ||
+    hasPermission("knowledge:manage_content") ||
+    hasPermission("knowledge:publish_articles");
 
   const seedBoolParam = (key: string) =>
     searchParams.get(key) === "true" ? "true" : "ANY";
@@ -132,6 +140,7 @@ export function KnowledgePage() {
     const type = searchParams.get("type");
     return {
       ...DEFAULT_CONTENT_FILTERS,
+      status: canAuthor ? DEFAULT_CONTENT_FILTERS.status : "PUBLISHED",
       type:
         type && DEEP_LINK_TYPES.has(type) ? type : DEFAULT_CONTENT_FILTERS.type,
       finEnabled: seedBoolParam("finEnabled"),
@@ -145,6 +154,7 @@ export function KnowledgePage() {
     };
   });
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
+  const [previewContentId, setPreviewContentId] = useState<string | null>(null);
   const [showEntryModal, setShowEntryModal] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [contentById, setContentById] = useState<
@@ -208,14 +218,9 @@ export function KnowledgePage() {
     [filters, folderId],
   );
 
-  const articlesParams = useMemo(
-    (): ContentSectionParams => ({ ...baseParams, sourceNot: "IMPORT" }),
-    [baseParams],
-  );
-  const documentsParams = useMemo(
-    (): ContentSectionParams => ({ ...baseParams, source: "IMPORT" }),
-    [baseParams],
-  );
+  const handleQuickStatus = (nextStatus: string) => {
+    setFilters((prev) => ({ ...prev, status: nextStatus }));
+  };
 
   const goToContent = useCallback(
     (id: string) => router.push(`/dashboard/knowledge/contents/${id}`),
@@ -268,8 +273,32 @@ export function KnowledgePage() {
 
       <div className="flex-1 overflow-y-auto p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <ContentFilters value={filters} onChange={setFilters} />
+          <div className="inline-flex rounded-lg border border-white/10 bg-[#14151b] p-0.5 text-xs">
+            {[
+              { label: "All", value: "ANY" },
+              { label: "Published", value: "PUBLISHED" },
+              { label: "Drafts", value: "DRAFT" },
+              { label: "Archived", value: "ARCHIVED" },
+            ].map((tab) => (
+              <button
+                key={tab.value}
+                type="button"
+                onClick={() => handleQuickStatus(tab.value)}
+                className={`rounded-md px-3 py-1 font-medium transition cursor-pointer ${
+                  filters.status === tab.value
+                    ? "bg-slate-800 text-white shadow-sm"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
           <SavedViewsDropdown currentFilters={filters} onApply={setFilters} />
+        </div>
+
+        <div className="mb-4">
+          <ContentFilters value={filters} onChange={setFilters} hideStatus />
         </div>
 
         <BulkActionToolbar
@@ -280,28 +309,24 @@ export function KnowledgePage() {
         />
 
         <ContentSection
-          title="Articles"
-          emptyHint="No articles found"
+          title={folderId ? "Folder content" : "All content"}
+          emptyHint="No articles or documents found"
           hideWhenEmpty={false}
-          params={articlesParams}
+          params={baseParams}
           reloadKey={reloadKey}
           onSelectContent={goToContent}
-          selectedRowKeys={selectedRowKeys}
-          onSelectionChange={handleSelectionChange}
-          onContentsLoaded={handleContentsLoaded}
-        />
-        <ContentSection
-          title="Documents"
-          emptyHint="No documents found"
-          hideWhenEmpty
-          params={documentsParams}
-          reloadKey={reloadKey}
-          onSelectContent={goToContent}
+          onPreviewContent={setPreviewContentId}
           selectedRowKeys={selectedRowKeys}
           onSelectionChange={handleSelectionChange}
           onContentsLoaded={handleContentsLoaded}
         />
       </div>
+
+      <ContentQuickPreviewDrawer
+        contentId={previewContentId}
+        onClose={() => setPreviewContentId(null)}
+        onOpenFullPage={goToContent}
+      />
 
       {showEntryModal && (
         <NewContentEntryModal

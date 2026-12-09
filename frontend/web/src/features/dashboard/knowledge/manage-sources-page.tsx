@@ -245,7 +245,11 @@ export function ManageSourcesPage() {
           type="link"
           className="!h-auto !p-0 !text-left"
           onClick={() =>
-            router.push(`/dashboard/knowledge/sources/manage/${source.id}`)
+            router.push(
+              source.connectorKind === "PDF_UPLOAD" && source.lastContentId
+                ? `/dashboard/knowledge/contents/${source.lastContentId}`
+                : `/dashboard/knowledge/sources/manage/${source.id}`,
+            )
           }
         >
           {name}
