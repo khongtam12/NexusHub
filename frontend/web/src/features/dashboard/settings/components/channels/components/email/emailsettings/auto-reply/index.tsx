@@ -19,7 +19,7 @@ import { DEFAULT_FORM } from "./constants";
 import { RuleListPanel } from "./RuleListPanel";
 import { RuleFormPanel } from "./RuleFormPanel";
 import { RuleDeleteConfirmModal } from "./RuleDeleteConfirmModal";
-import { getActiveTenantTimezone } from "@/utils/timezone";
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
 
 export function AutoReplyDrawer({
   open,
@@ -28,6 +28,7 @@ export function AutoReplyDrawer({
   autoReplyEnabled = false,
   inline = false,
 }: AutoReplyDrawerProps) {
+  const tenantTimezone = useWorkspaceTimezone();
   const [rules, setRules] = useState<EmailAutoReplyRule[]>([]);
   const [loadingRules, setLoadingRules] = useState(false);
   const [loadingMoreRules, setLoadingMoreRules] = useState(false);
@@ -139,7 +140,6 @@ export function AutoReplyDrawer({
   }, [open, inline]);
 
   const handleCreate = () => {
-    const tenantTimezone = getActiveTenantTimezone();
     setSelectedRule(null);
     setForm({
       ...DEFAULT_FORM,
@@ -168,7 +168,7 @@ export function AutoReplyDrawer({
       conditions: {
         ...DEFAULT_FORM.conditions,
         ...(rule.conditions ?? {}),
-        timezone: getActiveTenantTimezone(),
+        timezone: tenantTimezone,
       },
     });
     setShowForm(true);
@@ -247,7 +247,7 @@ export function AutoReplyDrawer({
       form.triggerType === "HOLIDAY"
         ? {
             ...form.conditions,
-            timezone: getActiveTenantTimezone(),
+            timezone: tenantTimezone,
             holidays: ((form.conditions as HolidayConditions).holidays ?? [])
               .map((holiday) => ({
                 startDate: holiday.startDate || holiday.date || "",

@@ -23,6 +23,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.text.Normalizer;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Collections;
 import java.util.List;
@@ -78,14 +79,19 @@ public class TenantService {
     public WorkspaceConfigDto updateWorkspaceSettings(String tenantId, UpdateWorkspaceSettingsRequest request) {
         Tenant tenant = tenantRepository.findById(tenantId)
                 .orElseThrow(() -> new RuntimeException("Workspace not found"));
+        String timezone = request.getTimezone() == null ? null : request.getTimezone().trim();
+        if (timezone != null && !Objects.equals(timezone, tenant.getTimezone())) {
+            if (!ZoneId.getAvailableZoneIds().contains(timezone)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "INVALID_WORKSPACE_TIMEZONE: Choose a valid time zone.");
+            }
+            tenant.setTimezone(timezone);
+        }
         if (request.getName() != null && !request.getName().isBlank()) {
             tenant.setName(request.getName());
         }
         if (request.getCustomerFacingName() != null) {
             tenant.setCustomerFacingName(request.getCustomerFacingName());
-        }
-        if (request.getTimezone() != null && !request.getTimezone().isBlank()) {
-            tenant.setTimezone(request.getTimezone());
         }
         if (request.getEnableCompanies() != null) {
             tenant.setEnableCompanies(request.getEnableCompanies());

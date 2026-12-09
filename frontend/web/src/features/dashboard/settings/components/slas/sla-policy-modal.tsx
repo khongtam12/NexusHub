@@ -179,7 +179,7 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
             className="mb-4"
             type="info"
             showIcon
-            message={
+            title={
               currentDefault
                 ? `Applies to team inboxes without a dedicated policy. "${currentDefault.name}" will no longer be the default.`
                 : "Applies to team inboxes without a dedicated policy."
@@ -260,7 +260,7 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
           <Alert
             type="warning"
             showIcon
-            message="Changes only apply to conversations assigned an SLA from now on; active conversations keep their existing targets."
+            title="Changes only apply to conversations assigned an SLA from now on; active conversations keep their existing targets."
           />
         )}
       </Form>

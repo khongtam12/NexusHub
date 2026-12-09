@@ -1,4 +1,3 @@
-import { getActiveTenantTimezone } from "@/utils/timezone";
 import type {
   CampaignChannel,
   CampaignStatus,
@@ -80,7 +79,7 @@ const DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
   second: "2-digit",
 };
 
-export function formatDateTime(value?: string | null, timeZone: string = getActiveTenantTimezone()) {
+export function formatDateTime(value: string | null | undefined, timeZone: string) {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";

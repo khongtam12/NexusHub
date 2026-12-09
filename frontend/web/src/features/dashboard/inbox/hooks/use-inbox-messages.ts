@@ -3,13 +3,13 @@ import { messageService, Message, Attachment, isPrivateChatAttachment, resolveMe
 import { storageService } from "@/services/storage.service";
 import { chatUploadMime, chatUploadProblem, isChatImageMime } from "@/services/chat-upload-policy";
 import { CardChannel } from "../types/inbox.types";
-import { formatTimestamp } from "../utils/inbox-helpers";
 import { ConversationDetailItem, ConversationListItem, conversationService } from "@/services/conversation.service";
 import { toast } from "@/components/ui/toast";
 import { buildEmailReplyTarget, EmailReplyTarget } from "../utils/email-reply-target";
 
 interface UseInboxMessagesOptions {
   tenantId: string;
+  formatTimestamp: (value?: string) => string;
   selectedConvId: string;
   selectedConversation: ConversationDetailItem | null;
   user: { id?: string; name?: string; firstName?: string; lastName?: string; email?: string; avatarUrl?: string } | null;
@@ -26,6 +26,7 @@ interface SendMessageOptions {
 
 export function useInboxMessages({
   tenantId,
+  formatTimestamp,
   selectedConvId,
   selectedConversation,
   user,
@@ -248,7 +249,7 @@ export function useInboxMessages({
     });
 
     return list;
-  }, [messages]);
+  }, [messages, formatTimestamp]);
 
   /** Trả true khi gửi thành công, false nếu dừng giữa chừng (lỗi upload, lỗi tự assign...). */
   const handleSendMessage = useCallback(async (filesToSend?: File[], options?: SendMessageOptions): Promise<boolean> => {

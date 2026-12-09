@@ -8,7 +8,8 @@ import { Alert, Button, DatePicker, Drawer, Input, Modal, Popconfirm, Radio, Sel
 import { DownloadOutlined } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
 import { downloadBlob } from "@/lib/download";
-import { getActiveTenantTimezone, getBrowserTimezone } from "@/utils/timezone";
+import { getBrowserTimezone } from "@/utils/timezone";
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
 import { ApiError } from "@/services/api";
 import { useAuthStore } from "@/stores/auth-store";
 import {
@@ -56,6 +57,7 @@ export function CampaignDetailDrawer({
   onChanged,
   onDuplicated,
 }: CampaignDetailDrawerProps) {
+  const timezone = useWorkspaceTimezone();
   const userEmail = useAuthStore((state) => state.user?.email ?? "");
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [recipients, setRecipients] = useState<PageResult<CampaignRecipient> | null>(null);
@@ -157,7 +159,7 @@ export function CampaignDetailDrawer({
     if (!campaign) return;
     setExporting(true);
     try {
-      const blob = await outboundService.downloadRecipientsCsv(campaign.id, getActiveTenantTimezone());
+      const blob = await outboundService.downloadRecipientsCsv(campaign.id, timezone);
       downloadBlob(blob, `campaign-${campaign.id}-recipients.csv`);
     } catch (err) {
       console.error("Failed to export recipients", err);
@@ -235,10 +237,10 @@ export function CampaignDetailDrawer({
             <Tag>{CHANNEL_LABELS[campaign.channel]}</Tag>
             <span className="text-slate-400">
               {campaign.status === "SCHEDULED"
-                ? `Scheduled: ${formatDateTime(campaign.scheduledAt)}`
+                ? `Scheduled: ${formatDateTime(campaign.scheduledAt, timezone)}`
                 : campaign.startedAt
-                  ? `Started: ${formatDateTime(campaign.startedAt)}`
-                  : `Created: ${formatDateTime(campaign.createdAt)}`}
+                  ? `Started: ${formatDateTime(campaign.startedAt, timezone)}`
+                  : `Created: ${formatDateTime(campaign.createdAt, timezone)}`}
             </span>
           </div>
 
@@ -333,10 +335,10 @@ export function CampaignDetailDrawer({
                     </div>
                   ),
                 },
-                { title: "Sent at", render: (_, row) => formatDateTime(row.sentAt ?? row.dispatchedAt) },
+                { title: "Sent at", render: (_, row) => formatDateTime(row.sentAt ?? row.dispatchedAt, timezone) },
                 {
                   title: "Replied",
-                  render: (_, row) => (row.repliedAt ? formatDateTime(row.repliedAt) : "—"),
+                  render: (_, row) => (row.repliedAt ? formatDateTime(row.repliedAt, timezone) : "—"),
                 },
                 {
                   title: "",
@@ -360,6 +362,7 @@ export function CampaignDetailDrawer({
         <SendModal
           open={sendOpen}
           campaign={campaign}
+          workspaceZone={timezone}
           onClose={() => setSendOpen(false)}
           onSend={async (scheduledAt) => {
             const ok = await run(
@@ -409,11 +412,13 @@ function Info({ label, value }: { label: string; value: string }) {
 function SendModal({
   open,
   campaign,
+  workspaceZone,
   onClose,
   onSend,
 }: {
   open: boolean;
   campaign: Campaign;
+  workspaceZone: string;
   onClose: () => void;
   onSend: (scheduledAt: string | null) => Promise<void>;
 }) {
@@ -439,7 +444,6 @@ function SendModal({
   }, [open, campaign.channel, campaign.channelId, campaign.segmentId]);
 
   const disabled = mode === "later" && (!at || at.isBefore(dayjs()));
-  const workspaceZone = getActiveTenantTimezone();
   const zoneDiffers = at !== null && formatDateTime(at.toISOString(), workspaceZone) !== formatDateTime(at.toISOString(), getBrowserTimezone());
 
   return (

@@ -14,6 +14,7 @@ import {
 } from "@ant-design/icons";
 import { knowledgeCopilotService, type CopilotCitation } from "@/services/knowledge-copilot.service";
 import { toast } from "@/components/ui/toast";
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
 import { KnowledgeMediaGallery, type KnowledgeMediaItem } from "@/components/media/knowledge-media-gallery";
 
 interface CopilotMessage {
@@ -83,10 +84,12 @@ function parseKnowledgeMedia(text: string): { cleanText: string; media: Knowledg
 
 function CopilotMessageBubble({
   msg,
+  timezone,
   copiedId,
   onCopy,
 }: {
   msg: CopilotMessage;
+  timezone: string;
   copiedId: string | null;
   onCopy: (text: string, id: string) => void;
 }) {
@@ -103,7 +106,7 @@ function CopilotMessageBubble({
           </span>
         )}
         <span>·</span>
-        <span>{msg.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+        <span>{msg.timestamp.toLocaleTimeString([], { timeZone: timezone, hour: "2-digit", minute: "2-digit" })}</span>
       </div>
 
       <div
@@ -214,6 +217,7 @@ function CopilotMessageBubble({
 export function InboxCopilotTab({ conversationId, assigneeName }: {
   conversationId?: string; assigneeName: (id: string) => string | undefined;
 }) {
+  const timezone = useWorkspaceTimezone();
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
   const [query, setQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -371,6 +375,7 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
             <CopilotMessageBubble
               key={msg.id}
               msg={msg}
+              timezone={timezone}
               copiedId={copiedId}
               onCopy={handleCopy}
             />
