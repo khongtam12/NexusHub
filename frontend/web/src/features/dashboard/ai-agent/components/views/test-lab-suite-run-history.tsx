@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock3, History, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
@@ -31,6 +33,7 @@ function runTone(run: GoldenSuiteRun) {
 }
 
 export function GoldenSuiteRunHistory({ baselineRunId }: { baselineRunId?: string | null }) {
+  const timezone = useWorkspaceTimezone();
   const [open, setOpen] = useState(false);
   const [runs, setRuns] = useState<GoldenSuiteRun[]>([]);
   const [loading, setLoading] = useState(false);
@@ -104,7 +107,7 @@ export function GoldenSuiteRunHistory({ baselineRunId }: { baselineRunId?: strin
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>
                             <p className="text-xs font-semibold text-[#F5F6F8]">{index === 0 ? "Latest test run" : "Saved question check"}</p>
-                            <p className="mt-1 text-[10px] text-[#8B93A1]">{new Date(run.createdAt).toLocaleString("vi-VN")}</p>
+                            <p className="mt-1 text-[10px] text-[#8B93A1]">{formatWorkspaceTimestamp(run.createdAt, timezone, "vi-VN")}</p>
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {isBaseline && <span className="rounded border border-[#8582EA]/30 bg-[#8582EA]/10 px-1.5 py-1 text-[9px] font-semibold text-[#B8B6FF]">QUALITY STANDARD</span>}

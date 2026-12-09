@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createWorkspaceSettingsCache } from "../src/utils/workspace-settings-cache.ts";
-import { formatInboxTimestamp, isSupportedTimeZone } from "../src/utils/workspace-time.ts";
+import { formatInboxTimestamp, formatWorkspaceTimestamp, isSupportedTimeZone, workspaceDayKey } from "../src/utils/workspace-time.ts";
 
 test("a timestamp keeps its instant across timezone and day boundaries", () => {
   const value = "2026-12-08T17:30:00Z";
@@ -19,6 +19,26 @@ test("only supported named zones are used for rendering", () => {
   assert.equal(isSupportedTimeZone("Asia/Unknown"), false);
   assert.equal(isSupportedTimeZone("+07:00"), false);
   assert.equal(isSupportedTimeZone(undefined), false);
+});
+
+test("dashboard dates and conversation groups use the same workspace calendar day", () => {
+  const timestamp = "2026-12-08T17:30:00Z";
+  const dateOptions = { year: "numeric", month: "short", day: "numeric" };
+  assert.equal(workspaceDayKey(timestamp, "Asia/Tokyo"), "2026-12-09");
+  assert.equal(workspaceDayKey(timestamp, "Europe/London"), "2026-12-08");
+  assert.equal(formatWorkspaceTimestamp(timestamp, "Asia/Tokyo", "en-US", dateOptions), "Dec 9, 2026");
+  assert.equal(formatWorkspaceTimestamp(timestamp, "Europe/London", "en-US", dateOptions), "Dec 8, 2026");
+  assert.equal(workspaceDayKey("2026-12-08T09:30:00-08:00", "Asia/Tokyo"), "2026-12-09");
+  assert.equal(workspaceDayKey("2026-12-08 17:30:00", "Asia/Tokyo"), "2026-12-09");
+});
+
+test("date-only values do not shift to a different day or acquire a time", () => {
+  for (const timezone of ["America/Los_Angeles", "Asia/Tokyo"]) {
+    assert.equal(workspaceDayKey("2026-12-09", timezone), "2026-12-09");
+    assert.equal(formatWorkspaceTimestamp("2026-12-09", timezone, "en-US"), "12/9/2026");
+  }
+  assert.equal(workspaceDayKey("invalid timestamp", "UTC"), null);
+  assert.equal(formatWorkspaceTimestamp("invalid timestamp", "UTC"), "—");
 });
 
 test("concurrent readers share one request, and Save wins over a stale GET", async () => {

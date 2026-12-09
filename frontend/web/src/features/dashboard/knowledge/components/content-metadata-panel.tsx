@@ -1,10 +1,11 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useEffect, useState } from "react";
 import { App, DatePicker, Select, Switch, Tag, Tooltip } from "antd";
 import { InfoCircleOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
-import { formatServerTime } from "@/lib/datetime";
 import { useKnowledgeFolders } from "@/hooks/use-knowledge-folders";
 import { KNOWLEDGE_LOCALE_UI_ENABLED, KNOWLEDGE_LOCALES } from "../constants/locales";
 import { useTeammateNames } from "../hooks/use-teammate-names";
@@ -32,6 +33,7 @@ export function ContentMetadataPanel({
   onChange,
   disabled,
 }: ContentMetadataPanelProps) {
+  const timezone = useWorkspaceTimezone();
   const { folders } = useKnowledgeFolders();
   const { resolve } = useTeammateNames();
   const { modal } = App.useApp();
@@ -99,7 +101,7 @@ export function ContentMetadataPanel({
         <div className="flex items-center justify-between">
           <span className="text-slate-500">Created</span>
           <span className="text-slate-300">
-            {formatServerTime(content.createdAt)}
+            {formatWorkspaceTimestamp(content.createdAt, timezone)}
           </span>
         </div>
         <div className="flex items-center justify-between">
@@ -109,7 +111,7 @@ export function ContentMetadataPanel({
         <div className="flex items-center justify-between">
           <span className="text-slate-500">Last updated</span>
           <span className="text-slate-300">
-            {formatServerTime(content.updatedAt)}
+            {formatWorkspaceTimestamp(content.updatedAt, timezone)}
           </span>
         </div>
         <div className="flex items-center justify-between">
@@ -132,7 +134,7 @@ export function ContentMetadataPanel({
             <div className="flex items-center justify-between">
               <span className="text-slate-500">Shown on Help Center at</span>
               <span className="text-slate-300">
-                {formatServerTime(content.helpcenterEnabledAt)}
+                {formatWorkspaceTimestamp(content.helpcenterEnabledAt, timezone)}
               </span>
             </div>
           </>

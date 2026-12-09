@@ -1,11 +1,12 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Popconfirm, Skeleton } from "antd";
 import { GithubOutlined, PlusOutlined } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
-import { formatServerTime } from "@/lib/datetime";
 import { githubConnectionService, type GithubConnectionResponse } from "@/services/github-connection.service";
 import { GithubRepoPickerModal } from "./github-repo-picker-modal";
 
@@ -15,6 +16,7 @@ interface GithubConnectionPanelProps {
 }
 
 export function GithubConnectionPanel({ canManage, onSourceCreated }: GithubConnectionPanelProps) {
+  const timezone = useWorkspaceTimezone();
   const [connection, setConnection] = useState<GithubConnectionResponse | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
@@ -70,7 +72,7 @@ export function GithubConnectionPanel({ canManage, onSourceCreated }: GithubConn
             <span className="text-slate-200">
               Connected as <span className="font-medium text-white">{connection.githubAccountLogin}</span>
               {connection.connectedAt && (
-                <span className="text-slate-500"> · since {formatServerTime(connection.connectedAt)}</span>
+                <span className="text-slate-500"> · since {formatWorkspaceTimestamp(connection.connectedAt, timezone)}</span>
               )}
             </span>
           ) : (

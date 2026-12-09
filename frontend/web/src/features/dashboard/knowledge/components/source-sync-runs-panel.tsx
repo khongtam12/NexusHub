@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button, Skeleton, Table, Tag, Tooltip } from "antd";
@@ -7,7 +9,6 @@ import type { ColumnsType } from "antd/es/table";
 import { ReloadOutlined, SyncOutlined } from "@ant-design/icons";
 
 import { toast } from "@/components/ui/toast";
-import { formatServerTime } from "@/lib/datetime";
 import { ApiError } from "@/services/api";
 import {
   knowledgeSourceService,
@@ -73,6 +74,7 @@ export function SourceSyncRunsPanel({
   canSync = false,
   onSyncStarted,
 }: SourceSyncRunsPanelProps) {
+  const timezone = useWorkspaceTimezone();
   const [runs, setRuns] = useState<SourceSyncRunResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -183,7 +185,7 @@ export function SourceSyncRunsPanel({
       dataIndex: "startedAt",
       key: "startedAt",
       width: 150,
-      render: (value?: string | null) => <span className="text-xs text-slate-300">{formatServerTime(value)}</span>,
+      render: (value?: string | null) => <span className="text-xs text-slate-300">{formatWorkspaceTimestamp(value, timezone)}</span>,
     },
   ];
 

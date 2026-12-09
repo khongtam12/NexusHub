@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useEffect, useMemo, useState } from "react";
 import {
   CustomRole,
@@ -30,17 +32,6 @@ interface TeammateDetailDrawerProps {
 }
 
 type RoleOptionValue = "OWNER" | "ADMIN" | "AGENT" | `CUSTOM:${string}`;
-
-function formatDate(iso?: string | null): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-}
 
 function buildInitialPermissions(
   tm: Teammate,
@@ -86,6 +77,7 @@ export function TeammateDetailDrawer({
   onUpdated,
   onRemoved,
 }: TeammateDetailDrawerProps) {
+  const timezone = useWorkspaceTimezone();
   const [catalog, setCatalog] = useState<ModulePermissionSchema[]>(
     DEFAULT_PERMISSION_CATALOG,
   );
@@ -475,7 +467,7 @@ export function TeammateDetailDrawer({
                   {teammate.email}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-500">
-                  Joined {formatDate(teammate.joinedAt)}
+                  Joined {formatWorkspaceTimestamp(teammate.joinedAt, timezone, "en-US", { year: "numeric", month: "short", day: "numeric" })}
                 </p>
               </div>
             </div>

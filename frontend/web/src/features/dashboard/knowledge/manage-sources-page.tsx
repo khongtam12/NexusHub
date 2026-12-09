@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Modal, Table, Tag, Tooltip } from "antd";
@@ -14,7 +16,6 @@ import {
   ReloadOutlined,
   DeleteOutlined,
 } from "@ant-design/icons";
-import { formatServerTime } from "@/lib/datetime";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -64,6 +65,7 @@ function isGithubConnected(source: SourceResponse): boolean {
 }
 
 export function ManageSourcesPage() {
+  const timezone = useWorkspaceTimezone();
   const router = useRouter();
   const searchParams = useSearchParams();
   const connectorFilter = searchParams.get(
@@ -303,7 +305,7 @@ export function ManageSourcesPage() {
         ) : (
           <span className="text-sm text-slate-400">
             {source.lastSyncedAt
-              ? formatServerTime(source.lastSyncedAt)
+              ? formatWorkspaceTimestamp(source.lastSyncedAt, timezone)
               : "Not checked yet"}
           </span>
         ),

@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   membershipService,
@@ -89,6 +91,7 @@ function DarkCheckbox({
 }
 
 export function InvitedTab({ onCountChange, refreshKey = 0 }: InvitedTabProps) {
+  const timezone = useWorkspaceTimezone();
   const [invitations, setInvitations] = useState<PendingInvitation[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -441,7 +444,7 @@ export function InvitedTab({ onCountChange, refreshKey = 0 }: InvitedTabProps) {
                 const isBusy = actionLoadingId === inv.id || bulkBusy;
                 const isCopied = copiedId === inv.id;
                 const exactExpiry = inv.expiresAt
-                  ? new Date(inv.expiresAt).toLocaleString()
+                  ? formatWorkspaceTimestamp(inv.expiresAt, timezone)
                   : undefined;
                 return (
                   <tr

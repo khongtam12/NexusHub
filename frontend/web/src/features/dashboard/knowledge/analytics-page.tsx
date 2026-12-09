@@ -1,11 +1,12 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Empty, Progress, Segmented, Skeleton, Table, Tabs, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { formatServerTime } from "@/lib/datetime";
 import {
   knowledgeAnalyticsService,
   type ContentCitationRow,
@@ -55,6 +56,7 @@ function StatCard({ label, value, hint, href }: { label: string; value: string; 
 }
 
 export function AnalyticsPage() {
+  const timezone = useWorkspaceTimezone();
   const router = useRouter();
   const [range, setRange] = useState<RangeKey>("30");
   const [overview, setOverview] = useState<KnowledgeAnalyticsOverview | null>(null);
@@ -186,13 +188,13 @@ export function AnalyticsPage() {
       title: "Published",
       dataIndex: "publishedAt",
       key: "publishedAt",
-      render: (value: string | null) => formatServerTime(value),
+      render: (value: string | null) => formatWorkspaceTimestamp(value, timezone),
     },
     {
       title: "Last updated",
       dataIndex: "updatedAt",
       key: "updatedAt",
-      render: (value: string | null) => formatServerTime(value),
+      render: (value: string | null) => formatWorkspaceTimestamp(value, timezone),
     },
   ];
 
