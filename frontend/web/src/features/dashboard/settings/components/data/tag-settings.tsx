@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useEffect, useState } from "react";
 import { Button, ColorPicker, Form, Input, Modal, Popconfirm, Table, Tag as AntdColorTag } from "antd";
 import { PlusOutlined, DeleteOutlined } from "@ant-design/icons";
@@ -19,6 +21,7 @@ const TAG_TABS: Array<{ key: TaxonomyEntityType; label: string }> = [
 ];
 
 function TagSettingsContent() {
+  const timezone = useWorkspaceTimezone();
   const activeTenantId = useActiveWorkspace();
   const { can } = usePermissions();
   const canManageTags = can(PERMISSIONS.data.tags);
@@ -163,7 +166,7 @@ function TagSettingsContent() {
               title: "Created",
               dataIndex: "createdAt",
               key: "createdAt",
-              render: (value: string | undefined) => (value ? new Date(value).toLocaleDateString("en-US") : "—"),
+              render: (value: string | undefined) => (value ? formatWorkspaceTimestamp(value, timezone, "en-US", { year: "numeric", month: "numeric", day: "numeric" }) : "—"),
             },
             ...(canManageTags
               ? [

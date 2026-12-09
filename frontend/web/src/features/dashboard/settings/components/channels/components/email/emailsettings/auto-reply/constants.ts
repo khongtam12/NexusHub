@@ -5,11 +5,6 @@ import type {
 } from "@/services/email-auto-reply.service";
 import type { FormState, SelectOption } from "./types";
 
-export const DEFAULT_TIMEZONE =
-  typeof Intl !== "undefined"
-    ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
-    : "UTC";
-
 /* ── MVP defaults ── */
 export const DEFAULT_FORM: FormState = {
   name: "",
@@ -23,7 +18,6 @@ export const DEFAULT_FORM: FormState = {
   cooldownMinutes: 30,
   priority: 100,
   conditions: {
-    timezone: DEFAULT_TIMEZONE,
     holidays: [],
   },
 };

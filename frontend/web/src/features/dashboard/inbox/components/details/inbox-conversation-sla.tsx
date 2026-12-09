@@ -5,6 +5,8 @@ import { Popconfirm } from "antd";
 import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { toast } from "@/components/ui/toast";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatInboxTimestamp } from "@/utils/workspace-time";
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { ApiError } from "@/services/api";
 import {
@@ -17,10 +19,8 @@ import { useNow } from "@/features/dashboard/slas/hooks/use-now";
 import { SLA_UPDATED_EVENT, type SlaUpdatedDetail } from "@/features/dashboard/slas/events";
 import { formatCompactDuration, isOpenTarget, METRIC_LABEL, slaTone } from "@/features/dashboard/slas/utils/sla-state";
 
-const formatTime = (iso: string) =>
-  new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" });
-
-function TargetRow({ target, now }: { target: ConversationSlaTarget; now: number }) {
+function TargetRow({ target, now, timezone }: { target: ConversationSlaTarget; now: number; timezone: string }) {
+  const formatTime = (iso: string) => formatInboxTimestamp(iso, timezone);
   const open = isOpenTarget(target);
   const tone = open ? slaTone(target, now) : null;
   const remaining = Date.parse(target.dueAt) - now;
@@ -62,6 +62,7 @@ function TargetRow({ target, now }: { target: ConversationSlaTarget; now: number
 
 /** Mục SLA trong sidebar chi tiết hội thoại: các mục tiêu và nút gỡ SLA (nếu có quyền). */
 export function InboxConversationSla({ conversationId }: { conversationId: string }) {
+  const timezone = useWorkspaceTimezone();
   const { can } = usePermissions();
   const canRemove = can(PERMISSIONS.inbox.removeSla);
   const now = useNow();
@@ -135,7 +136,7 @@ export function InboxConversationSla({ conversationId }: { conversationId: strin
         {sla.removed && <span className="shrink-0 text-[10px] text-slate-500">Removed</span>}
       </div>
       {targets.map((target) => (
-        <TargetRow key={target.id} target={target} now={now} />
+        <TargetRow key={target.id} target={target} now={now} timezone={timezone} />
       ))}
       {canRemove && !sla.removed && hasOpen && (
         <div className="shrink-0">

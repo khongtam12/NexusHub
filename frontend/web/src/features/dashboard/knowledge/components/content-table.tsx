@@ -1,11 +1,12 @@
 "use client";
 
-import { Table, Tag, Tooltip, type TableColumnsType } from "antd";
-import { EditOutlined, ExportOutlined, FilePdfOutlined, GithubOutlined, GlobalOutlined, InfoCircleOutlined } from "@ant-design/icons";
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
+import { Button, Table, Tag, Tooltip, type TableColumnsType } from "antd";
+import { EditOutlined, ExportOutlined, EyeOutlined, FilePdfOutlined, GithubOutlined, GlobalOutlined, InfoCircleOutlined } from "@ant-design/icons";
 import type { ContentSummaryResponse } from "@/services/knowledge-content.service";
 import type { ConnectorKind } from "@/services/knowledge-source.service";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
-import { serverTime } from "@/lib/datetime";
 
 const TYPE_LABELS: Record<string, string> = {
   PUBLIC_ARTICLE: "Public article",
@@ -30,15 +31,11 @@ const STATUS_COLORS: Record<string, string> = {
   ARCHIVED: "red",
 };
 
-function formatDate(value?: string | null): string {
-  const parsed = serverTime(value);
-  return parsed ? parsed.toDate().toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "-";
-}
-
 interface ContentTableProps {
   contents: ContentSummaryResponse[];
   isLoading: boolean;
   onSelectContent: (id: string) => void;
+  onPreviewContent?: (id: string) => void;
   page: number;
   pageSize: number;
   totalElements: number;
@@ -52,6 +49,7 @@ export function ContentTable({
   contents,
   isLoading,
   onSelectContent,
+  onPreviewContent,
   page,
   pageSize,
   totalElements,
@@ -60,6 +58,7 @@ export function ContentTable({
   onSelectionChange,
   emptyText = "No content found",
 }: ContentTableProps) {
+  const timezone = useWorkspaceTimezone();
   const activeWorkspaceId = useActiveWorkspace();
   const columns: TableColumnsType<ContentSummaryResponse> = [
     {
@@ -149,8 +148,31 @@ export function ContentTable({
     {
       title: "Updated",
       key: "updatedAt",
-      render: (_, record) => formatDate(record.updatedAt),
+      render: (_, record) => formatWorkspaceTimestamp(record.updatedAt, timezone, "en-US", { year: "numeric", month: "short", day: "numeric" }),
     },
+    ...(onPreviewContent
+      ? [
+          {
+            title: "",
+            key: "quickView",
+            width: 56,
+            align: "right" as const,
+            render: (_: unknown, record: ContentSummaryResponse) => (
+              <Tooltip title="Quick preview">
+                <Button
+                  size="small"
+                  type="text"
+                  icon={<EyeOutlined />}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPreviewContent(record.id);
+                  }}
+                />
+              </Tooltip>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (

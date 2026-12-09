@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Empty, Input, Popconfirm, Select, Table, Tabs, Tag, Tooltip } from "antd";
@@ -27,6 +29,7 @@ interface MacroCapabilities {
 }
 
 export function MacrosSettings() {
+  const timezone = useWorkspaceTimezone();
   const router = useRouter();
   const searchParams = useSearchParams();
   const returnConversationId = searchParams?.get("returnConversationId");
@@ -229,7 +232,7 @@ export function MacrosSettings() {
             dataIndex: "updatedAt",
             key: "updatedAt",
             width: 120,
-            render: (value?: string) => (value ? new Date(value).toLocaleDateString("en-US") : "—"),
+            render: (value?: string) => (value ? formatWorkspaceTimestamp(value, timezone, "en-US", { year: "numeric", month: "numeric", day: "numeric" }) : "—"),
           },
           {
             title: "",

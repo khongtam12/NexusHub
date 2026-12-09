@@ -9,12 +9,11 @@ import { channelService, EmailChannelResponse } from "@/services/channel.service
 import { toast } from "@/components/ui/toast";
 
 import type { HolidayCondition, HolidayConditions, RuleFormPanelProps } from "./types";
-import { DEFAULT_TIMEZONE, SCOPE_OPTIONS, TRIGGER_OPTIONS, POLICY_OPTIONS } from "./constants";
+import { SCOPE_OPTIONS, TRIGGER_OPTIONS, POLICY_OPTIONS } from "./constants";
 import { RadioCard } from "./RadioCard";
 import { TemplateSelect } from "./TemplateSelect";
 import { InboxSelect } from "./InboxSelect";
 import { ChannelSelect } from "./ChannelSelect";
-import { useAuthStore } from "@/stores/auth-store";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -58,7 +57,6 @@ export function RuleFormPanel({
       endDate: holiday.endDate || startDate,
     };
   });
-  const user = useAuthStore((state) => state.user)
 
   const updateHolidayConditions = (patch: Partial<HolidayConditions>) => {
     onFormChange({
@@ -81,7 +79,6 @@ export function RuleFormPanel({
 
   const addHoliday = () => {
     updateHolidayConditions({
-      timezone: holidayConditions.timezone || DEFAULT_TIMEZONE,
       holidays: [...holidays, { startDate: "", endDate: "", name: "" }],
     });
   };
@@ -297,9 +294,6 @@ export function RuleFormPanel({
                       v === "HOLIDAY"
                         ? {
                           ...form.conditions,
-                          timezone:
-                            (form.conditions as HolidayConditions).timezone ||
-                            DEFAULT_TIMEZONE,
                           holidays:
                             (form.conditions as HolidayConditions).holidays ?? [],
                         }
@@ -313,25 +307,22 @@ export function RuleFormPanel({
           {form.triggerType === "HOLIDAY" && (
             <div className="mt-3 rounded-xl border border-[#2E3140] bg-[#141621] p-4 space-y-3">
               <div>
-                <label className="block text-[11px] font-semibold text-[#9DA0B3] mb-1.5">
+                <label htmlFor="holiday-rule-timezone" className="block text-[11px] font-semibold text-[#9DA0B3] mb-1.5">
                   Holiday timezone
                 </label>
                 <input
+                  id="holiday-rule-timezone"
                   type="text"
-                  value={user?.timezone || holidayConditions.timezone}
-                  onChange={(e) =>
-                    updateHolidayConditions({ timezone: e.target.value })
-                  }
-                  disabled
-                  placeholder="Asia/Bangkok"
+                  value={holidayConditions.timezone ?? ""}
+                  readOnly
+                  placeholder="Workspace time zone unavailable"
                   className="w-full rounded-lg border border-[#2E3140] bg-[#1A1D28] px-3 py-2 text-[12px] text-white placeholder-[#3E4255] outline-none transition focus:border-[#F48A5B]/40"
                 />
                 <p className="mt-1.5 text-[10px] text-[#555870]">
-                  Timezone is inherited from workspace settings. Backend will use the workspace timezone when saving this rule.
+                  {selectedRule?.triggerType === "HOLIDAY"
+                    ? "This rule keeps its saved time zone when workspace settings change."
+                    : "New holiday rules start with the workspace time zone."} Holiday dates stay on this calendar.
                 </p>
-                {/* <p className="mt-1.5 text-[10px] text-[#555870]">
-                  Dates are saved as local calendar dates in this timezone, not converted to UTC.
-                </p> */}
               </div>
 
               <div className="space-y-2">

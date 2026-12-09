@@ -71,39 +71,6 @@ export function getInboxCategoryLabel(category: InboxCategory): string {
   return "Inbox";
 }
 
-export function formatTimestamp(isoString?: string, timeZone: string = "Asia/Ho_Chi_Minh"): string {
-  if (!isoString) return "";
-
-  let formattedIso = isoString;
-  if (!isoString.endsWith("Z") && !isoString.includes("+") && !isoString.includes("Z")) {
-    formattedIso = isoString + "Z";
-  }
-
-  const date = new Date(formattedIso);
-  if (isNaN(date.getTime())) return isoString;
-
-  try {
-    const formatter = new Intl.DateTimeFormat("vi-VN", {
-      timeZone: timeZone,
-      hour: "2-digit",
-      minute: "2-digit",
-      day: "2-digit",
-      month: "2-digit",
-      hour12: false,
-    });
-
-    const parts = formatter.formatToParts(date);
-    const getPart = (type: string) => parts.find((p) => p.type === type)?.value || "";
-    return `${getPart("hour")}:${getPart("minute")} (${getPart("day")}/${getPart("month")})`;
-  } catch {
-    const hours = date.getHours().toString().padStart(2, "0");
-    const minutes = date.getMinutes().toString().padStart(2, "0");
-    const day = date.getDate().toString().padStart(2, "0");
-    const month = (date.getMonth() + 1).toString().padStart(2, "0");
-    return `${hours}:${minutes} (${day}/${month})`;
-  }
-}
-
 export function formatRelativeTime(isoString?: string): string {
   if (!isoString) return "";
   const date = new Date(isoString);

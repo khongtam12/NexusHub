@@ -11,7 +11,7 @@ import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlemen
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { reportService, type ReportAgentPerformance, type ReportQuery } from "@/services/report.service";
 import type { WorkspaceResponse } from "@/services/workspace.service";
-import { getActiveTenantTimezone } from "@/utils/timezone";
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
 
 const RANGES = [
   { value: 7, label: "7 days" },
@@ -44,7 +44,7 @@ export function ProfilePerformanceSection({ workspaces }: { workspaces: Workspac
   const planIncludesReports = !plan.loading && plan.hasFeature("REPORTING");
   const canFetchPerformance = canAccessReports && planIncludesReports;
 
-  const timezone = getActiveTenantTimezone();
+  const timezone = useWorkspaceTimezone();
   const [days, setDays] = useState(7);
   const [result, setResult] = useState<PerformanceResult | null>(null);
 

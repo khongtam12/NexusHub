@@ -4,17 +4,25 @@ import React, { useState, useEffect } from "react";
 import { SettingsIcon } from "./ui/settings-icon";
 import { useToast } from "./status-toast";
 import { workspaceService, WorkspaceSettings } from "@/services/workspace.service";
+import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { notifyWorkspaceSettingsChanged } from "@/hooks/use-workspace-settings";
+import { useAuthStore } from "@/stores/auth-store";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
 
 export function GeneralSettings() {
+  const activeTenantId = useActiveWorkspace();
+  const userId = useAuthStore((state) => state.user?.id);
+  return <GeneralSettingsForm key={JSON.stringify([userId, activeTenantId])} activeTenantId={activeTenantId} userId={userId} />;
+}
+
+function GeneralSettingsForm({ activeTenantId, userId }: { activeTenantId: string; userId?: string }) {
   const { showToast, ToastComponent } = useToast();
   const { userRole, isLoading: permissionsLoading } = usePermissions();
   const canDeleteWorkspace = !permissionsLoading && userRole === "OWNER";
 
-  const [activeTenantId, setActiveTenantId] = useState<string>("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(activeTenantId));
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
@@ -40,36 +48,30 @@ export function GeneralSettings() {
   const [loadError, setLoadError] = useState<{ locked: boolean; message: string } | null>(null);
 
   useEffect(() => {
-    const storedActiveId = localStorage.getItem("activeWorkspaceId");
-    if (storedActiveId) {
-      setActiveTenantId(storedActiveId);
-      loadSettings(storedActiveId);
-    } else {
-      setLoading(false);
-    }
-  }, []);
-
-  const loadSettings = async (tenantId: string) => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const data = await workspaceService.getSettings(tenantId);
-      setSettings(data);
-    } catch (err) {
-      console.error("Failed to load settings:", err);
-      const locked =
-        err instanceof ApiError &&
-        !!err.data &&
-        typeof err.data === "object" &&
-        (err.data as { error?: unknown }).error === "TENANT_LOCKED";
-      setLoadError({
-        locked,
-        message: err instanceof ApiError ? err.message : "Failed to load workspace settings",
+    if (!activeTenantId) return;
+    let cancelled = false;
+    void workspaceService.getSettings(activeTenantId)
+      .then((data) => {
+        if (!cancelled) setSettings(data);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        console.error("Failed to load settings:", err);
+        const locked =
+          err instanceof ApiError &&
+          !!err.data &&
+          typeof err.data === "object" &&
+          (err.data as { error?: unknown }).error === "TENANT_LOCKED";
+        setLoadError({
+          locked,
+          message: err instanceof ApiError ? err.message : "Failed to load workspace settings",
+        });
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
-    } finally {
-      setLoading(false);
-    }
-  };
+    return () => { cancelled = true; };
+  }, [activeTenantId, loadAttempt]);
 
   const handleCopyAppId = async () => {
     try {
@@ -90,11 +92,16 @@ export function GeneralSettings() {
     try {
       const updated = await workspaceService.updateSettings(activeTenantId, settings);
       setSettings(updated);
-      notifyWorkspaceSettingsChanged(updated);
+      if (userId) notifyWorkspaceSettingsChanged(updated, userId);
       showToast("Workspace settings saved successfully!", "success");
     } catch (err) {
       console.error("Failed to save settings:", err);
-      showToast("Failed to save workspace settings", "error");
+      showToast(
+        err instanceof ApiError && err.code === "INVALID_WORKSPACE_TIMEZONE"
+          ? "Choose a valid workspace time zone."
+          : "Failed to save workspace settings",
+        "error",
+      );
     } finally {
       setIsSaving(false);
     }
@@ -154,7 +161,11 @@ export function GeneralSettings() {
           {!loadError.locked && (
             <button
               type="button"
-              onClick={() => loadSettings(activeTenantId)}
+              onClick={() => {
+                setLoading(true);
+                setLoadError(null);
+                setLoadAttempt((attempt) => attempt + 1);
+              }}
               className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white hover:bg-white/10"
             >
               Retry
@@ -264,10 +275,12 @@ export function GeneralSettings() {
                 onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
                 className="w-full rounded-xl border border-white/5 bg-[#0d0e12] px-4 py-2.5 text-[14px] text-white outline-none focus:border-indigo-500/50 focus-visible:ring-2 focus-visible:ring-indigo-500/30"
               >
-                <option value="America/Los_Angeles">America/Los_Angeles</option>
-                <option value="Asia/Ho_Chi_Minh">Asia/Ho_Chi_Minh</option>
-                <option value="Europe/London">Europe/London</option>
-                <option value="Asia/Tokyo">Asia/Tokyo</option>
+                {[...new Set([
+                  "America/Los_Angeles", "Asia/Ho_Chi_Minh", "Europe/London", "Asia/Tokyo", "UTC",
+                  settings.timezone,
+                ])].filter(Boolean).map((timezone) => (
+                  <option key={timezone} value={timezone}>{timezone}</option>
+                ))}
               </select>
             </div>
           </div>

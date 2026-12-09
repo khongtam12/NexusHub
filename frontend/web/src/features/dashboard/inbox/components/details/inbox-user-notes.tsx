@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useContactNotes } from "@/features/dashboard/contacts/hooks/use-contact-notes";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatInboxTimestamp } from "@/utils/workspace-time";
 import type { Teammate } from "@/services/membership.service";
 import { Avatar } from "@/components/ui/avatar";
 import {
@@ -17,6 +19,7 @@ interface InboxUserNotesProps {
 }
 
 export function InboxUserNotes({ contactId, teammates }: InboxUserNotesProps) {
+  const timezone = useWorkspaceTimezone();
   const { hasPermission } = usePermissions();
   const canAccessContacts = hasPermission("data:access_lists");
   const canEditNotes = hasPermission("inbox:edit_notes");
@@ -115,7 +118,7 @@ export function InboxUserNotes({ contactId, teammates }: InboxUserNotesProps) {
                       </div>
                       <span className="shrink-0 flex items-center gap-1 text-slate-500 text-[9px]">
                         <ClockCircleOutlined className="text-[8px]" />
-                        <span>{new Date(note.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                        <span>{formatInboxTimestamp(note.createdAt, timezone)}</span>
                       </span>
                     </div>
                     <p className="whitespace-pre-wrap break-words text-slate-200 text-xs leading-relaxed max-h-28 overflow-y-auto">

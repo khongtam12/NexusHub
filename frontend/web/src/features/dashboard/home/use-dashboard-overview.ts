@@ -18,7 +18,7 @@ import { knowledgeStatsService } from "@/services/knowledge-stats.service";
 import { reportService } from "@/services/report.service";
 import type { SubscriptionStatus } from "@/services/subscription.service";
 import { useAuthStore } from "@/stores/auth-store";
-import { getActiveTenantTimezone } from "@/utils/timezone";
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
 
 export interface DashboardInboxSnapshot {
   canViewAssigned: boolean;
@@ -105,6 +105,7 @@ const EMPTY_SNAPSHOT: DashboardOverviewSnapshot = {
 
 export function useDashboardOverview() {
   const tenantId = useActiveWorkspace();
+  const tz = useWorkspaceTimezone();
   const user = useAuthStore((s) => s.user);
   const authInitialized = useAuthStore((s) => s.initialized);
   const memberId = user?.agentId || user?.id || "";
@@ -180,6 +181,7 @@ export function useDashboardOverview() {
         canLoadKnowledge ? "1" : "0",
         canLoadFinAi ? "1" : "0",
         canLoadReports ? "1" : "0",
+        canLoadReports ? tz : "",
       ].join("|")
     : "";
 
@@ -197,7 +199,6 @@ export function useDashboardOverview() {
     let cancelled = false;
 
     async function loadOverview() {
-      const tz = getActiveTenantTimezone();
       const today = todayInZone(tz);
       const sevenDaysAgo = shiftDate(today, -6);
 
@@ -329,6 +330,7 @@ export function useDashboardOverview() {
     canLoadKnowledge,
     canLoadFinAi,
     canLoadReports,
+    tz,
   ]);
 
   const routeAccess = useMemo(() => {

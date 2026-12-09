@@ -1,9 +1,12 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useState } from "react";
 import { useContactNotes } from "../hooks/use-contact-notes";
 
 export function ContactNotesTab({ contactId }: { contactId: string }) {
+  const timezone = useWorkspaceTimezone();
   const { notes, isLoading, isSubmitting, addNote } = useContactNotes(contactId);
   const [draft, setDraft] = useState("");
 
@@ -44,7 +47,7 @@ export function ContactNotesTab({ contactId }: { contactId: string }) {
             <li key={note.id} className="rounded-xl border border-white/8 bg-white/5 px-3.5 py-2.5">
               <div className="mb-1 flex items-center justify-between text-xs text-slate-500">
                 <span className="font-semibold text-slate-300">{note.authorId}</span>
-                <span>{new Date(note.createdAt).toLocaleString("en-US")}</span>
+                <span>{formatWorkspaceTimestamp(note.createdAt, timezone)}</span>
               </div>
               <p className="whitespace-pre-wrap text-sm text-slate-200">{note.content}</p>
             </li>

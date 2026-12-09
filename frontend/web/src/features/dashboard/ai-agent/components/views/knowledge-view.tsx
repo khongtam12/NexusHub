@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -103,6 +105,7 @@ export function KnowledgeView({
   dataLoadFailed,
   onSetupChanged,
 }: KnowledgeViewProps) {
+  const timezone = useWorkspaceTimezone();
   const router = useRouter();
   const { can, canAccessRoute } = usePermissions();
   const canReleaseAgent = can(PERMISSIONS.automation.releaseAgent);
@@ -552,7 +555,7 @@ export function KnowledgeView({
                     </div>
 
                     <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#8B93A1]">
-                      <span>{new Date(generation.activatedAt || generation.createdAt).toLocaleString()}</span>
+                      <span>{formatWorkspaceTimestamp(generation.activatedAt || generation.createdAt, timezone)}</span>
                       <span>{friendlyActor(generation.activatedBy || generation.createdBy)}</span>
                     </div>
                     <p className="mt-2 text-xs text-[#B5BBC5]">{changeSummary(generation)}</p>
@@ -897,7 +900,7 @@ export function KnowledgeView({
                 <div>
                   <dt className="text-[11px] font-medium text-[#8B93A1]">Updated at</dt>
                   <dd className="mt-1 text-sm text-[#F5F6F8]">
-                    {new Date(detailGeneration.activatedAt || detailGeneration.createdAt).toLocaleString()}
+                    {formatWorkspaceTimestamp(detailGeneration.activatedAt || detailGeneration.createdAt, timezone)}
                   </dd>
                 </div>
                 <div>

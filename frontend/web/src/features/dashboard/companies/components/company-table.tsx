@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { Table, Tag, type TableColumnsType } from "antd";
 import type { CompanyResponse } from "@/services/company.service";
 import type { AttributeDefinitionResponse } from "@/services/attribute-definition.service";
@@ -38,6 +40,7 @@ export function CompanyTable({
   visibleKeys,
   attributeColumns,
 }: CompanyTableProps) {
+  const timezone = useWorkspaceTimezone();
   const baseColumns: TableColumnsType<CompanyResponse> = [
     {
       title: "Name",
@@ -62,7 +65,7 @@ export function CompanyTable({
       dataIndex: "createdAt",
       key: "createdAt",
       render: (value: string) =>
-        new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+        formatWorkspaceTimestamp(value, timezone, "en-US", { month: "short", day: "numeric", year: "numeric" }),
     },
     {
       title: "Tags",

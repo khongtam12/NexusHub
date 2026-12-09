@@ -43,12 +43,13 @@ const TIME_OPTIONS = [
 ];
 
 const TIMEZONE_OPTIONS = [
-  { value: "Asia/Ho_Chi_Minh", label: "Asia/Ho Chi Minh (GMT+7)" },
-  { value: "America/New_York", label: "America/New York (EST)" },
-  { value: "America/Los_Angeles", label: "America/Los Angeles (PST)" },
-  { value: "Europe/London", label: "Europe/London (GMT)" },
-  { value: "Asia/Tokyo", label: "Asia/Tokyo (JST)" },
-  { value: "Australia/Sydney", label: "Australia/Sydney (AEST)" },
+  { value: "UTC", label: "UTC" },
+  { value: "Asia/Ho_Chi_Minh", label: "Ho Chi Minh City" },
+  { value: "America/New_York", label: "New York" },
+  { value: "America/Los_Angeles", label: "Los Angeles" },
+  { value: "Europe/London", label: "London" },
+  { value: "Asia/Tokyo", label: "Tokyo" },
+  { value: "Australia/Sydney", label: "Sydney" },
 ];
 
 export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
@@ -199,6 +200,10 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
                   onChange={(e) => onChange({ ...config, timezone: e.target.value })}
                   className="w-full appearance-none rounded-xl border border-white/10 bg-[#0d0e12] pl-3.5 pr-8 py-2 text-xs font-medium text-white outline-none focus:border-indigo-500/60 transition cursor-pointer"
                 >
+                  {!config.timezone && <option value="" disabled>Select a time zone</option>}
+                  {config.timezone && !TIMEZONE_OPTIONS.some((item) => item.value === config.timezone) && (
+                    <option value={config.timezone}>{config.timezone}</option>
+                  )}
                   {TIMEZONE_OPTIONS.map((tz) => (
                     <option key={tz.value} value={tz.value} className="bg-[#14161f] text-slate-200 py-1">
                       {tz.label}

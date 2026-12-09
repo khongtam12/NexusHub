@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useState } from "react";
 import { ArrowRight, History, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
@@ -16,6 +18,7 @@ function shortId(value?: string | null) {
 }
 
 export function BaselineHistoryLedger() {
+  const timezone = useWorkspaceTimezone();
   const tenantId = useActiveWorkspace();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<GoldenSuiteBaselineAudit[]>([]);
@@ -109,7 +112,7 @@ export function BaselineHistoryLedger() {
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div>
                             <p className="text-xs font-semibold text-[#F5F6F8]">{replaced ? "Quality standard replaced" : "Initial quality standard approved"}</p>
-                            <p className="mt-1 text-[10px] text-[#8B93A1]">{new Date(item.changedAt).toLocaleString("vi-VN")}</p>
+                            <p className="mt-1 text-[10px] text-[#8B93A1]">{formatWorkspaceTimestamp(item.changedAt, timezone, "vi-VN")}</p>
                           </div>
                           {index === 0 && <span className="rounded border border-[#8582EA]/30 bg-[#8582EA]/10 px-1.5 py-0.5 text-[9px] font-semibold text-[#B8B6FF]">LATEST</span>}
                         </div>
