@@ -19,7 +19,8 @@ import { DEFAULT_FORM } from "./constants";
 import { RuleListPanel } from "./RuleListPanel";
 import { RuleFormPanel } from "./RuleFormPanel";
 import { RuleDeleteConfirmModal } from "./RuleDeleteConfirmModal";
-import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { useWorkspaceSchedulingTimezone } from "@/hooks/use-workspace-settings";
+import { businessScheduleTimeZone, isSupportedTimeZone } from "@/utils/workspace-time";
 
 export function AutoReplyDrawer({
   open,
@@ -28,7 +29,7 @@ export function AutoReplyDrawer({
   autoReplyEnabled = false,
   inline = false,
 }: AutoReplyDrawerProps) {
-  const tenantTimezone = useWorkspaceTimezone();
+  const tenantTimezone = useWorkspaceSchedulingTimezone();
   const [rules, setRules] = useState<EmailAutoReplyRule[]>([]);
   const [loadingRules, setLoadingRules] = useState(false);
   const [loadingMoreRules, setLoadingMoreRules] = useState(false);
@@ -145,7 +146,7 @@ export function AutoReplyDrawer({
       ...DEFAULT_FORM,
       conditions: {
         ...DEFAULT_FORM.conditions,
-        timezone: tenantTimezone,
+        timezone: tenantTimezone ?? undefined,
         holidays: [],
       },
     });
@@ -168,7 +169,12 @@ export function AutoReplyDrawer({
       conditions: {
         ...DEFAULT_FORM.conditions,
         ...(rule.conditions ?? {}),
-        timezone: tenantTimezone,
+        // Rules without a stored zone already run on UTC on the server.
+        timezone: businessScheduleTimeZone(
+          rule.triggerType === "HOLIDAY" ? rule.conditions?.timezone : null,
+          rule.triggerType === "HOLIDAY",
+          tenantTimezone,
+        ) ?? undefined,
       },
     });
     setShowForm(true);
@@ -213,6 +219,7 @@ export function AutoReplyDrawer({
       toast.error("Please select a channel.");
       return;
     }
+    const holidayTimezone = (form.conditions as HolidayConditions).timezone || tenantTimezone;
     if (form.triggerType === "HOLIDAY") {
       const conditions = form.conditions as HolidayConditions;
       const holidays = conditions.holidays ?? [];
@@ -227,8 +234,8 @@ export function AutoReplyDrawer({
         return Boolean(startDate && endDate && endDate < startDate);
       });
 
-      if (!conditions.timezone) {
-        toast.error("Please enter a timezone for holiday rules.");
+      if (!isSupportedTimeZone(holidayTimezone)) {
+        toast.error("A valid time zone is required for holiday rules. Check General Settings.");
         return;
       }
       if (validHolidays.length === 0) {
@@ -247,7 +254,7 @@ export function AutoReplyDrawer({
       form.triggerType === "HOLIDAY"
         ? {
             ...form.conditions,
-            timezone: tenantTimezone,
+            timezone: holidayTimezone,
             holidays: ((form.conditions as HolidayConditions).holidays ?? [])
               .map((holiday) => ({
                 startDate: holiday.startDate || holiday.date || "",
@@ -357,7 +364,10 @@ export function AutoReplyDrawer({
           )}
           <RuleFormPanel
             selectedRule={selectedRule}
-            form={form}
+            form={{ ...form, conditions: {
+              ...form.conditions,
+              timezone: (form.conditions as HolidayConditions).timezone || tenantTimezone || undefined,
+            } }}
             saving={saving}
             onFormChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
             onSave={handleSave}

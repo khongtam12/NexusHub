@@ -1,11 +1,11 @@
 "use client";
 
-import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { useWorkspaceSchedulingTimezone, useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { WorkspaceSchedulePicker } from "@/components/ui/workspace-schedule-picker";
 import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
-import { useEffect, useState } from "react";
-import { App, DatePicker, Select, Switch, Tag, Tooltip } from "antd";
+import { useEffect, useId, useState } from "react";
+import { App, Select, Switch, Tag, Tooltip } from "antd";
 import { InfoCircleOutlined } from "@ant-design/icons";
-import dayjs from "dayjs";
 import { useKnowledgeFolders } from "@/hooks/use-knowledge-folders";
 import { KNOWLEDGE_LOCALE_UI_ENABLED, KNOWLEDGE_LOCALES } from "../constants/locales";
 import { useTeammateNames } from "../hooks/use-teammate-names";
@@ -24,19 +24,33 @@ const VISIBILITY_LABEL: Record<ContentResponse["visibility"], string> = {
 
 interface ContentMetadataPanelProps {
   content: ContentResponse;
-  onChange: (patch: UpdateContentRequest) => void;
+  onChange: (patch: UpdateContentRequest) => void | Promise<void>;
+  onSchedulePendingChange: (field: "from" | "to", pending: boolean) => void;
   disabled: boolean;
 }
 
 export function ContentMetadataPanel({
   content,
   onChange,
+  onSchedulePendingChange,
   disabled,
 }: ContentMetadataPanelProps) {
   const timezone = useWorkspaceTimezone();
+  const schedulingTimezone = useWorkspaceSchedulingTimezone();
+  const scheduleId = useId();
+  const [savingSchedule, setSavingSchedule] = useState(false);
   const { folders } = useKnowledgeFolders();
   const { resolve } = useTeammateNames();
   const { modal } = App.useApp();
+
+  async function saveSchedule(update: UpdateContentRequest) {
+    setSavingSchedule(true);
+    try {
+      await onChange(update);
+    } finally {
+      setSavingSchedule(false);
+    }
+  }
 
   const [lastEditedBy, setLastEditedBy] = useState<string | null>(null);
   useEffect(() => {
@@ -228,36 +242,30 @@ export function ContentMetadataPanel({
           Applies to the entire article across all channels (Fin AI, Copilot,
           and Help Center).
         </p>
-        <label className="mb-1 block text-xs font-medium text-slate-400">
+        <label htmlFor={`${scheduleId}-from`} className="mb-1 block text-xs font-medium text-slate-400">
           Effective from
         </label>
-        <DatePicker
-          className="w-full"
-          disabled={disabled}
-          showTime
-          value={
-            content.effectiveFrom ? dayjs(content.effectiveFrom) : undefined
-          }
-          onChange={(date) =>
-            onChange({ effectiveFrom: date ? date.toISOString() : undefined })
-          }
+        <WorkspaceSchedulePicker
+          id={`${scheduleId}-from`}
+          disabled={disabled || savingSchedule}
+          allowClear={false}
+          timeZone={schedulingTimezone}
+          value={content.effectiveFrom}
+          onChange={(instant) => instant ? saveSchedule({ effectiveFrom: instant }) : undefined}
+          onPendingChange={(pending) => onSchedulePendingChange("from", pending)}
         />
       </div>
       <div>
-        <label className="mb-1 block text-xs font-medium text-slate-400">
+        <label htmlFor={`${scheduleId}-to`} className="mb-1 block text-xs font-medium text-slate-400">
           Effective to (optional)
         </label>
-        <DatePicker
-          className="w-full"
-          disabled={disabled}
-          showTime
-          allowClear
-          value={content.effectiveTo ? dayjs(content.effectiveTo) : undefined}
-          onChange={(date) =>
-            date
-              ? onChange({ effectiveTo: date.toISOString() })
-              : onChange({ clearEffectiveTo: true })
-          }
+        <WorkspaceSchedulePicker
+          id={`${scheduleId}-to`}
+          disabled={disabled || savingSchedule}
+          timeZone={schedulingTimezone}
+          value={content.effectiveTo}
+          onChange={(instant) => saveSchedule(instant ? { effectiveTo: instant } : { clearEffectiveTo: true })}
+          onPendingChange={(pending) => onSchedulePendingChange("to", pending)}
         />
       </div>
     </div>

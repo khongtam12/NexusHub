@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createWorkspaceSettingsCache } from "../src/utils/workspace-settings-cache.ts";
-import { formatInboxTimestamp, formatWorkspaceTimestamp, isSupportedTimeZone, workspaceDayKey } from "../src/utils/workspace-time.ts";
+import {
+  businessScheduleTimeZone, formatInboxTimestamp, formatWorkspaceTimestamp, isSupportedTimeZone,
+  resolveWorkspaceWallTime, toWorkspaceWallTime, workspaceDayKey,
+} from "../src/utils/workspace-time.ts";
 
 test("a timestamp keeps its instant across timezone and day boundaries", () => {
   const value = "2026-12-08T17:30:00Z";
@@ -39,6 +42,44 @@ test("date-only values do not shift to a different day or acquire a time", () =>
   }
   assert.equal(workspaceDayKey("invalid timestamp", "UTC"), null);
   assert.equal(formatWorkspaceTimestamp("invalid timestamp", "UTC"), "—");
+});
+
+test("workspace scheduling converts calendar fields to UTC without using the browser zone", () => {
+  const result = resolveWorkspaceWallTime("2026-12-09T02:30", "Asia/Tokyo");
+  assert.deepEqual(result, { kind: "exact", instant: "2026-12-08T17:30:00.000Z" });
+  assert.equal(toWorkspaceWallTime(result.instant, "Asia/Tokyo"), "2026-12-09T02:30:00");
+  assert.equal(toWorkspaceWallTime(result.instant, "Europe/London"), "2026-12-08T17:30:00");
+  assert.equal(toWorkspaceWallTime("2026-12-08T17:30:00", "Asia/Tokyo"), "2026-12-09T02:30:00");
+  assert.deepEqual(resolveWorkspaceWallTime("2026-02-30T11:00", "Asia/Tokyo"), { kind: "invalid" });
+  assert.deepEqual(resolveWorkspaceWallTime("2026-12-09T02:30", "Unknown/Zone"), { kind: "invalid" });
+});
+
+test("workspace scheduling rejects a skipped hour and exposes both occurrences of a repeated hour", () => {
+  assert.deepEqual(resolveWorkspaceWallTime("2026-03-29T01:30", "Europe/London"), { kind: "gap" });
+  const repeated = resolveWorkspaceWallTime("2026-10-25T01:30", "Europe/London");
+  assert.deepEqual(repeated, {
+    kind: "ambiguous",
+    instants: ["2026-10-25T00:30:00.000Z", "2026-10-25T01:30:00.000Z"],
+  });
+  for (const instant of repeated.instants) {
+    assert.equal(toWorkspaceWallTime(instant, "Europe/London"), "2026-10-25T01:30:00");
+  }
+});
+
+test("a time zone transition need not be an hour", () => {
+  assert.deepEqual(resolveWorkspaceWallTime("2026-04-05T01:45", "Australia/Lord_Howe"), {
+    kind: "ambiguous",
+    instants: ["2026-04-04T14:45:00.000Z", "2026-04-04T15:15:00.000Z"],
+  });
+  assert.deepEqual(resolveWorkspaceWallTime("2026-10-04T02:15", "Australia/Lord_Howe"), { kind: "gap" });
+});
+
+test("only new business schedules default to the workspace time zone", () => {
+  assert.equal(businessScheduleTimeZone("Europe/London", true, "Asia/Tokyo"), "Europe/London");
+  assert.equal(businessScheduleTimeZone("America/Los_Angeles", false, "Asia/Tokyo"), "America/Los_Angeles");
+  assert.equal(businessScheduleTimeZone(" ", true, "Asia/Tokyo"), "UTC");
+  assert.equal(businessScheduleTimeZone(null, false, "Asia/Tokyo"), "Asia/Tokyo");
+  assert.equal(businessScheduleTimeZone(null, false, null), null);
 });
 
 test("concurrent readers share one request, and Save wins over a stale GET", async () => {

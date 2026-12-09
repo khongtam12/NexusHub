@@ -6,6 +6,8 @@ import { PlusOutlined } from "@ant-design/icons";
 import { SettingsIcon } from "../ui/settings-icon";
 import { toast } from "@/components/ui/toast";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
+import { useWorkspaceSchedulingTimezone } from "@/hooks/use-workspace-settings";
+import { businessScheduleTimeZone } from "@/utils/workspace-time";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { conversationService, type TeamInboxDetail } from "@/services/conversation.service";
@@ -14,15 +16,14 @@ import { OfficeHoursConfig, OfficeHoursSettingCard } from "./office-hours-settin
 const DEFAULT_DAYS = ["MON", "TUE", "WED", "THU", "FRI"];
 const DEFAULT_START_TIME = "08:00 AM";
 const DEFAULT_END_TIME = "05:30 PM";
-const DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh";
-
-function toConfig(inbox: TeamInboxDetail): OfficeHoursConfig {
+function toConfig(inbox: TeamInboxDetail, workspaceZone: string | null): OfficeHoursConfig {
   return {
     enabled: Boolean(inbox.officeHoursEnabled),
     days: inbox.workingDays ? inbox.workingDays.split(",").filter(Boolean) : DEFAULT_DAYS,
     startTime: inbox.startTime || DEFAULT_START_TIME,
     endTime: inbox.endTime || DEFAULT_END_TIME,
-    timezone: inbox.timezone || DEFAULT_TIMEZONE,
+    // Preserve the server's UTC fallback for an already active legacy schedule.
+    timezone: businessScheduleTimeZone(inbox.timezone, Boolean(inbox.officeHoursEnabled), workspaceZone) ?? "",
     awayMessageEnabled: Boolean(inbox.awayMessageEnabled),
     awayMessage: inbox.outOfOfficeMessage ?? "",
   };
@@ -30,35 +31,44 @@ function toConfig(inbox: TeamInboxDetail): OfficeHoursConfig {
 
 function validationError(config: OfficeHoursConfig): string | null {
   if (!config.enabled) return null;
+  if (!config.timezone) return "Select a time zone for these office hours.";
   if (config.days.length === 0) return "Select at least one working day.";
   if (config.startTime === config.endTime) return "Start time and end time must be different.";
   return null;
 }
 
-function InboxOfficeHours({ inbox, canEdit }: { inbox: TeamInboxDetail; canEdit: boolean }) {
-  const [config, setConfig] = useState(() => toConfig(inbox));
-  const [isDirty, setIsDirty] = useState(false);
+function InboxOfficeHours({ inbox, canEdit, workspaceZone }: {
+  inbox: TeamInboxDetail; canEdit: boolean; workspaceZone: string | null;
+}) {
+  const [savedInbox, setSavedInbox] = useState(inbox);
+  const [draft, setDraft] = useState<OfficeHoursConfig | null>(null);
+  const [zoneEdited, setZoneEdited] = useState(false);
+  const defaults = toConfig(savedInbox, workspaceZone);
+  const config = draft ? { ...draft, timezone: zoneEdited ? draft.timezone : defaults.timezone } : defaults;
+  const isDirty = draft !== null;
   const [isSaving, setIsSaving] = useState(false);
   const error = validationError(config);
 
   const handleChange = (next: OfficeHoursConfig) => {
-    setConfig(next);
-    setIsDirty(true);
+    if (next.timezone !== config.timezone) setZoneEdited(true);
+    setDraft(next);
   };
 
   const handleSave = async () => {
     try {
       setIsSaving(true);
-      await conversationService.updateTeamInbox(inbox.id, {
+      const updated = await conversationService.updateTeamInbox(inbox.id, {
         officeHoursEnabled: config.enabled,
         workingDays: config.days.join(","),
         startTime: config.startTime,
         endTime: config.endTime,
-        timezone: config.timezone,
+        timezone: config.enabled || zoneEdited || savedInbox.timezone ? config.timezone : undefined,
         awayMessageEnabled: config.awayMessageEnabled,
         outOfOfficeMessage: config.awayMessage.trim(),
       });
-      setIsDirty(false);
+      setSavedInbox(updated);
+      setDraft(null);
+      setZoneEdited(false);
       toast.success(`Office hours saved for ${inbox.name}`);
     } catch (err) {
       console.error("Failed to save office hours", err);
@@ -70,7 +80,7 @@ function InboxOfficeHours({ inbox, canEdit }: { inbox: TeamInboxDetail; canEdit:
 
   return (
     <div className="space-y-3">
-      <OfficeHoursSettingCard config={config} onChange={handleChange} title={inbox.name} disabled={!canEdit} />
+      <OfficeHoursSettingCard config={config} onChange={handleChange} title={inbox.name} disabled={!canEdit || isSaving} />
       {canEdit && (
         <div className="flex items-center justify-end gap-3 px-1">
           {isDirty && error && <span className="text-xs text-amber-400 font-medium">{error}</span>}
@@ -90,6 +100,7 @@ function InboxOfficeHours({ inbox, canEdit }: { inbox: TeamInboxDetail; canEdit:
 
 export function OfficeHoursSettings() {
   const tenantId = useActiveWorkspace();
+  const workspaceZone = useWorkspaceSchedulingTimezone();
   const { can } = usePermissions();
   const canEdit = can(PERMISSIONS.settings.teams);
 
@@ -175,7 +186,7 @@ export function OfficeHoursSettings() {
         ) : (
           <div className="space-y-5">
             {inboxes.map((inbox) => (
-              <InboxOfficeHours key={inbox.id} inbox={inbox} canEdit={canEdit} />
+              <InboxOfficeHours key={inbox.id} inbox={inbox} canEdit={canEdit} workspaceZone={workspaceZone} />
             ))}
           </div>
         )}

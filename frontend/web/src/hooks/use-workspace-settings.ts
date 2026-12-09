@@ -30,6 +30,12 @@ export function useWorkspaceTimezone() {
   return isSupportedTimeZone(profileTimezone) ? profileTimezone : "UTC";
 }
 
+// A scheduling edit must not use a temporary display fallback while Settings are loading.
+export function useWorkspaceSchedulingTimezone() {
+  const { settings } = useWorkspaceSettings();
+  return isSupportedTimeZone(settings?.timezone) ? settings.timezone : null;
+}
+
 export function useWorkspaceSettings() {
   const tenantId = useActiveWorkspace();
   const userId = useAuthStore((state) => state.user?.id);

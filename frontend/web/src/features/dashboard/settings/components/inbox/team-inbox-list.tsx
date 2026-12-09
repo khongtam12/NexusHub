@@ -329,7 +329,7 @@ export function TeamInboxList({
                       <div className="flex items-center gap-1.5 text-[11px] text-emerald-400">
                         <ClockCircleOutlined className="text-xs" />
                         <span>
-                          Office hours: {inbox.startTime || "08:00"} - {inbox.endTime || "17:00"} ({inbox.timezone || "Asia/Ho_Chi_Minh"})
+                          Office hours: {inbox.startTime || "08:00"} - {inbox.endTime || "17:00"} ({inbox.timezone || "UTC"})
                         </span>
                       </div>
                     )}

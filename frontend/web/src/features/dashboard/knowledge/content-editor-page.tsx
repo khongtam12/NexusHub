@@ -237,6 +237,8 @@ export function ContentEditorPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isUpdatingAuthority, setIsUpdatingAuthority] = useState(false);
+  const [schedulePending, setSchedulePending] = useState({ from: false, to: false });
+  const hasPendingSchedule = schedulePending.from || schedulePending.to;
   const [pdfViewTab, setPdfViewTab] = useState<"original" | "extracted">("original");
   const [uploadRegistry] = useState(() => new PendingUploadRegistry());
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
@@ -244,6 +246,7 @@ export function ContentEditorPage() {
   const load = useCallback(async () => {
     setIsLoading(true);
     uploadRegistry.clear();
+    setSchedulePending({ from: false, to: false });
     try {
       const data = await knowledgeContentService.getContent(params.id);
       setContent(data);
@@ -359,7 +362,7 @@ export function ContentEditorPage() {
   };
 
   const goBack = () => {
-    if (!isDirty) {
+    if (!isDirty && !hasPendingSchedule) {
       router.push(backDestination);
       return;
     }
@@ -439,7 +442,7 @@ export function ContentEditorPage() {
           )}
           {isTransitioning && !uploadProgress && <Spin size="small" />}
           {editableFields && (
-            <Button onClick={saveDraft} loading={isSaving} disabled={!isDirty || isUpdatingAuthority || isTransitioning}>
+            <Button onClick={saveDraft} loading={isSaving} disabled={!isDirty || isUpdatingAuthority || isTransitioning || hasPendingSchedule}>
               Save draft
             </Button>
           )}
@@ -448,7 +451,7 @@ export function ContentEditorPage() {
               type="primary"
               icon={<CheckOutlined />}
               onClick={publish}
-              disabled={isSaving || isUpdatingAuthority || isTransitioning || (content.status === "PUBLISHED" && !isDirty)}
+              disabled={isSaving || isUpdatingAuthority || isTransitioning || hasPendingSchedule || (content.status === "PUBLISHED" && !isDirty)}
             >
               {content.status === "PUBLISHED" ? "Republish" : "Publish"}
             </Button>
@@ -467,7 +470,7 @@ export function ContentEditorPage() {
       </div>
 
       <div className="flex flex-1 overflow-hidden">
-        <div className="flex h-full min-w-0 flex-1 flex-col p-6">
+        <div className={`flex h-full min-w-0 flex-1 flex-col p-6 ${isPdfImport && pdfViewTab === "original" ? "overflow-y-auto" : ""}`}>
           <div className="mb-4 shrink-0 border-b border-white/8 pb-3">
             <KnowledgeAuthorityField value={content.authorityLevel}
               disabled={!editableFields || isSaving || isTransitioning || isUpdatingAuthority}
@@ -528,7 +531,7 @@ export function ContentEditorPage() {
                 </p>
               </div>
               {pdfViewTab === "original" ? (
-                <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-white/8 bg-white/[0.02]">
+                <div className="h-[calc(100vh-140px)] min-h-[600px] shrink-0 overflow-hidden rounded-lg border border-white/8 bg-white/[0.02]">
                   <PdfOriginalPreview
                     key={content.id}
                     contentId={content.id}
@@ -576,8 +579,11 @@ export function ContentEditorPage() {
                 children: (
                   <ContentMetadataPanel
                     content={content}
-                    disabled={!editableFields}
+                    disabled={!editableFields || isSaving || isTransitioning}
                     onChange={(update) => patch(update)}
+                    onSchedulePendingChange={(field, pending) => {
+                      setSchedulePending((current) => ({ ...current, [field]: pending }));
+                    }}
                   />
                 ),
               },
