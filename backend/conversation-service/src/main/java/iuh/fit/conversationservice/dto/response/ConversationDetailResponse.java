@@ -38,6 +38,7 @@ public class ConversationDetailResponse {
     private Boolean isSpam;
     private String lastReadMessageId;
     private LocalDateTime lastHandoffAt;
+    private boolean awaitingHumanHandoff;
     private String outboundCampaignId;
     private String outboundCampaignName;
     private Integer unreadCount;

@@ -22,6 +22,8 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -245,7 +247,7 @@ public class InvitationService {
         String tokenHash = HexFormat.of().formatHex(digest);
         log.debug("Accept invitation: rawToken length={}, tokenHash={}", rawToken.length(), tokenHash);
 
-        TenantInvitation invitation = invitationRepository.findByTokenHash(tokenHash)
+        TenantInvitation invitation = invitationRepository.findByTokenHashForUpdate(tokenHash)
                 .orElseThrow(() -> {
                     log.warn("Invitation NOT FOUND for tokenHash={}", tokenHash);
                     return new AppException(ErrorCode.INVITATION_NOT_FOUND);
@@ -253,6 +255,14 @@ public class InvitationService {
 
         log.debug("Found invitation id={}, status={}, expiresAt={}", invitation.getId(), invitation.getStatus(),
                 invitation.getExpiresAt());
+
+        if (invitation.getStatus() == TenantInvitationStatus.ACCEPTED
+                && currentUserId != null && !currentUserId.isBlank()
+                && currentUserId.equals(invitation.getAcceptedBy())
+                && memberRepository.findByTenantIdAndUserId(invitation.getTenantId(), currentUserId)
+                        .filter(member -> member.getStatus() == MembershipStatus.ACTIVE).isPresent()) {
+            return invitation.getTenantId();
+        }
 
         if (invitation.getExpiresAt().isBefore(LocalDateTime.now(ZoneOffset.UTC))) {
             log.warn("Invitation EXPIRED: expiresAt={}, now={}", invitation.getExpiresAt(),
@@ -305,9 +315,18 @@ public class InvitationService {
                 .primaryInbox(invitation.getPrimaryInbox())
                 .secondaryInbox(invitation.getSecondaryInbox())
                 .build();
-        conversationClient.assignMemberToInboxes(assign);
-
-        log.info("Invitation accepted: tenantId={}, userId={}", invitation.getTenantId(), user.getId());
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                log.info("Invitation accepted: tenantId={}, memberId={}", assign.getTenantId(), assign.getAgentId());
+                try {
+                    conversationClient.assignMemberToInboxes(assign);
+                } catch (RuntimeException ex) {
+                    log.warn("Could not assign inboxes after accepting invitation: tenantId={}, memberId={}",
+                            assign.getTenantId(), assign.getAgentId(), ex);
+                }
+            }
+        });
         return invitation.getTenantId();
     }
 

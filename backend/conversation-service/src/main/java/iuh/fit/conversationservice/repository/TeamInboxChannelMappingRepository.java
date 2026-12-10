@@ -11,5 +11,6 @@ import java.util.Optional;
 public interface TeamInboxChannelMappingRepository extends JpaRepository<TeamInboxChannelMapping, String> {
     List<TeamInboxChannelMapping> findByInboxId(String inboxId);
     Optional<TeamInboxChannelMapping> findByChannelId(String channelId);
+    List<TeamInboxChannelMapping> findByTenantIdAndChannelIdOrderByCreatedAtDescIdAsc(String tenantId, String channelId);
     void deleteByInboxIdAndChannelId(String inboxId, String channelId);
 }

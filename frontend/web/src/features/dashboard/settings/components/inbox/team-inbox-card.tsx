@@ -16,11 +16,10 @@ interface TeamInboxCardProps {
   setAssignmentMethod: (method: AssignmentMethod) => void;
   ignoreAwayStatus: boolean;
   setIgnoreAwayStatus: (ignore: boolean) => void;
-  skillRouting: boolean;
-  setSkillRouting: (routing: boolean) => void;
   maxAssignmentLimit: number;
   setMaxAssignmentLimit: (limit: number) => void;
   primaryTeammates: TeammateItem[];
+  showSavedRotation: boolean;
   secondaryTeammates: TeammateItem[];
   searchPrimaryText: string;
   setSearchPrimaryText: (val: string) => void;
@@ -60,11 +59,10 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
   setAssignmentMethod,
   ignoreAwayStatus,
   setIgnoreAwayStatus,
-  skillRouting,
-  setSkillRouting,
   maxAssignmentLimit,
   setMaxAssignmentLimit,
   primaryTeammates,
+  showSavedRotation,
   secondaryTeammates,
   searchPrimaryText,
   setSearchPrimaryText,
@@ -156,7 +154,18 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
         <>
           {/* Section 1A: Add teammates / Teammates primary */}
           <TeammateSearchSection
-            title={assignmentMethod === "BALANCED" ? "Teammates using this team inbox as primary" : "Add teammates"}
+            title={assignmentMethod === "ROUND_ROBIN" ? "Assignment order" : assignmentMethod === "BALANCED" ? "Primary teammates" : "Add teammates"}
+            description={
+              assignmentMethod === "ROUND_ROBIN"
+                ? showSavedRotation
+                  ? "The rotation skips agents who are unavailable or at their limit."
+                  : "Save changes to see the rotation. Managers are not auto-assigned."
+                : assignmentMethod === "BALANCED"
+                  ? "Balanced picks the eligible primary agent with the fewest open conversations. It checks secondary agents only if no primary agent can take one."
+                  : undefined
+            }
+            showAssignmentLabels={assignmentMethod !== "MANUAL"}
+            showRotation={assignmentMethod === "ROUND_ROBIN" && showSavedRotation}
             placeholder={assignmentMethod === "BALANCED" ? "Select a teammate..." : "Select at least one teammate..."}
             searchText={searchPrimaryText}
             setSearchText={setSearchPrimaryText}
@@ -176,7 +185,8 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
           {/* Section 1B: Secondary teammates (CHỈ HIỆN KHI CHỌN BALANCED) */}
           {assignmentMethod === "BALANCED" && (
             <TeammateSearchSection
-              title="Teammates using this team inbox as secondary"
+              title="Secondary teammates"
+              showAssignmentLabels
               placeholder="Select a teammate..."
               searchText={searchSecondaryText}
               setSearchText={setSearchSecondaryText}
@@ -202,13 +212,15 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
             onOpenPlanModal={onOpenPlanModal}
           />
 
-          {/* Switch 'Ignore activity status' (áp dụng cho ROUND_ROBIN và BALANCED) */}
           {(assignmentMethod === "ROUND_ROBIN" || assignmentMethod === "BALANCED") && (
             <div className="space-y-2 pt-2 border-t border-white/5">
-              <h4 className="text-xs font-bold text-white">Ignore activity status</h4>
+              <h4 className="text-xs font-bold text-white">Allow assignment to away agents</h4>
               <div className="flex items-center gap-3">
                 <button
                   type="button"
+                  role="switch"
+                  aria-label="Allow assignment to away agents"
+                  aria-checked={ignoreAwayStatus}
                   onClick={() => setIgnoreAwayStatus(!ignoreAwayStatus)}
                   className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${ignoreAwayStatus ? "bg-indigo-600" : "bg-slate-700"}`}
                 >
@@ -218,7 +230,7 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
                 </button>
 
                 <span className="text-xs text-slate-300">
-                  Assign conversations to teammates even if they&apos;re away or away &amp; reassigning replies.
+                  When enabled, agents marked Away can receive assignments. Offline agents are never assigned automatically.
                 </span>
               </div>
             </div>
@@ -231,8 +243,6 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
               <BalancedAssignmentLimitCard
                 maxAssignmentLimit={maxAssignmentLimit}
                 setMaxAssignmentLimit={setMaxAssignmentLimit}
-                skillRouting={skillRouting}
-                setSkillRouting={setSkillRouting}
                 onOpenPlanModal={onOpenPlanModal}
                 isBalanced={assignmentMethod === "BALANCED"}
               />

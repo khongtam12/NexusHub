@@ -25,6 +25,7 @@ import { NexusHubMark } from "@/components/shell/marketing-shell";
 import { authService, type User } from "@/services/auth.service";
 import { ApiError } from "@/services/api";
 import { getSessionNotice } from "@/lib/session-notice";
+import { useLoginSessionError } from "@/hooks/use-login-session-error";
 import { useAuthStore } from "@/stores/auth-store";
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
@@ -216,10 +217,9 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const sessionNotice = getSessionNotice(searchParams.get("reason"));
-  const [bannerError, setBannerError] = useState(
-    sessionNotice?.tone === "error" ? sessionNotice.message : "",
-  );
+  const reason = searchParams.get("reason");
+  const sessionNotice = getSessionNotice(reason);
+  const [bannerError, setBannerError] = useLoginSessionError(reason, "/login");
   const [suggestReset, setSuggestReset] = useState(false);
   const successNotice =
     sessionNotice?.tone === "success" ? sessionNotice.message : "";
@@ -376,7 +376,7 @@ function LoginForm() {
         setLoading(false);
       }
     },
-    [router, redirectUrl],
+    [router, redirectUrl, setBannerError],
   );
 
   // Render classic OAuth button rather than One Tap prompt() to avoid third-party cookie failures.

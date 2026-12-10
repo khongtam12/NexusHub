@@ -1,5 +1,6 @@
 import { ConversationAccessScope } from "@/hooks/use-permissions";
-import { apiClient, ApiError } from "./api";
+import { apiClient, ApiError, setIntentionalSignOut } from "./api";
+import { clearSessionEndedNotice } from "@/lib/session-notice";
 import { useAuthStore } from "@/stores/auth-store";
 
 export const MembershipRole = {
@@ -86,6 +87,7 @@ class AuthService {
       throw new ApiError(401, body?.message || "Authentication failed");
     }
 
+    setIntentionalSignOut(false);
     const user = await this.getCurrentUser();
     if (user) {
       return user;
@@ -112,6 +114,7 @@ class AuthService {
       throw new ApiError(401, body?.message || "Google authentication failed");
     }
 
+    setIntentionalSignOut(false);
     const user = await this.getCurrentUser();
     if (!user) {
       throw new ApiError(401, "Unable to load your account profile.");
@@ -121,6 +124,8 @@ class AuthService {
   }
 
   async logout(): Promise<void> {
+    setIntentionalSignOut(true);
+    clearSessionEndedNotice();
     try {
       await apiClient.post("/auth/logout");
     } catch (error) {
@@ -131,8 +136,15 @@ class AuthService {
   }
 
   async changePassword(payload: { currentPassword: string; newPassword: string }): Promise<void> {
-    await apiClient.post("/auth/change-password", payload);
-    this.clearStoredUser();
+    setIntentionalSignOut(true);
+    try {
+      await apiClient.post("/auth/change-password", payload);
+      clearSessionEndedNotice();
+      this.clearStoredUser();
+    } catch (error) {
+      setIntentionalSignOut(false);
+      throw error;
+    }
   }
 
   async updateProfile(payload: UpdateProfilePayload): Promise<User | null> {
@@ -217,6 +229,7 @@ class AuthService {
         googleLinked: dto.googleLinked ?? false,
       };
 
+      setIntentionalSignOut(false);
       useAuthStore.getState().setUser(user);
       return user;
     } catch (error) {

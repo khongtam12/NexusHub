@@ -107,6 +107,15 @@ def _patch_conversation_and_contact(
         conversation_state["status"] = payload["toStatus"]
         return {"data": {}}
 
+    async def fake_request_handoff(conversation_id, tenant_id, reason):
+        if conversation_state["status"] != "BOT_HANDLED":
+            return False
+        await fake_update_status(conversation_id, {
+            "toStatus": "PENDING_AGENT", "trigger": "LOW_AI_CONFIDENCE", "reason": reason,
+        })
+        conversation_state["awaitingHumanHandoff"] = True
+        return True
+
     async def fake_emit(span):
         recorder.spans.append(span)
 
@@ -138,6 +147,7 @@ def _patch_conversation_and_contact(
     monkeypatch.setattr(orchestrator.external_services, "list_recent_messages", fake_list_recent_messages)
     monkeypatch.setattr(orchestrator.external_services, "send_message", fake_send_message)
     monkeypatch.setattr(orchestrator.external_services, "update_conversation_status", fake_update_status)
+    monkeypatch.setattr(orchestrator.external_services, "request_ai_handoff", fake_request_handoff)
     monkeypatch.setattr(orchestrator.trace, "emit", fake_emit)
     monkeypatch.setattr(orchestrator.conversation_state_store, "create_turn", fake_create_state)
     monkeypatch.setattr(pipeline_runner.conversation_state_store, "create_task", fake_create_state)
@@ -397,7 +407,7 @@ async def test_live_mode_claims_unassigned_pending_conversation(monkeypatch):
 
     assert recorder.sent_messages == []
     assert recorder.status_updates[0][1]["toStatus"] == "BOT_HANDLED"
-    assert recorder.status_updates[0][1]["trigger"] == "AGENT_RETURN_TO_BOT"
+    assert recorder.status_updates[0][1]["trigger"] == "CUSTOMER_NEW_MESSAGE"
     assert len(pipeline_calls) == 1
 
 

@@ -234,3 +234,26 @@ This is a per-visitor quota, not an IP-wide limit or a multipart body-size limit
   image in Instagram quotes the same Inbox message. Check that a reassigned
   teammate can open the images and a member outside the conversation cannot
   obtain new links.
+
+### Fin AI handoff auto-assignment
+
+- Update conversation-service and ai-service together. They use the private
+  `/internal/fin/initial-routing` and `/internal/fin/conversations/{id}/handoff`
+  routes; neither is a public gateway endpoint. Compose configures the AI
+  service address for Conversation Service automatically.
+- New inbound conversations on a Live channel start with Fin and do not run
+  inbox assignment until Fin actually hands off. Off and Shadow channels, or
+  an unavailable Fin routing lookup, keep the normal human assignment path.
+- The default `FIN_HANDOFF_AUTO_ASSIGN_ENABLED=false` preserves manual
+  queue assignment. New Fin handoffs stay on the human path even with the
+  flag off. Existing conversations are not backfilled or auto-assigned.
+- Set `FIN_HANDOFF_AUTO_ASSIGN_ENABLED=true` for conversation-service to
+  enable auto-assignment across all workspaces, subject to each inbox's policy
+  and agent availability. Recreate the service to apply environment changes.
+- On a test Live channel, verify Balanced and Round Robin with available
+  agents, then verify that manual inboxes, after-hours handoffs and handoffs
+  without an eligible agent stay in their queue. An agent's manual takeover
+  must not be overwritten. Search conversation-service logs for
+  `ai_handoff_assignment` and the reported outcome.
+- Roll back automatic dispatch by turning the flag off. Pending conversations
+  can still be assigned manually; the human ownership protection stays on.

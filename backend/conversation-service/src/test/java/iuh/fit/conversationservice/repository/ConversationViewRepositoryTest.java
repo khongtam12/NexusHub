@@ -1,9 +1,11 @@
 package iuh.fit.conversationservice.repository;
 
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
+import iuh.fit.conversationservice.dto.projection.AgentWorkloadProjection;
 import iuh.fit.conversationservice.model.Conversation;
 import iuh.fit.conversationservice.model.ConversationStatus;
 import iuh.fit.conversationservice.model.InboxChannelView;
+import iuh.fit.conversationservice.model.TeamInbox;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +22,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -98,6 +101,26 @@ class ConversationViewRepositoryTest {
                 .createdAt(at)
                 .lastMessageSentAt(at)
                 .build());
+    }
+
+    @Test
+    void balancedWorkloadReturnsActiveCountForEachAgentInTheGivenInbox() {
+        var support = TeamInbox.builder().tenantId("t1").name("Support").build();
+        var anotherInbox = TeamInbox.builder().tenantId("t1").name("Another inbox").build();
+        entityManager.persist(support);
+        entityManager.persist(anotherInbox);
+
+        save("t1", "WEB_WIDGET", ConversationStatus.AGENT_HANDLED, "busy-agent", 1).setInbox(support);
+        save("t1", "EMAIL", ConversationStatus.AGENT_HANDLED, "busy-agent", 2).setInbox(support);
+        save("t1", "EMAIL", ConversationStatus.RESOLVED, "busy-agent", 3).setInbox(support);
+        save("t1", "EMAIL", ConversationStatus.AGENT_HANDLED, "busy-agent", 4).setInbox(anotherInbox);
+        save("t1", "WEB_WIDGET", ConversationStatus.AGENT_HANDLED, "available-agent", 5).setInbox(support);
+        entityManager.flush();
+
+        assertThat(conversationRepository.countActiveConversationsByAgentIdsAndInbox(
+                List.of("busy-agent", "available-agent", "idle-agent"), support.getId()))
+                .extracting(AgentWorkloadProjection::getAgentId, AgentWorkloadProjection::getActiveCount)
+                .containsExactlyInAnyOrder(tuple("busy-agent", 2L), tuple("available-agent", 1L));
     }
 
     @Test
