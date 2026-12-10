@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 
 @Getter
 @Setter
@@ -19,6 +20,11 @@ import java.time.LocalDateTime;
         }
 )
 public class TeamInboxMember {
+    public static final Comparator<TeamInboxMember> ROUND_ROBIN_ORDER = Comparator
+            .comparingInt((TeamInboxMember member) ->
+                    member.getRoundRobinOrder() == null ? 0 : member.getRoundRobinOrder())
+            .thenComparing(TeamInboxMember::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(TeamInboxMember::getMemberId);
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

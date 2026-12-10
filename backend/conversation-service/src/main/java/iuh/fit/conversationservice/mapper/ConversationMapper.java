@@ -64,6 +64,7 @@ public class ConversationMapper {
                 .lastHandoffAt(conversation.getLastHandoffAt())
                 .outboundCampaignId(conversation.getOutboundCampaignId())
                 .unreadCount(conversation.getUnreadCount())
+                .awaitingHumanHandoff(conversation.hasHumanHandoff())
                 .lastMessageContent(conversation.getLastMessageContent())
                 .lastMessageSentAt(conversation.getLastMessageSentAt())
                 .lastMessageSenderType(conversation.getLastMessageSenderType())

@@ -8,6 +8,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { toast } from "@/components/ui/toast";
 import {
   ACCOUNT_SUSPENDED_CODE,
+  markSessionEnded,
   type SessionEndReason,
 } from "@/lib/session-notice";
 import { PLAN_UPGRADE_REQUIRED_EVENT } from "@/constants/plan-features";
@@ -278,14 +279,6 @@ function processQueue(error: AxiosError | null) {
   failedQueue = [];
 }
 
-function isActiveSessionEstablished(): boolean {
-  const storeState = useAuthStore.getState();
-  return (
-    storeState.initialized &&
-    (storeState.isAuthenticated || Boolean(storeState.user))
-  );
-}
-
 /**
  * Chuyển hướng về login khi refresh token cũng hết hạn.
  *
@@ -293,10 +286,17 @@ function isActiveSessionEstablished(): boolean {
  * phải /login của tenant — nếu không, một admin bị văng session sẽ thấy trang đăng nhập sai
  * và mất bối cảnh mình đang ở khu vực nào.
  */
+let isIntentionalSignOut = false;
+
+export function setIntentionalSignOut(active: boolean) {
+  isIntentionalSignOut = active;
+}
+
 export function handleUnauthorized(reason: SessionEndReason = "session-ended") {
   if (typeof window === "undefined") return;
+  if (isIntentionalSignOut && reason === "session-ended") return;
 
-  const activeSession = isActiveSessionEstablished();
+  const activeSession = useAuthStore.getState().sessionConfirmed;
 
   localStorage.removeItem("currentUser");
   localStorage.removeItem("auth-storage");
@@ -316,7 +316,8 @@ export function handleUnauthorized(reason: SessionEndReason = "session-ended") {
 
   if (!isAuthPage && isProtectedRoute) {
     const currentUrl = window.location.pathname + window.location.search;
-    const shouldIncludeReason = reason === "account-suspended" || activeSession;
+    const shouldIncludeReason = reason === "account-suspended" ||
+      (activeSession && markSessionEnded(loginPath));
     const reasonSuffix = shouldIncludeReason ? `&reason=${reason}` : "";
     window.location.href = `${loginPath}?redirect=${encodeURIComponent(currentUrl)}${reasonSuffix}`;
   }
@@ -341,6 +342,7 @@ apiClient.interceptors.response.use(
     if (
       error.response?.status !== 401 ||
       isAuthEndpoint ||
+      isIntentionalSignOut ||
       originalRequest?._retry ||
       typeof window === "undefined"
     ) {

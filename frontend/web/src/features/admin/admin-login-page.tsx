@@ -8,6 +8,7 @@ import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { authService } from "@/services/auth.service";
 import { ApiError } from "@/services/api";
 import { getSessionNotice } from "@/lib/session-notice";
+import { useLoginSessionError } from "@/hooks/use-login-session-error";
 
 function AdminLoginForm() {
   const router = useRouter();
@@ -19,10 +20,9 @@ function AdminLoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const sessionNotice = getSessionNotice(searchParams.get("reason"));
-  const [error, setError] = useState(
-    sessionNotice?.tone === "error" ? sessionNotice.message : "",
-  );
+  const reason = searchParams.get("reason");
+  const sessionNotice = getSessionNotice(reason);
+  const [error, setError] = useLoginSessionError(reason, "/admin/login");
   const successNotice =
     sessionNotice?.tone === "success" ? sessionNotice.message : "";
 

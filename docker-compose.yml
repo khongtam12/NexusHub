@@ -357,6 +357,8 @@ services:
     restart: always
     mem_limit: ${JAVA_SERVICE_MEMORY_LIMIT:-768m}
     environment:
+      FIN_HANDOFF_AUTO_ASSIGN_ENABLED: ${FIN_HANDOFF_AUTO_ASSIGN_ENABLED:-false}
+      AI_SERVICE_BASE_URL: http://ai-service:8090
       FIN_TICKET_READ_SECRET: ${FIN_TICKET_READ_SECRET:-}
       FIN_TICKET_WRITE_SECRET: ${FIN_TICKET_WRITE_SECRET:-}
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/conversation-service

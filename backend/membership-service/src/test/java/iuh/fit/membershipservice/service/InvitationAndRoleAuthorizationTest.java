@@ -5,10 +5,13 @@ import iuh.fit.membershipservice.client.ConversationClient;
 import iuh.fit.membershipservice.client.IdentityClient;
 import iuh.fit.membershipservice.dto.request.CreateCustomRoleRequest;
 import iuh.fit.membershipservice.dto.request.InvitationRequest;
+import iuh.fit.membershipservice.dto.request.AssignMemberInboxesRequest;
+import iuh.fit.membershipservice.dto.response.UserResponse;
 import iuh.fit.membershipservice.exception.AppException;
 import iuh.fit.membershipservice.exception.ErrorCode;
 import iuh.fit.membershipservice.mapper.TenantInvitationMapper;
 import iuh.fit.membershipservice.model.MembershipRole;
+import iuh.fit.membershipservice.model.MembershipStatus;
 import iuh.fit.membershipservice.model.TenantCustomRole;
 import iuh.fit.membershipservice.model.TenantInvitation;
 import iuh.fit.membershipservice.model.TenantInvitationStatus;
@@ -27,7 +30,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -192,6 +199,52 @@ class InvitationAndRoleAuthorizationTest {
                 .thenReturn(List.of());
 
         assertThat(invitationService.getPendingInvitationsByTenantId(TENANT_ID, CALLER)).isEmpty();
+    }
+
+    @Test
+    void acceptedInviteWaitsForCommitBeforeAssigningInboxAndReplayDoesNotAssignTwice() throws Exception {
+        TenantInvitation invitation = pendingInvitation();
+        invitation.setRole(MembershipRole.AGENT);
+        invitation.setPrimaryInbox("inbox-1");
+        invitation.setExpiresAt(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5));
+        when(invitationRepository.findByTokenHashForUpdate(any())).thenReturn(Optional.of(invitation));
+        when(identityClient.findUserByEmail(invitation.getEmail()))
+                .thenReturn(UserResponse.builder().id(CALLER).build());
+        TenantMember committedMember = TenantMember.builder()
+                .id("member-1").status(MembershipStatus.ACTIVE).build();
+        when(memberRepository.save(any(TenantMember.class))).thenReturn(committedMember);
+        when(memberRepository.findByTenantIdAndUserId(TENANT_ID, CALLER))
+                .thenReturn(Optional.of(committedMember));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            assertThat(invitationService.acceptInvitation("token", CALLER)).isEqualTo(TENANT_ID);
+            assertThat(invitation.getStatus()).isEqualTo(TenantInvitationStatus.ACCEPTED);
+            verify(conversationClient, never()).assignMemberToInboxes(any());
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).hasSize(1);
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+
+            assertThat(invitationService.acceptInvitation("token", CALLER)).isEqualTo(TENANT_ID);
+            verify(memberRepository).save(any(TenantMember.class));
+            verify(conversationClient).assignMemberToInboxes(AssignMemberInboxesRequest.builder()
+                    .agentId("member-1").tenantId(TENANT_ID).primaryInbox("inbox-1").build());
+            assertThat(TransactionSynchronizationManager.getSynchronizations()).hasSize(1);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void acceptedInviteCannotBeReplayedAsAnotherUser() {
+        TenantInvitation invitation = pendingInvitation();
+        invitation.setStatus(TenantInvitationStatus.ACCEPTED);
+        invitation.setAcceptedBy(CALLER);
+        invitation.setExpiresAt(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5));
+        when(invitationRepository.findByTokenHashForUpdate(any())).thenReturn(Optional.of(invitation));
+
+        assertFails(() -> invitationService.acceptInvitation("token", "other"), ErrorCode.INVITATION_ACCEPTED);
+        verify(memberRepository, never()).save(any());
+        verify(conversationClient, never()).assignMemberToInboxes(any());
     }
 
     @Test

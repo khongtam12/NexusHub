@@ -27,6 +27,7 @@ import java.util.Map;
 import iuh.fit.conversationservice.service.access.ConversationVisibility;
 import iuh.fit.conversationservice.model.Conversation;
 import iuh.fit.conversationservice.model.ConversationStatus;
+import iuh.fit.conversationservice.model.StateTrigger;
 import org.springframework.data.jpa.domain.Specification;
 
 @RestController
@@ -129,10 +130,22 @@ public class ConversationController {
     @PatchMapping("/{id}/status")
     public ApiResponse<ConversationDetailResponse> updateStatus(
             @PathVariable String id,
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId,
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
             @RequestBody UpdateConversationStatusRequest rq) {
+        boolean staffAction = userId != null && !userId.isBlank();
+        if (staffAction) {
+            if (rq.getToStatus() == ConversationStatus.BOT_HANDLED && rq.getTrigger() == StateTrigger.AGENT_RETURN_TO_BOT) {
+                visibility.requireReplyMember(tenantId, userId, id);
+            } else {
+                visibility.requireVisible(tenantId, userId, id);
+            }
+        }
         for (int attempt = 1;; attempt++) {
             try {
-                return ApiResponse.success(conversationService.updateStatus(id, rq));
+                return ApiResponse.success(staffAction
+                        ? conversationService.updateStatusAsAgent(tenantId, id, rq)
+                        : conversationService.updateStatus(id, rq));
             } catch (ObjectOptimisticLockingFailureException e) {
                 if (attempt >= STATUS_UPDATE_MAX_ATTEMPTS) {
                     throw e;

@@ -11,11 +11,15 @@ export interface TeammateItem {
   avatarUrl?: string;
   status?: "Active" | "Away" | "Invited" | string;
   role?: string;
+  roundRobinPosition?: number | null;
   isPrimary?: boolean;
 }
 
 interface TeammateSearchSectionProps {
   title: string;
+  description?: string;
+  showAssignmentLabels?: boolean;
+  showRotation?: boolean;
   placeholder: string;
   searchText: string;
   setSearchText: (val: string) => void;
@@ -35,6 +39,9 @@ interface TeammateSearchSectionProps {
 
 export const TeammateSearchSection: React.FC<TeammateSearchSectionProps> = ({
   title,
+  description,
+  showAssignmentLabels = false,
+  showRotation = false,
   placeholder,
   searchText,
   setSearchText,
@@ -66,6 +73,7 @@ export const TeammateSearchSection: React.FC<TeammateSearchSectionProps> = ({
           </span>
         )}
       </div>
+      {description && <p className="max-w-xl text-xs leading-relaxed text-slate-400">{description}</p>}
 
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
         <div className="relative flex-1 max-w-xs" ref={dropdownRef}>
@@ -141,6 +149,12 @@ export const TeammateSearchSection: React.FC<TeammateSearchSectionProps> = ({
                 key={tm.id}
                 className="group flex items-center gap-2 rounded-full border border-white/10 bg-[#252834] pl-1 pr-2.5 py-1 text-xs hover:border-white/20 transition-colors"
               >
+                {showRotation && tm.roundRobinPosition != null && !isManager && (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-indigo-500/20 px-1 text-[10px] font-semibold tabular-nums text-indigo-200">
+                    <span className="sr-only">Rotation position </span>
+                    {tm.roundRobinPosition}
+                  </span>
+                )}
                 <Avatar src={tm.avatarUrl} name={tm.name} seed={tm.id} size={22} />
                 <span className="font-medium text-white">{tm.name}</span>
 
@@ -149,6 +163,9 @@ export const TeammateSearchSection: React.FC<TeammateSearchSectionProps> = ({
                   <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[9px] font-semibold text-amber-300 border border-amber-500/30">
                     Manager
                   </span>
+                )}
+                {isManager && showAssignmentLabels && (
+                  <span className="text-[10px] font-medium text-slate-400">Not auto-assigned</span>
                 )}
 
                 {/* Primary / Secondary Tag */}
@@ -160,11 +177,11 @@ export const TeammateSearchSection: React.FC<TeammateSearchSectionProps> = ({
                   <span className="rounded-full bg-purple-500/15 px-2 py-0.5 text-[9px] font-semibold text-purple-300 border border-purple-500/30">
                     Secondary
                   </span>
-                ) : (
+                ) : !showAssignmentLabels ? (
                   <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-medium text-emerald-400 border border-emerald-500/30">
                     {tm.status || "Active"}
                   </span>
-                )}
+                ) : null}
 
                 {/* Switch Primary <-> Secondary button */}
                 {onMoveToOther && (

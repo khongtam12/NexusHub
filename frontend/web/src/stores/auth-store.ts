@@ -12,6 +12,7 @@ const noopStorage = {
 type AuthState = {
   user: User | null;
   isAuthenticated: boolean;
+  sessionConfirmed: boolean;
   loading: boolean;
   error: string | null;
   initialized: boolean;
@@ -27,6 +28,7 @@ export const useAuthStore = create<AuthState>()(
     (set) => ({
       user: null,
       isAuthenticated: false,
+      sessionConfirmed: false,
       loading: false,
       error: null,
       initialized: false,
@@ -54,6 +56,7 @@ export const useAuthStore = create<AuthState>()(
           return {
             user,
             isAuthenticated: !!user,
+            sessionConfirmed: !!user,
             error: null,
           };
         }),
@@ -66,6 +69,7 @@ export const useAuthStore = create<AuthState>()(
         return set({
           user: null,
           isAuthenticated: false,
+          sessionConfirmed: false,
           error: null,
         });
       },

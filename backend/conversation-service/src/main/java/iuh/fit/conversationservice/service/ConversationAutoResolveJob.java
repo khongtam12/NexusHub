@@ -47,6 +47,7 @@ public class ConversationAutoResolveJob {
         for (Conversation conv : idleConvs) {
             ConversationStatus fromStatus = conv.getStatus();
             conv.setStatus(ConversationStatus.RESOLVED);
+            conv.setHumanHandoffToken(null);
             conv.setClosedAt(now);
             conv.setUpdatedAt(now);
             conv.setUnreadCount(0);
