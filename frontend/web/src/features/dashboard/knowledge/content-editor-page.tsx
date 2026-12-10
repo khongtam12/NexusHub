@@ -4,8 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { getCommands } from "@uiw/react-md-editor/commands";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { App, Button, Input, Segmented, Skeleton, Spin, Tabs, Tag } from "antd";
-import { ArrowLeftOutlined, CheckOutlined, DeleteOutlined, FilePdfOutlined, InboxOutlined } from "@ant-design/icons";
+import { App, Button, Input, Segmented, Skeleton, Spin, Tabs, Tag, Tooltip } from "antd";
+import {
+  ArrowLeftOutlined,
+  CheckOutlined,
+  DeleteOutlined,
+  FilePdfOutlined,
+  InboxOutlined,
+  InfoCircleOutlined,
+} from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -416,6 +423,37 @@ export function ContentEditorPage() {
     });
   };
 
+  const pdfHeading = (
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-2 text-lg font-semibold text-white">
+        <FilePdfOutlined className="text-red-400/80" />
+        <span className="truncate">{content.title}</span>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Tooltip
+          placement="bottomRight"
+          title={
+            pdfViewTab === "original"
+              ? "Compare the original PDF with the extracted content before using this article in Fin or Copilot."
+              : editableFields
+                ? "Fin and Copilot index the published text when enabled. Check tables and scanned pages against the original. You can edit the text here without uploading the PDF again."
+                : "Fin and Copilot index this text when the article is published and enabled for them. Use the original PDF to verify it."
+          }
+        >
+          <InfoCircleOutlined className="cursor-help text-slate-400 hover:text-slate-200" aria-label="About this view" />
+        </Tooltip>
+        <Segmented
+          value={pdfViewTab}
+          onChange={(value) => setPdfViewTab(value as "original" | "extracted")}
+          options={[
+            { label: "Original PDF", value: "original" },
+            { label: "Extracted content", value: "extracted" },
+          ]}
+        />
+      </div>
+    </div>
+  );
+
   return (
     <div className="flex h-full w-full flex-col">
       <div className="flex items-center justify-between border-b border-white/8 px-6 py-3">
@@ -504,51 +542,30 @@ export function ContentEditorPage() {
           )}
           {isPdfImport ? (
             <>
-              <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2 text-lg font-semibold text-white">
-                  <FilePdfOutlined className="text-red-400/80" />
-                  <span className="truncate">{content.title}</span>
-                </div>
-                <Segmented
-                  value={pdfViewTab}
-                  onChange={(value) => setPdfViewTab(value as "original" | "extracted")}
-                  options={[
-                    { label: "Original PDF", value: "original" },
-                    { label: "Extracted content", value: "extracted" },
-                  ]}
-                />
-              </div>
-              <div className="mb-3 shrink-0 border-l-2 border-sky-400/55 bg-white/[0.03] px-3 py-2 text-sm text-slate-300">
-                <p className="max-w-prose">
-                  {pdfViewTab === "original"
-                    ? "Compare the original PDF with the extracted content before using this article in Fin or Copilot."
-                    : editableFields
-                      ? "Fin and Copilot index the published text when enabled. Check tables and scanned pages against the original. You can edit the text here without uploading the PDF again."
-                      : "Fin and Copilot index this text when the article is published and enabled for them. Use the original PDF to verify it."}
-                </p>
-              </div>
               {pdfViewTab === "original" ? (
-                <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-white/8 bg-white/[0.02]">
-                  <PdfOriginalPreview
-                    key={content.id}
-                    contentId={content.id}
-                    title={content.title}
-                    onShowExtracted={() => setPdfViewTab("extracted")}
-                  />
-                </div>
-              ) : (
-                <EditorFields
-                  key={`${workspaceId}:${content.id}`}
+                <PdfOriginalPreview
+                  key={content.id}
                   contentId={content.id}
-                  title={title}
-                  body={body}
-                  editable={editableFields && !isSaving && !isTransitioning}
-                  isFaq={content.authorityLevel === "FAQ"}
-                  locale={content.locale}
-                  onTitleChange={setTitle}
-                  onBodyChange={setBody}
-                  uploadRegistry={uploadRegistry}
+                  title={content.title}
+                  heading={pdfHeading}
+                  onShowExtracted={() => setPdfViewTab("extracted")}
                 />
+              ) : (
+                <>
+                  <div className="mb-3 shrink-0">{pdfHeading}</div>
+                  <EditorFields
+                    key={`${workspaceId}:${content.id}`}
+                    contentId={content.id}
+                    title={title}
+                    body={body}
+                    editable={editableFields && !isSaving && !isTransitioning}
+                    isFaq={content.authorityLevel === "FAQ"}
+                    locale={content.locale}
+                    onTitleChange={setTitle}
+                    onBodyChange={setBody}
+                    uploadRegistry={uploadRegistry}
+                  />
+                </>
               )}
             </>
           ) : (
