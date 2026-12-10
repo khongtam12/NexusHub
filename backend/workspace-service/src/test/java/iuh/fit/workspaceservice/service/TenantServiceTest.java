@@ -3,6 +3,7 @@ package iuh.fit.workspaceservice.service;
 import iuh.fit.workspaceservice.dto.internal.MemberRoleResponse;
 import iuh.fit.workspaceservice.client.MembershipClient;
 import iuh.fit.workspaceservice.dto.request.CreateTenantMemberRequest;
+import iuh.fit.workspaceservice.dto.request.UpdateWorkspaceSettingsRequest;
 import iuh.fit.workspaceservice.dto.response.AdminTenantMemberResponse;
 import iuh.fit.workspaceservice.dto.response.TenantMemberResponse;
 import iuh.fit.workspaceservice.mapper.TenantMapperImpl;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.web.server.ResponseStatusException;
@@ -48,6 +50,27 @@ class TenantServiceTest {
 
     static MembershipClient membershipClientOverride() {
         return FAKE_MEMBERSHIP_CLIENT;
+    }
+
+    @Test
+    void workspaceSettingsPersistNamedTimezoneAndRejectInvalidUpdates() {
+        Tenant tenant = save("Workspace Timezone", TenantStatus.ACTIVE);
+        UpdateWorkspaceSettingsRequest request = new UpdateWorkspaceSettingsRequest();
+        request.setTimezone(" Asia/Tokyo ");
+
+        assertThat(tenantService.updateWorkspaceSettings(tenant.getId(), request).getTimezone())
+                .isEqualTo("Asia/Tokyo");
+        assertThat(tenantRepository.findById(tenant.getId()).orElseThrow().getTimezone())
+                .isEqualTo("Asia/Tokyo");
+
+        for (String invalid : List.of("Asia/Unknown", "+07:00", " ")) {
+            request.setTimezone(invalid);
+            assertThatThrownBy(() -> tenantService.updateWorkspaceSettings(tenant.getId(), request))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, error -> {
+                        assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(error.getReason()).startsWith("INVALID_WORKSPACE_TIMEZONE");
+                    });
+        }
     }
 
     @Test

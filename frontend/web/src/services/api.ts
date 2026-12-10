@@ -29,6 +29,7 @@ export class ApiError extends Error {
   data: unknown;
   code: string;
   traceId: string | null;
+  retryAfterSeconds: number | null;
 
   constructor(
     status: number,
@@ -36,6 +37,7 @@ export class ApiError extends Error {
     data?: unknown,
     code = "REQUEST_FAILED",
     traceId: string | null = null,
+    retryAfterSeconds: number | null = null,
   ) {
     super(message);
     this.name = "ApiError";
@@ -43,7 +45,16 @@ export class ApiError extends Error {
     this.data = data;
     this.code = code;
     this.traceId = traceId;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+function readRetryAfterSeconds(value: unknown): number | null {
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const raw = String(value).trim();
+  if (!/^\d+$/.test(raw)) return null;
+  const seconds = Number(raw);
+  return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : null;
 }
 
 function readErrorMetadata(data: unknown): { code: string; traceId: string | null } {
@@ -398,7 +409,14 @@ apiClient.interceptors.response.use(
       }
 
       return Promise.reject(
-        new ApiError(status, message, data, metadata.code, metadata.traceId),
+        new ApiError(
+          status,
+          message,
+          data,
+          metadata.code,
+          metadata.traceId,
+          readRetryAfterSeconds(error.response?.headers["retry-after"]),
+        ),
       );
     }
 

@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { toast } from "@/components/ui/toast";
 import { conversationService, type ConversationListItem } from "@/services/conversation.service";
 import { getChannelMeta } from "../../utils/channel-meta";
-import { formatLastMessagePreview, formatTimestamp } from "../../utils/inbox-helpers";
+import { formatLastMessagePreview } from "../../utils/inbox-helpers";
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatInboxTimestamp } from "@/utils/workspace-time";
 import {
   MessageOutlined,
   ClockCircleOutlined,
@@ -27,6 +29,7 @@ interface InboxRecentConversationsProps {
 }
 
 export function InboxRecentConversations({ conversationId, onSelectConversation }: InboxRecentConversationsProps) {
+  const timezone = useWorkspaceTimezone();
   const [conversations, setConversations] = useState<ConversationListItem[]>([]);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -158,7 +161,7 @@ export function InboxRecentConversations({ conversationId, onSelectConversation 
                     </div>
                     <span className="shrink-0 flex items-center gap-1 text-slate-500">
                       <ClockCircleOutlined className="text-[9px]" />
-                      <span>{formatTimestamp(conversation.lastMessageSentAt || conversation.createdAt)}</span>
+                      <span>{formatInboxTimestamp(conversation.lastMessageSentAt || conversation.createdAt, timezone)}</span>
                     </span>
                   </div>
                 </button>

@@ -8,6 +8,7 @@ import { BarChartOutlined, PlusOutlined } from "@ant-design/icons";
 import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { toast } from "@/components/ui/toast";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { useReportAccess } from "@/features/dashboard/reports/use-report-access";
@@ -39,6 +40,7 @@ function isRunning(campaign: Campaign) {
 
 export function OutboundPage() {
   const tenantId = useActiveWorkspace();
+  const timezone = useWorkspaceTimezone();
   const { can } = usePermissions();
   const canManage = can(PERMISSIONS.outbound.bulkMessage);
   const canSendEmail = can(PERMISSIONS.outbound.sendEmails);
@@ -244,8 +246,8 @@ export function OutboundPage() {
                 title: "Time",
                 render: (_, campaign) =>
                   campaign.status === "SCHEDULED"
-                    ? `Scheduled ${formatDateTime(campaign.scheduledAt)}`
-                    : formatDateTime(campaign.startedAt ?? campaign.updatedAt),
+                    ? `Scheduled ${formatDateTime(campaign.scheduledAt, timezone)}`
+                    : formatDateTime(campaign.startedAt ?? campaign.updatedAt, timezone),
               },
               { title: "Results", render: (_, campaign) => renderCounts(campaign) },
             ]}

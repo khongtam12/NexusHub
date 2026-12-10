@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useState } from "react";
 import { BookCheck, BookOpenCheck, CircleHelp, GitCompare, LockKeyhole, Play, Sparkles, X } from "lucide-react";
 import { ApprovedBaselineSummary } from "./test-lab-baseline-summary";
@@ -221,6 +223,7 @@ export function GoldenSuiteView({
     note?: string,
   ) => Promise<boolean>;
 }) {
+  const timezone = useWorkspaceTimezone();
   const [caseAction, setCaseAction] = useState<{
     id: string;
     type: "RETURN_TO_DRAFT" | "ARCHIVE";
@@ -309,7 +312,7 @@ export function GoldenSuiteView({
             )}
             {summary?.lastRunAt && (
               <p className={`mt-3 text-xs ${summary.lastRunTotal > 0 && summary.lastRunPassed === summary.lastRunTotal ? "text-emerald-300" : "text-[#9BA3B2]"}`}>
-                Latest check: {summary.lastRunPassed}/{summary.lastRunTotal} passed · {new Date(summary.lastRunAt).toLocaleString("vi-VN")}
+                Latest check: {summary.lastRunPassed}/{summary.lastRunTotal} passed · {formatWorkspaceTimestamp(summary.lastRunAt, timezone, "vi-VN")}
               </p>
             )}
             <details className="mt-4 border-t border-[#242A35] pt-3">
@@ -338,7 +341,7 @@ export function GoldenSuiteView({
                 <span>Knowledge to test</span>
                 <select value={candidateKnowledgeId} onChange={(event) => onCandidateKnowledgeChange(event.target.value)} disabled={running} className="h-9 w-full rounded-lg border border-[#343D4C] bg-[#0B0D12] px-2.5 text-xs text-[#F5F6F8] outline-none focus:border-[#8582EA] disabled:opacity-50">
                   <option value="">Published knowledge</option>
-                  {knowledgeGenerations.map((item) => <option key={item.id} value={item.id}>{item.status.toLowerCase()} · {new Date(item.createdAt).toLocaleString("vi-VN")}</option>)}
+                  {knowledgeGenerations.map((item) => <option key={item.id} value={item.id}>{item.status.toLowerCase()} · {formatWorkspaceTimestamp(item.createdAt, timezone, "vi-VN")}</option>)}
                 </select>
               </label>
               </div>
@@ -484,7 +487,7 @@ export function GoldenSuiteView({
                     <span>·</span>
                     <span>{item.messages.length} message turns</span>
                     <span>·</span>
-                    <span>{new Date(item.created_at).toLocaleString("vi-VN")}</span>
+                    <span>{formatWorkspaceTimestamp(item.created_at, timezone, "vi-VN")}</span>
                     {item.source_trace_id && (
                       <>
                         <span>·</span>
@@ -743,7 +746,7 @@ export function GoldenSuiteView({
                                           </div>
                                           {judgeReview?.reviewed_at && (
                                             <p className="text-[8px] text-[#697386]">
-                                              Reviewed {new Date(judgeReview.reviewed_at).toLocaleString("vi-VN")}
+                                              Reviewed {formatWorkspaceTimestamp(judgeReview.reviewed_at, timezone, "vi-VN")}
                                             </p>
                                           )}
                                         </div>

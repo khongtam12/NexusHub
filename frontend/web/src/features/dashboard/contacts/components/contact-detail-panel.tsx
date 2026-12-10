@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Drawer, Popconfirm, Tabs } from "antd";
@@ -31,6 +33,7 @@ interface ContactDetailPanelProps {
 }
 
 export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchContact }: ContactDetailPanelProps) {
+  const timezone = useWorkspaceTimezone();
   const { enableCompanies } = useWorkspaceSettings();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -230,7 +233,7 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Last activity</span>
                 <span className="text-slate-200">
-                  {contact.lastActivityAt ? new Date(contact.lastActivityAt).toLocaleString("en-US") : "—"}
+                  {formatWorkspaceTimestamp(contact.lastActivityAt, timezone)}
                 </span>
               </div>
             </div>

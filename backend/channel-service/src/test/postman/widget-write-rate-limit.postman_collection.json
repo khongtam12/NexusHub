@@ -1,0 +1,185 @@
+{
+  "info": {
+    "name": "NexusHub Widget Write Rate Limit (local only)",
+    "description": "Use a local demo widget. Set widgetChannelId and widgetOrigin in collection Variables. With both local write limits set to 1 per 60 seconds, run only 01 Widget checks with one iteration and no delay. Select widget-test.txt for both multipart requests; deselect those two if you only want to test messages. Keep variable values if you want to run 02 Manual recovery afterwards. Do not share saved visitor tokens.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": { "type": "noauth" },
+  "variable": [
+    { "key": "widgetRateTestBaseUrl", "value": "http://localhost:8080" },
+    { "key": "widgetChannelId", "value": "" },
+    { "key": "widgetOrigin", "value": "http://localhost:3001" },
+    { "key": "widgetGuestA", "value": "" },
+    { "key": "widgetTokenA", "value": "" },
+    { "key": "widgetGuestB", "value": "" },
+    { "key": "widgetTokenB", "value": "" },
+    { "key": "widgetMessageRetryAt", "value": "" }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const base = pm.variables.get('widgetRateTestBaseUrl');",
+          "const channel = pm.variables.get('widgetChannelId');",
+          "const origin = pm.variables.get('widgetOrigin');",
+          "const name = pm.info.requestName;",
+          "const guest = name.includes('Guest B') ? 'B' : 'A';",
+          "const stop = (message) => { console.error(message); pm.execution.skipRequest(); };",
+          "if (!/^http:[/][/](localhost|127[.]0[.]0[.]1):[0-9]+$/.test(base || '')) {",
+          "  stop('Use an explicit local HTTP gateway URL, e.g. http://localhost:8080');",
+          "} else if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(channel || '') || !origin) {",
+          "  stop('Fill widgetChannelId (channel UUID) and widgetOrigin in collection Variables.');",
+          "} else if (name.includes('[session]')) {",
+          "  pm.collectionVariables.unset('widgetGuest' + guest);",
+          "  pm.collectionVariables.unset('widgetToken' + guest);",
+          "  if (guest === 'A') pm.collectionVariables.unset('widgetMessageRetryAt');",
+          "} else if (name.includes('[config]') || name.includes('[origin-denied]')) {",
+          "  // Public config requires no visitor token.",
+          "} else if (!pm.collectionVariables.get('widgetToken' + guest)) {",
+          "  stop('Create the visitor session first.');",
+          "} else if (name.includes('[recovery]') && (!Number(pm.collectionVariables.get('widgetMessageRetryAt')) || Date.now() < Number(pm.collectionVariables.get('widgetMessageRetryAt')))) {",
+          "  stop('Run the Guest A message denial check first, then wait for Retry-After.');",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const name = pm.info.requestName;",
+          "const code = pm.response.code;",
+          "if (name.includes('[session]')) {",
+          "  pm.test('Visitor session returns a guest ID and token', () => {",
+          "    pm.response.to.have.status(200);",
+          "    const session = pm.response.json();",
+          "    pm.expect(session.guestId).to.be.a('string').and.not.empty;",
+          "    pm.expect(session.visitorToken).to.be.a('string').and.not.empty;",
+          "    const guest = name.includes('Guest B') ? 'B' : 'A';",
+          "    if (guest === 'B') pm.expect(session.guestId).not.to.eql(pm.collectionVariables.get('widgetGuestA'));",
+          "    pm.collectionVariables.set('widgetGuest' + guest, session.guestId);",
+          "    pm.collectionVariables.set('widgetToken' + guest, session.visitorToken);",
+          "  });",
+          "} else if (name.includes('[limited]')) {",
+          "  const retry = pm.response.headers.get('Retry-After');",
+          "  pm.test('429 has Retry-After and rate-limit error envelope', () => {",
+          "    pm.response.to.have.status(429);",
+          "    pm.expect(retry).to.match(/^[1-9][0-9]*$/);",
+          "    const body = pm.response.json();",
+          "    pm.expect(body.code).to.eql('RATE_LIMIT_EXCEEDED');",
+          "    pm.expect(body.traceId).to.be.a('string').and.not.empty;",
+          "  });",
+          "  if (code === 429 && /^[1-9][0-9]*$/.test(retry || '')) {",
+          "    console.info(name + ': retry after ' + retry + ' seconds.');",
+          "    if (name.includes('[message]')) pm.collectionVariables.set('widgetMessageRetryAt', String(Date.now() + Number(retry) * 1000));",
+          "  }",
+          "} else {",
+          "  const expected = name.includes('[origin-denied]') ? 403 : name.includes('[upload]') ? 201 : (name.includes('[message]') || name.includes('[recovery]')) ? 202 : 200;",
+          "  pm.test('Returns HTTP ' + expected, () => pm.response.to.have.status(expected));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Widget checks",
+      "item": [
+        {
+          "name": "01 Widget config from allowed origin [config]",
+          "request": { "method": "GET", "header": [{ "key": "Origin", "value": "{{widgetOrigin}}" }], "url": "{{widgetRateTestBaseUrl}}/api/v1/public/widget/config/{{widgetChannelId}}" }
+        },
+        {
+          "name": "02 Widget config from unregistered origin [origin-denied]",
+          "request": { "method": "GET", "header": [{ "key": "Origin", "value": "https://not-registered.invalid" }], "url": "{{widgetRateTestBaseUrl}}/api/v1/public/widget/config/{{widgetChannelId}}" }
+        },
+        {
+          "name": "03 Guest A create session [session]",
+          "request": { "method": "POST", "header": [{ "key": "Origin", "value": "{{widgetOrigin}}" }], "url": "{{widgetRateTestBaseUrl}}/api/v1/public/widget/session/{{widgetChannelId}}" }
+        },
+        {
+          "name": "04 Guest A first message [message]",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Origin", "value": "{{widgetOrigin}}" }, { "key": "X-Widget-Visitor-Token", "value": "{{widgetTokenA}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "url": "{{widgetRateTestBaseUrl}}/api/v1/public/widget/messages",
+            "body": { "mode": "raw", "raw": "{\"channelId\":\"{{widgetChannelId}}\",\"guestId\":\"{{widgetGuestA}}\",\"guestName\":\"Postman Widget A\",\"clientMessageId\":\"{{$guid}}\",\"content\":\"Local rate-limit test A\",\"messageType\":\"TEXT\"}", "options": { "raw": { "language": "json" } } }
+          }
+        },
+        {
+          "name": "05 Guest A second message [message] [limited]",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Origin", "value": "{{widgetOrigin}}" }, { "key": "X-Widget-Visitor-Token", "value": "{{widgetTokenA}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "url": "{{widgetRateTestBaseUrl}}/api/v1/public/widget/messages",
+            "body": { "mode": "raw", "raw": "{\"channelId\":\"{{widgetChannelId}}\",\"guestId\":\"{{widgetGuestA}}\",\"guestName\":\"Postman Widget A\",\"clientMessageId\":\"{{$guid}}\",\"content\":\"Local rate-limit test A: expected denial\",\"messageType\":\"TEXT\"}", "options": { "raw": { "language": "json" } } }
+          }
+        },
+        {
+          "name": "06 Guest A first attachment despite message limit [upload]",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Origin", "value": "{{widgetOrigin}}" }, { "key": "X-Widget-Visitor-Token", "value": "{{widgetTokenA}}" }],
+            "url": "{{widgetRateTestBaseUrl}}/api/v1/public/widget/attachments",
+            "body": { "mode": "formdata", "formdata": [
+              { "key": "channelId", "value": "{{widgetChannelId}}", "type": "text" },
+              { "key": "guestId", "value": "{{widgetGuestA}}", "type": "text" },
+              { "key": "file", "type": "file", "src": "widget-test.txt" }
+            ] }
+          }
+        },
+        {
+          "name": "07 Guest A second attachment [upload] [limited]",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Origin", "value": "{{widgetOrigin}}" }, { "key": "X-Widget-Visitor-Token", "value": "{{widgetTokenA}}" }],
+            "url": "{{widgetRateTestBaseUrl}}/api/v1/public/widget/attachments",
+            "body": { "mode": "formdata", "formdata": [
+              { "key": "channelId", "value": "{{widgetChannelId}}", "type": "text" },
+              { "key": "guestId", "value": "{{widgetGuestA}}", "type": "text" },
+              { "key": "file", "type": "file", "src": "widget-test.txt" }
+            ] }
+          }
+        },
+        {
+          "name": "08 Guest A can still read history [read]",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Origin", "value": "{{widgetOrigin}}" }, { "key": "X-Widget-Visitor-Token", "value": "{{widgetTokenA}}" }],
+            "url": "{{widgetRateTestBaseUrl}}/api/v1/public/widget/messages/{{widgetChannelId}}/{{widgetGuestA}}?limit=10"
+          }
+        },
+        {
+          "name": "09 Guest B create session [session]",
+          "request": { "method": "POST", "header": [{ "key": "Origin", "value": "{{widgetOrigin}}" }], "url": "{{widgetRateTestBaseUrl}}/api/v1/public/widget/session/{{widgetChannelId}}" }
+        },
+        {
+          "name": "10 Guest B first message [message]",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Origin", "value": "{{widgetOrigin}}" }, { "key": "X-Widget-Visitor-Token", "value": "{{widgetTokenB}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "url": "{{widgetRateTestBaseUrl}}/api/v1/public/widget/messages",
+            "body": { "mode": "raw", "raw": "{\"channelId\":\"{{widgetChannelId}}\",\"guestId\":\"{{widgetGuestB}}\",\"guestName\":\"Postman Widget B\",\"clientMessageId\":\"{{$guid}}\",\"content\":\"Local rate-limit test B\",\"messageType\":\"TEXT\"}", "options": { "raw": { "language": "json" } } }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Manual recovery",
+      "item": [
+        {
+          "name": "11 Guest A message after Retry-After [recovery]",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Origin", "value": "{{widgetOrigin}}" }, { "key": "X-Widget-Visitor-Token", "value": "{{widgetTokenA}}" }, { "key": "Content-Type", "value": "application/json" }],
+            "url": "{{widgetRateTestBaseUrl}}/api/v1/public/widget/messages",
+            "body": { "mode": "raw", "raw": "{\"channelId\":\"{{widgetChannelId}}\",\"guestId\":\"{{widgetGuestA}}\",\"guestName\":\"Postman Widget A\",\"clientMessageId\":\"{{$guid}}\",\"content\":\"Local rate-limit test A: recovery\",\"messageType\":\"TEXT\"}", "options": { "raw": { "language": "json" } } }
+          }
+        }
+      ]
+    }
+  ]
+}

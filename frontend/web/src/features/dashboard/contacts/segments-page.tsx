@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Empty, Form, Input, Modal, Popconfirm, Table, Tabs, Tag } from "antd";
 import { PlusOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
@@ -117,6 +119,7 @@ function DefaultSegmentsTable({ entityType }: { entityType: SegmentEntityType })
 }
 
 function CustomSegmentList({ entityType }: { entityType: SegmentEntityType }) {
+  const timezone = useWorkspaceTimezone();
   const activeTenantId = useActiveWorkspace();
   const { can } = usePermissions();
   const canManageSegments = can(PERMISSIONS.data.workspace);
@@ -287,7 +290,7 @@ function CustomSegmentList({ entityType }: { entityType: SegmentEntityType }) {
             dataIndex: "createdAt",
             key: "createdAt",
             width: 130,
-            render: (value: string) => new Date(value).toLocaleDateString("en-US"),
+            render: (value: string) => formatWorkspaceTimestamp(value, timezone, "en-US", { year: "numeric", month: "numeric", day: "numeric" }),
           },
           {
             title: "",

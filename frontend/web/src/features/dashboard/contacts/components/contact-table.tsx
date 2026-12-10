@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { Table, Tag, type TableColumnsType } from "antd";
 import type { ContactResponse } from "@/services/contact.service";
 import type { AttributeDefinitionResponse } from "@/services/attribute-definition.service";
@@ -17,11 +19,6 @@ const CHANNEL_LABELS: Record<string, string> = {
   ZALO_BOT: "Zalo Bot",
   EMAIL: "Email",
 };
-
-function formatDate(value?: string | null): string {
-  if (!value) return "-";
-  return new Date(value).toLocaleDateString("en-US");
-}
 
 interface ContactTableProps {
   contacts: ContactResponse[];
@@ -56,6 +53,7 @@ export function ContactTable({
   visibleKeys,
   attributeColumns,
 }: ContactTableProps) {
+  const timezone = useWorkspaceTimezone();
   const { enableCompanies } = useWorkspaceSettings();
   const baseColumns: TableColumnsType<ContactResponse> = [
     {
@@ -108,12 +106,12 @@ export function ContactTable({
     {
       title: "Last activity",
       key: "lastActivityAt",
-      render: (_, record) => formatDate(record.lastActivityAt),
+      render: (_, record) => formatWorkspaceTimestamp(record.lastActivityAt, timezone, "en-US", { year: "numeric", month: "numeric", day: "numeric" }),
     },
     {
       title: "Created",
       key: "createdAt",
-      render: (_, record) => formatDate(record.createdAt),
+      render: (_, record) => formatWorkspaceTimestamp(record.createdAt, timezone, "en-US", { year: "numeric", month: "numeric", day: "numeric" }),
     },
   ];
 

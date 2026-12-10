@@ -16,7 +16,7 @@ interface PdfOriginalPreviewProps {
   contentId: string;
   title: string;
   /** Shown on the toolbar row, left of the viewer actions. */
-  heading: ReactNode;
+  heading?: ReactNode;
   onShowExtracted: () => void;
 }
 

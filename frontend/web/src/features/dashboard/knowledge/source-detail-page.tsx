@@ -1,11 +1,12 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Button, Skeleton, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { ArrowLeftOutlined, LinkOutlined } from "@ant-design/icons";
-import { formatServerTime } from "@/lib/datetime";
 import { usePermissions } from "@/hooks/use-permissions";
 import { knowledgeContentService, type ContentSummaryResponse } from "@/services/knowledge-content.service";
 import { knowledgeSourceService, type ConnectorKind, type SourceResponse } from "@/services/knowledge-source.service";
@@ -28,6 +29,7 @@ const SOURCE_STATUS_LABELS: Record<SourceResponse["syncStatus"], string> = {
 const PAGE_SIZE = 20;
 
 export function SourceDetailPage() {
+  const timezone = useWorkspaceTimezone();
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const { hasPermission } = usePermissions();
@@ -149,7 +151,7 @@ export function SourceDetailPage() {
       dataIndex: "updatedAt",
       key: "updatedAt",
       width: 160,
-      render: (value?: string | null) => formatServerTime(value),
+      render: (value?: string | null) => formatWorkspaceTimestamp(value, timezone),
     },
   ];
 

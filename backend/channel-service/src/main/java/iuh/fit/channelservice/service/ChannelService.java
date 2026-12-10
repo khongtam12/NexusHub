@@ -129,6 +129,12 @@ public class ChannelService {
         return callerTenantId;
     }
 
+    private static void requireWidgetOrigins(Map<String, Object> config) {
+        if (!WidgetOriginPolicy.hasDomains(config)) {
+            throw new IllegalArgumentException("Enter at least one valid widget website origin without a path.");
+        }
+    }
+
     public ChannelResponse createChannel(CreateChannelRequest request, String callerTenantId) {
         request.setTenantId(requireCallerTenant(callerTenantId));
         long connectedChannels = tenantChannelRepository.countByTenantIdAndDeletedAtIsNull(request.getTenantId());
@@ -140,6 +146,7 @@ public class ChannelService {
         config.keySet().removeAll(configPolicies.systemOnlyKeys());
         if (request.getDomain() != null) config.put("domain", request.getDomain());
         if (request.getTargetInboxId() != null) config.put("targetInboxId", request.getTargetInboxId());
+        if (request.getChannelType() == ChannelType.WEB_WIDGET) requireWidgetOrigins(config);
 
         ChannelLifecycleHandler handler = lifecycleHandlers.forType(request.getChannelType());
         ChannelOperation op = ChannelOperation.forCreate(request.getChannelType(), config);
@@ -393,8 +400,14 @@ public class ChannelService {
             config.putAll(incoming);
         }
 
+        if (request.getDomain() != null) config.put("domain", request.getDomain());
+        if (channel.getChannelType() == ChannelType.WEB_WIDGET
+                && (request.getDomain() != null
+                        || (request.getConfig() != null && request.getConfig().containsKey("domain"))
+                        || Boolean.TRUE.equals(request.getIsActive()))) {
+            requireWidgetOrigins(config);
+        }
         if (request.getDomain() != null) {
-            config.put("domain", request.getDomain());
             String domainInput = request.getDomain();
             if (!domainInput.isBlank()) {
                 String[] domains = domainInput.split(",");
@@ -420,11 +433,6 @@ public class ChannelService {
                     log.warn("Could not map channel {} to inbox {}: {}", channel.getId(), request.getTargetInboxId(), e.getMessage());
                 }
             }
-        }
-
-        if (channel.getChannelType() == ChannelType.WEB_WIDGET
-                && WidgetOriginPolicy.isEnforced(config) && !WidgetOriginPolicy.hasDomains(config)) {
-            throw new IllegalArgumentException("Cần khai báo ít nhất một tên miền trước khi bật giới hạn");
         }
 
         boolean nextActive = request.getIsActive() != null ? request.getIsActive() : channel.isActive();
