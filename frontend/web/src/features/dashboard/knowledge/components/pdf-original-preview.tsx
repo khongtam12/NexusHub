@@ -1,14 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Button, Spin } from "antd";
-import { ExportOutlined, FilePdfOutlined, ReloadOutlined } from "@ant-design/icons";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button, Spin, Tooltip } from "antd";
+import {
+  CompressOutlined,
+  ExpandOutlined,
+  ExportOutlined,
+  FilePdfOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { knowledgeContentService } from "@/services/knowledge-content.service";
 
 interface PdfOriginalPreviewProps {
   contentId: string;
   title: string;
+  /** Shown on the toolbar row, left of the viewer actions. */
+  heading?: ReactNode;
   onShowExtracted: () => void;
 }
 
@@ -17,8 +25,9 @@ export function PdfOriginalPreview(props: PdfOriginalPreviewProps) {
   return <PdfOriginalViewer key={`${workspaceId}:${props.contentId}`} {...props} />;
 }
 
-function PdfOriginalViewer({ contentId, title, onShowExtracted }: PdfOriginalPreviewProps) {
+function PdfOriginalViewer({ contentId, title, heading, onShowExtracted }: PdfOriginalPreviewProps) {
   const [preview, setPreview] = useState<{ url: string; expiresAt: number } | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
@@ -71,14 +80,24 @@ function PdfOriginalViewer({ contentId, title, onShowExtracted }: PdfOriginalPre
     };
   }, [contentId, loadAttempt]);
 
+  useEffect(() => {
+    if (!expanded) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpanded(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [expanded]);
+
   const retry = () => {
     setPreview(null);
     setStatus("loading");
     setLoadAttempt((value) => value + 1);
   };
 
+  let viewer: ReactNode;
   if (status === "error") {
-    return (
+    viewer = (
       <div className="flex h-full flex-col items-center justify-center gap-4 px-6 text-center">
         <div className="flex size-14 items-center justify-center rounded-2xl bg-red-500/10 text-2xl text-red-300">
           <FilePdfOutlined />
@@ -99,42 +118,72 @@ function PdfOriginalViewer({ contentId, title, onShowExtracted }: PdfOriginalPre
         </div>
       </div>
     );
-  }
-
-  if (status === "loading" || !preview) {
-    return (
+  } else if (status === "loading" || !preview) {
+    viewer = (
       <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-slate-400">
         <Spin />
         <span>Loading original PDF...</span>
       </div>
     );
-  }
-
-  // The toolbar sits above the iframe: the browser's own PDF toolbar draws over
-  // anything layered on top of the frame.
-  return (
-    <div className="flex h-full w-full flex-col">
-      <div className="flex shrink-0 justify-end border-b border-white/8 px-2 py-1">
-        <Button
-          size="small"
-          type="text"
-          icon={<ExportOutlined />}
-          href={preview.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(event) => {
-            if (Date.now() >= preview.expiresAt) event.preventDefault();
-          }}
-        >
-          Open in new tab
-        </Button>
-      </div>
+  } else {
+    // "#view=FitH" asks the browser's viewer to fit the page width; the fragment
+    // never reaches the server, so the signed link stays valid.
+    viewer = (
       <iframe
-        src={preview.url}
+        src={`${preview.url}#view=FitH`}
         title={`Original PDF - ${title}`}
         referrerPolicy="no-referrer"
-        className="min-h-0 w-full flex-1 border-0"
+        className="h-full w-full border-0"
       />
+    );
+  }
+
+  // The actions sit above the iframe: the browser's own PDF toolbar draws over
+  // anything layered on top of the frame. Expanding only restyles this wrapper,
+  // so the iframe keeps its loaded document and scroll position.
+  return (
+    <div
+      className={
+        expanded
+          ? "fixed inset-0 z-[200] flex flex-col gap-3 bg-[#0B0D12] p-4"
+          : "flex min-h-0 flex-1 flex-col gap-3"
+      }
+      role={expanded ? "dialog" : undefined}
+      aria-modal={expanded || undefined}
+      aria-label={expanded ? `Original PDF - ${title}` : undefined}
+    >
+      <div className="flex shrink-0 items-center gap-2">
+        <div className="min-w-0 flex-1">{heading}</div>
+        {status === "ready" && preview && (
+          <div className="flex shrink-0 items-center gap-1">
+            <Tooltip title="Open in new tab">
+              <Button
+                type="text"
+                icon={<ExportOutlined />}
+                aria-label="Open in new tab"
+                href={preview.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(event) => {
+                  if (Date.now() >= preview.expiresAt) event.preventDefault();
+                }}
+              />
+            </Tooltip>
+            <Tooltip title={expanded ? "Exit expanded view (Esc)" : "Expand view"}>
+              <Button
+                type="text"
+                icon={expanded ? <CompressOutlined /> : <ExpandOutlined />}
+                aria-label={expanded ? "Exit expanded view" : "Expand view"}
+                aria-pressed={expanded}
+                onClick={() => setExpanded((value) => !value)}
+              />
+            </Tooltip>
+          </div>
+        )}
+      </div>
+      <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-white/8 bg-white/[0.02]">
+        {viewer}
+      </div>
     </div>
   );
 }

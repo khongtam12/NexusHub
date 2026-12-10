@@ -212,7 +212,7 @@ export function ContentQuickPreviewDrawer({
           </div>
 
           {isPdf && pdfTab === "original" ? (
-            <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-white/10 bg-white/[0.02]">
+            <div className="flex min-h-0 flex-1 flex-col">
               <PdfOriginalPreview
                 key={content.id}
                 contentId={content.id}
