@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Drawer, Popconfirm, Tabs } from "antd";
 import { DeleteOutlined, EditOutlined } from "@ant-design/icons";
@@ -20,6 +22,7 @@ interface CompanyDetailPanelProps {
 }
 
 export function CompanyDetailPanel({ companyId, onClose, onChanged }: CompanyDetailPanelProps) {
+  const timezone = useWorkspaceTimezone();
   const { can } = usePermissions();
   const canManageCompanies = can(PERMISSIONS.data.workspace);
   const [company, setCompany] = useState<CompanyResponse | null>(null);
@@ -145,7 +148,7 @@ export function CompanyDetailPanel({ companyId, onClose, onChanged }: CompanyDet
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Created</span>
                 <span className="text-slate-200">
-                  {new Date(company.createdAt).toLocaleString("en-US", {
+                  {formatWorkspaceTimestamp(company.createdAt, timezone, "en-US", {
                     month: "short",
                     day: "numeric",
                     year: "numeric",

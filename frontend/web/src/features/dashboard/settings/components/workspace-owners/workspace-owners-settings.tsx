@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useEffect, useMemo, useState } from "react";
 import { UserAddOutlined, SwapOutlined, HistoryOutlined } from "@ant-design/icons";
 import { SettingsIcon } from "../ui/settings-icon";
@@ -197,6 +199,7 @@ function OwnerActionModal({
 }
 
 export function WorkspaceOwnersSettings() {
+  const timezone = useWorkspaceTimezone();
   const tenantId = useActiveWorkspace();
   const currentUserId = useAuthStore((state) => state.user?.id);
   const { userRole } = usePermissions();
@@ -474,7 +477,7 @@ export function WorkspaceOwnersSettings() {
                     <span className="absolute -left-6 top-1.5 h-2 w-2 rounded-full bg-indigo-500 ring-2 ring-[#12131a]" />
                     <span className="text-xs text-slate-300 leading-relaxed">{describeEvent(event)}</span>
                     <time dateTime={event.createdAt} className="shrink-0 text-[11px] text-slate-500 font-mono">
-                      {new Date(event.createdAt).toLocaleString()}
+                      {formatWorkspaceTimestamp(event.createdAt, timezone)}
                     </time>
                   </div>
                 ))}

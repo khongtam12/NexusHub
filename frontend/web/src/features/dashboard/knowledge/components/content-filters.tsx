@@ -123,9 +123,10 @@ export const DEFAULT_CONTENT_FILTERS: ContentFiltersValue = {
 interface ContentFiltersProps {
   value: ContentFiltersValue;
   onChange: (next: ContentFiltersValue) => void;
+  hideStatus?: boolean;
 }
 
-export function ContentFilters({ value, onChange }: ContentFiltersProps) {
+export function ContentFilters({ value, onChange, hideStatus = false }: ContentFiltersProps) {
   const [searchInput, setSearchInput] = useState(value.search);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
@@ -223,17 +224,19 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
         ]}
       />
 
-      <FilterDropdown
-        label="Status"
-        value={value.status}
-        onChange={(status) => onChange({ ...value, status })}
-        options={[
-          { value: "ANY", label: "Any" },
-          { value: "DRAFT", label: "Draft" },
-          { value: "PUBLISHED", label: "Published" },
-          { value: "ARCHIVED", label: "Archived" },
-        ]}
-      />
+      {!hideStatus && (
+        <FilterDropdown
+          label="Status"
+          value={value.status}
+          onChange={(status) => onChange({ ...value, status })}
+          options={[
+            { value: "ANY", label: "Any" },
+            { value: "DRAFT", label: "Draft" },
+            { value: "PUBLISHED", label: "Published" },
+            { value: "ARCHIVED", label: "Archived" },
+          ]}
+        />
+      )}
 
       <FilterDropdown
         label="Source"

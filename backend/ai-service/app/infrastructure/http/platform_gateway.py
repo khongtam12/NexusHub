@@ -11,6 +11,7 @@ from app.infrastructure.http.contracts import (
     CONTACT_BY_ID,
     CONVERSATION_BY_ID,
     CONVERSATION_STATUS,
+    INTERNAL_AI_HANDOFF,
     MESSAGES,
     MESSAGES_BY_CONVERSATION,
 )
@@ -37,6 +38,7 @@ async def get_conversation(conversation_id: str, tenant_id: str) -> dict:
    
     response = await client.get(
         f"{settings.conversation_service_base_url}{CONVERSATION_BY_ID.format(conversation_id=conversation_id)}",
+        headers={"X-Tenant-Id": tenant_id},
         timeout=_TIMEOUT,
     )
     response.raise_for_status()
@@ -60,6 +62,17 @@ async def update_conversation_status(conversation_id: str, payload: dict) -> dic
     )
     response.raise_for_status()
     return response.json()
+
+
+async def request_ai_handoff(conversation_id: str, tenant_id: str, reason: str) -> bool:
+    response = await client.post(
+        f"{settings.conversation_service_base_url}{INTERNAL_AI_HANDOFF.format(conversation_id=quote(conversation_id, safe=''))}",
+        headers={"X-Tenant-Id": tenant_id},
+        json={"reason": reason},
+        timeout=_TIMEOUT,
+    )
+    response.raise_for_status()
+    return response.json().get("accepted") is True
 
 
 async def list_recent_messages(conversation_id: str, limit: int = 30) -> list[dict]:

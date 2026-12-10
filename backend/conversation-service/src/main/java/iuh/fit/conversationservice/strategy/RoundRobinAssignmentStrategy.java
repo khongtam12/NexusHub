@@ -8,12 +8,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
-import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
 @Component
@@ -37,7 +33,7 @@ public class RoundRobinAssignmentStrategy implements AssignmentStrategy {
         List<TeamInboxMember> members = memberRepository.findByInboxId(inbox.getId())
                 .stream()
                 .filter(m -> InboxRole.AGENT.equals(m.getRoleInInbox()))
-                .sorted(Comparator.comparing(m -> m.getRoundRobinOrder() != null ? m.getRoundRobinOrder() : 0))
+                .sorted(TeamInboxMember.ROUND_ROBIN_ORDER)
                 .toList();
 
         if (members.isEmpty()) {

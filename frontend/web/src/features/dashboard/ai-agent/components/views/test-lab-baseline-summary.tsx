@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
@@ -11,6 +13,7 @@ function shortId(value?: string | null) {
 }
 
 export function ApprovedBaselineSummary({ baseline }: { baseline: GoldenSuiteBaseline }) {
+  const timezone = useWorkspaceTimezone();
   const tenantId = useActiveWorkspace();
   const [approver, setApprover] = useState<Teammate | null>(null);
 
@@ -50,7 +53,7 @@ export function ApprovedBaselineSummary({ baseline }: { baseline: GoldenSuiteBas
           Approved by <span className="font-semibold text-[#F5F6F8]">{approverName}</span>
         </p>
         <p className="truncate text-[#8B93A1]">
-          {new Date(baseline.approvedAt).toLocaleString("vi-VN")}
+          {formatWorkspaceTimestamp(baseline.approvedAt, timezone, "vi-VN")}
         </p>
         <p className="truncate text-[#697386]">Used as an optional benchmark to compare future test runs.</p>
       </div>

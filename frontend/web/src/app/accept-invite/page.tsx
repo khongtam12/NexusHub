@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -110,20 +110,33 @@ function AcceptInviteContent() {
     token ? "loading" : "not_found",
   );
   const [tenantId, setTenantId] = useState<string | null>(null);
+  const acceptance = useRef<{
+    token: string;
+    request: ReturnType<typeof membershipService.acceptInvitation>;
+  } | null>(null);
 
   useEffect(() => {
     if (!token) return;
 
-    membershipService
-      .acceptInvitation(token)
+    // Reuse the in-flight request when React re-runs the effect.
+    const pending = acceptance.current?.token === token
+      ? acceptance.current
+      : { token, request: membershipService.acceptInvitation(token) };
+    acceptance.current = pending;
+    let disposed = false;
+    let redirectTimer: ReturnType<typeof setTimeout> | undefined;
+
+    pending.request
       .then((res) => {
+        if (disposed) return;
         setTenantId(res.tenantId);
         setStatus("success");
-        setTimeout(() => {
+        redirectTimer = setTimeout(() => {
           router.replace("/dashboard");
         }, 2000);
       })
       .catch((err: unknown) => {
+        if (disposed) return;
         if (err instanceof ApiError) {
           if (err.status === 404) {
             const msg = err.message?.toLowerCase() ?? "";
@@ -160,6 +173,10 @@ function AcceptInviteContent() {
           setStatus("error");
         }
       });
+    return () => {
+      disposed = true;
+      clearTimeout(redirectTimer);
+    };
   }, [email, token, router]);
 
   const config = STATUS_CONFIG[status];

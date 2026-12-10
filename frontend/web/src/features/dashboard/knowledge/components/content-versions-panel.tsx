@@ -1,9 +1,10 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useEffect, useState } from "react";
 import { App, Button, Collapse, Empty, Skeleton, Tag } from "antd";
 import { HistoryOutlined } from "@ant-design/icons";
-import { formatServerTime } from "@/lib/datetime";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { knowledgeContentService, type ContentVersionResponse } from "@/services/knowledge-content.service";
@@ -19,6 +20,7 @@ interface ContentVersionsPanelProps {
 const TRIGGER_LABELS: Record<string, string> = { PUBLISH: "Published", EDIT: "Edited", RESTORE: "Restored" };
 
 export function ContentVersionsPanel({ contentId, onRestored, canRestore, refreshKey }:ContentVersionsPanelProps) {
+  const timezone = useWorkspaceTimezone();
   const { modal } = App.useApp();
   const [loaded, setLoaded] = useState<{ contentId: string; versions: ContentVersionResponse[] } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -77,7 +79,7 @@ export function ContentVersionsPanel({ contentId, onRestored, canRestore, refres
           <div className="space-y-2 text-xs text-slate-400">
             <div className="flex items-center justify-between">
               <span>
-                {TRIGGER_LABELS[v.triggerType ?? "PUBLISH"]} {formatServerTime(v.createdAt)} by{" "}
+                {TRIGGER_LABELS[v.triggerType ?? "PUBLISH"]} {formatWorkspaceTimestamp(v.createdAt, timezone)} by{" "}
                 {v.editedBy}
               </span>
               {canRestore && index > 0 && (

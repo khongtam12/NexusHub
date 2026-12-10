@@ -1,5 +1,6 @@
 package iuh.fit.conversationservice.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -67,6 +68,14 @@ public class Conversation {
 
     @Column(name = "last_handoff_at")
     private LocalDateTime lastHandoffAt;
+
+    @Column(name = "human_handoff_token", length = 36)
+    @JsonIgnore
+    private String humanHandoffToken;
+
+    public boolean hasHumanHandoff() {
+        return humanHandoffToken != null;
+    }
 
     @Column(name = "last_away_message_at")
     private LocalDateTime lastAwayMessageAt;

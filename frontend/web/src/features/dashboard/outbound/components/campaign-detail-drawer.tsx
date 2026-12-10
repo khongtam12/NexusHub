@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import DOMPurify from "dompurify";
-import dayjs, { type Dayjs } from "dayjs";
-import { Alert, Button, DatePicker, Drawer, Input, Modal, Popconfirm, Radio, Select, Table, Tag } from "antd";
+import { Alert, Button, Drawer, Input, Modal, Popconfirm, Radio, Select, Table, Tag } from "antd";
 import { DownloadOutlined } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
 import { downloadBlob } from "@/lib/download";
-import { getActiveTenantTimezone, getBrowserTimezone } from "@/utils/timezone";
+import { getBrowserTimezone } from "@/utils/timezone";
+import { useWorkspaceSchedulingTimezone, useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { WorkspaceSchedulePicker } from "@/components/ui/workspace-schedule-picker";
 import { ApiError } from "@/services/api";
 import { useAuthStore } from "@/stores/auth-store";
 import {
@@ -56,6 +57,7 @@ export function CampaignDetailDrawer({
   onChanged,
   onDuplicated,
 }: CampaignDetailDrawerProps) {
+  const timezone = useWorkspaceTimezone();
   const userEmail = useAuthStore((state) => state.user?.email ?? "");
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [recipients, setRecipients] = useState<PageResult<CampaignRecipient> | null>(null);
@@ -157,7 +159,7 @@ export function CampaignDetailDrawer({
     if (!campaign) return;
     setExporting(true);
     try {
-      const blob = await outboundService.downloadRecipientsCsv(campaign.id, getActiveTenantTimezone());
+      const blob = await outboundService.downloadRecipientsCsv(campaign.id, timezone);
       downloadBlob(blob, `campaign-${campaign.id}-recipients.csv`);
     } catch (err) {
       console.error("Failed to export recipients", err);
@@ -235,10 +237,10 @@ export function CampaignDetailDrawer({
             <Tag>{CHANNEL_LABELS[campaign.channel]}</Tag>
             <span className="text-slate-400">
               {campaign.status === "SCHEDULED"
-                ? `Scheduled: ${formatDateTime(campaign.scheduledAt)}`
+                ? `Scheduled: ${formatDateTime(campaign.scheduledAt, timezone)}`
                 : campaign.startedAt
-                  ? `Started: ${formatDateTime(campaign.startedAt)}`
-                  : `Created: ${formatDateTime(campaign.createdAt)}`}
+                  ? `Started: ${formatDateTime(campaign.startedAt, timezone)}`
+                  : `Created: ${formatDateTime(campaign.createdAt, timezone)}`}
             </span>
           </div>
 
@@ -333,10 +335,10 @@ export function CampaignDetailDrawer({
                     </div>
                   ),
                 },
-                { title: "Sent at", render: (_, row) => formatDateTime(row.sentAt ?? row.dispatchedAt) },
+                { title: "Sent at", render: (_, row) => formatDateTime(row.sentAt ?? row.dispatchedAt, timezone) },
                 {
                   title: "Replied",
-                  render: (_, row) => (row.repliedAt ? formatDateTime(row.repliedAt) : "—"),
+                  render: (_, row) => (row.repliedAt ? formatDateTime(row.repliedAt, timezone) : "—"),
                 },
                 {
                   title: "",
@@ -356,7 +358,7 @@ export function CampaignDetailDrawer({
         </div>
       )}
 
-      {campaign && (
+      {campaign && sendOpen && (
         <SendModal
           open={sendOpen}
           campaign={campaign}
@@ -418,7 +420,9 @@ function SendModal({
   onSend: (scheduledAt: string | null) => Promise<void>;
 }) {
   const [mode, setMode] = useState<"now" | "later">("now");
-  const [at, setAt] = useState<Dayjs | null>(null);
+  const [at, setAt] = useState<string | null>(null);
+  const [schedulePending, setSchedulePending] = useState(false);
+  const workspaceZone = useWorkspaceSchedulingTimezone();
   const [eligible, setEligible] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -438,9 +442,8 @@ function SendModal({
     };
   }, [open, campaign.channel, campaign.channelId, campaign.segmentId]);
 
-  const disabled = mode === "later" && (!at || at.isBefore(dayjs()));
-  const workspaceZone = getActiveTenantTimezone();
-  const zoneDiffers = at !== null && formatDateTime(at.toISOString(), workspaceZone) !== formatDateTime(at.toISOString(), getBrowserTimezone());
+  const browserZone = getBrowserTimezone();
+  const disabled = mode === "later" && (!at || !workspaceZone || schedulePending);
 
   return (
     <Modal
@@ -452,9 +455,16 @@ function SendModal({
       confirmLoading={sending}
       okButtonProps={{ disabled }}
       onOk={async () => {
+        if (mode === "later" && (disabled || !at || Date.parse(at) <= Date.now())) {
+          toast.error("Choose a future send time in the workspace time zone.");
+          return;
+        }
         setSending(true);
-        await onSend(mode === "later" && at ? at.toISOString() : null);
-        setSending(false);
+        try {
+          await onSend(mode === "later" ? at : null);
+        } finally {
+          setSending(false);
+        }
       }}
     >
       <div className="space-y-4 text-sm">
@@ -463,23 +473,30 @@ function SendModal({
           <b>{eligible === null ? "..." : eligible}</b> eligible recipients (estimated as of now; the final list is
           locked when sending starts).
         </div>
-        <Radio.Group value={mode} onChange={(e) => setMode(e.target.value)}>
+        <Radio.Group value={mode} disabled={sending} onChange={(e) => {
+          setMode(e.target.value);
+          setAt(null);
+          setSchedulePending(false);
+        }}>
           <Radio value="now">Send now</Radio>
           <Radio value="later">Schedule for later</Radio>
         </Radio.Group>
         {mode === "later" && (
-          <DatePicker
-            showTime
-            className="w-full"
-            value={at}
-            onChange={setAt}
-            disabledDate={(date) => date.isBefore(dayjs().startOf("day"))}
-            format="DD/MM/YYYY HH:mm"
-          />
+          <div className="space-y-1.5">
+            <label htmlFor="campaign-send-time" className="block text-xs text-slate-300">Send time</label>
+            <WorkspaceSchedulePicker
+              id="campaign-send-time"
+              timeZone={workspaceZone}
+              value={at}
+              onChange={setAt}
+              onPendingChange={setSchedulePending}
+              disabled={sending}
+            />
+          </div>
         )}
-        {mode === "later" && at && zoneDiffers && (
+        {mode === "later" && at && !schedulePending && workspaceZone !== browserZone && (
           <div className="text-xs text-slate-400">
-            This is your local time, which is {formatDateTime(at.toISOString(), workspaceZone)} in the workspace timezone ({workspaceZone}).
+            Your local time: {formatDateTime(at, browserZone)} ({browserZone}).
           </div>
         )}
       </div>

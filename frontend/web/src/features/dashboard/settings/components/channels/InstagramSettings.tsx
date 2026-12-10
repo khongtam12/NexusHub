@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   channelService,
@@ -40,16 +42,6 @@ function formatRelativeTime(epochSeconds?: number | null): string | null {
   return `${Math.floor(hours / 24)} days ago`;
 }
 
-function formatExpiry(epochSeconds?: number | null): string {
-  if (!epochSeconds) return "";
-  const date = new Date(epochSeconds * 1000);
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
 interface InstagramChannelCardProps {
   channel: ChannelResponse;
   connection?: InstagramConnectionResponse;
@@ -73,6 +65,7 @@ function InstagramChannelCard({
   onReconnect,
   onDelete,
 }: InstagramChannelCardProps) {
+  const timezone = useWorkspaceTimezone();
   const cfg = (channel.config ?? {}) as Record<string, unknown>;
   const isChannelActive = channel.isActive ?? (channel as { active?: boolean }).active ?? true;
   const username = connection?.username || (typeof cfg.username === "string" ? cfg.username : "");
@@ -164,7 +157,7 @@ function InstagramChannelCard({
           <span className="truncate">{inboxName}</span>
         </span>
         {connection?.tokenExpiresAt && (
-          <span className="shrink-0 text-slate-500">Expires {formatExpiry(connection.tokenExpiresAt)}</span>
+          <span className="shrink-0 text-slate-500">Expires {formatWorkspaceTimestamp(new Date(connection.tokenExpiresAt * 1000), timezone, "en-US", { month: "short", day: "numeric", year: "numeric" })}</span>
         )}
       </div>
 

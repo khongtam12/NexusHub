@@ -167,7 +167,7 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
                         String inboxId,
                         ConversationStatus status);
 
-        @Query("SELECT c.assignedAgentId as agentId, COUNT(c) as count " +
+        @Query("SELECT c.assignedAgentId AS agentId, COUNT(c) AS activeCount " +
                         "FROM Conversation c " +
                         "WHERE c.assignedAgentId IN :agentIds AND c.inbox.id = :inboxId AND c.status <> 'RESOLVED' " +
                         "GROUP BY c.assignedAgentId")

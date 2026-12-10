@@ -7,7 +7,7 @@ import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
 import { Download } from "lucide-react";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
-import { getActiveTenantTimezone } from "@/utils/timezone";
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
 import { toast } from "@/components/ui/toast";
 import { downloadBlob } from "@/lib/download";
 import { conversationService, type TeamInboxItem } from "@/services/conversation.service";
@@ -116,7 +116,7 @@ function DurationStatistic({ title, stat }: { title: string; stat: ReportDuratio
 export function ReportsPage() {
   const { canViewReports, canExportCsv } = useReportAccess();
   const tenantId = useActiveWorkspace();
-  const timezone = getActiveTenantTimezone();
+  const timezone = useWorkspaceTimezone();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();

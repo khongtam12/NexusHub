@@ -1,9 +1,10 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useEffect, useState } from "react";
 import { Button, Empty, Modal, Progress, Skeleton, Tag } from "antd";
 import { helpCenterFeedbackReasonLabel } from "@/constants/help-center-feedback";
-import { formatServerTime } from "@/lib/datetime";
 import {
   knowledgeAnalyticsService,
   type HelpCenterArticleFeedback,
@@ -17,6 +18,7 @@ type Props = {
 };
 
 export function HelpCenterFeedbackModal({ contentId, title, days, onClose }: Props) {
+  const timezone = useWorkspaceTimezone();
   const [feedback, setFeedback] = useState<HelpCenterArticleFeedback | null>(null);
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -88,7 +90,7 @@ export function HelpCenterFeedbackModal({ contentId, title, days, onClose }: Pro
                 <li key={`${item.submittedAt}-${index}`} className="rounded-md border border-white/10 p-3">
                   <div className="mb-1 flex items-center justify-between gap-2">
                     <Tag>{helpCenterFeedbackReasonLabel(item.reason)}</Tag>
-                    <span className="text-[11px] text-slate-500">{formatServerTime(item.submittedAt)}</span>
+                    <span className="text-[11px] text-slate-500">{formatWorkspaceTimestamp(item.submittedAt, timezone)}</span>
                   </div>
                   <p className="whitespace-pre-wrap break-words text-sm">{item.comment}</p>
                 </li>

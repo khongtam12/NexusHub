@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,7 +19,7 @@ import {
   TreeSelect,
 } from "antd";
 import { MessageOutlined, PlusOutlined, RollbackOutlined, SyncOutlined } from "@ant-design/icons";
-import { formatServerTime, fromNowServer } from "@/lib/datetime";
+import { fromNowServer } from "@/lib/datetime";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -84,6 +86,7 @@ function sortSuggestions(rows: GapSuggestionResponse[], sortKey: SortKey): GapSu
 }
 
 export function GapSuggestionsPage() {
+  const timezone = useWorkspaceTimezone();
   const router = useRouter();
   const { hasPermission } = usePermissions();
   const canManage = hasPermission("knowledge:manage_content");
@@ -318,7 +321,7 @@ export function GapSuggestionsPage() {
     return (
       <div className="text-xs text-slate-500">
         <div>
-          Detected {formatServerTime(item.detectedAt)}
+          Detected {formatWorkspaceTimestamp(item.detectedAt, timezone)}
           {item.lastSeenAt && item.lastSeenAt !== item.detectedAt && (
             <> · Last asked {fromNowServer(item.lastSeenAt)}</>
           )}

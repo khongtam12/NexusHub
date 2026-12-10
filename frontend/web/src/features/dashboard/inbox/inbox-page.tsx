@@ -4,6 +4,8 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { useBrowserNotification } from "@/hooks/use-browser-notification";
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatInboxTimestamp } from "@/utils/workspace-time";
 
 import { InboxSidebar } from "./components/inbox-sidebar";
 import { ConversationList } from "./components/conversation-list";
@@ -19,7 +21,6 @@ import { useInboxRealtime } from "./hooks/use-inbox-realtime";
 import {
   getInboxCategoryInfo,
   getInboxCategoryLabel,
-  formatTimestamp,
   toCardChannel,
 } from "./utils/inbox-helpers";
 import { TicketFilters } from "@/features/dashboard/tickets/components/ticket-filters";
@@ -29,6 +30,11 @@ import {
 } from "@/services/ticket.service";
 
 function InboxPageContent() {
+  const timezone = useWorkspaceTimezone();
+  const formatTimestamp = useCallback(
+    (value?: string) => formatInboxTimestamp(value, timezone),
+    [timezone],
+  );
   const { user } = useAuthStore();
   const currentAgentId = user?.agentId || user?.id || "";
   const [storedWorkspaceId, setStoredWorkspaceId] = useState<string>(() =>
@@ -141,6 +147,7 @@ function InboxPageContent() {
     onCancelEmailReply,
   } = useInboxMessages({
     tenantId,
+    formatTimestamp,
     selectedConvId,
     selectedConversation,
     user,

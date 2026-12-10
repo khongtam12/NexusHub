@@ -5,8 +5,41 @@ from fastapi import HTTPException
 
 from app.api.contracts.deployment import UpdateDeploymentSettingsRequest
 from app.api.routers import deployment
-from app.domain.channels import ChannelIdentity
+from app.domain.channels import ChannelIdentity, ChannelType
 from app.domain.deployment import DeploymentMode, DeploymentSettings
+
+
+@pytest.mark.asyncio
+async def test_initial_routing_uses_effective_channel_mode(monkeypatch):
+    tenant_id = uuid4()
+
+    async def get_settings(requested_tenant_id, bot_version_id):
+        assert requested_tenant_id == tenant_id
+        assert bot_version_id is None
+        return DeploymentSettings(
+            tenant_id=tenant_id,
+            mode=DeploymentMode.SHADOW,
+            channel_type_modes={ChannelType.WEB_WIDGET: DeploymentMode.LIVE},
+            channel_modes={"widget-human": DeploymentMode.OFF},
+        )
+
+    monkeypatch.setattr(deployment.deployment_control, "get_settings", get_settings)
+    monkeypatch.setattr(deployment.settings, "fin_ai_global_enabled", True)
+
+    assert await deployment.read_initial_routing(
+        ChannelType.WEB_WIDGET, "widget-fin", str(tenant_id)
+    ) == {"finLive": True}
+    assert await deployment.read_initial_routing(
+        ChannelType.WEB_WIDGET, "widget-human", str(tenant_id)
+    ) == {"finLive": False}
+    assert await deployment.read_initial_routing(
+        ChannelType.TELEGRAM, "telegram-preview", str(tenant_id)
+    ) == {"finLive": False}
+
+    monkeypatch.setattr(deployment.settings, "fin_ai_global_enabled", False)
+    assert await deployment.read_initial_routing(
+        ChannelType.WEB_WIDGET, "widget-fin", str(tenant_id)
+    ) == {"finLive": False}
 
 
 @pytest.mark.asyncio

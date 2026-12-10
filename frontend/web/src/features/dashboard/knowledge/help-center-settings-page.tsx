@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ColorPicker, Empty, Input, Skeleton, Tooltip } from "antd";
@@ -8,7 +10,6 @@ import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { storageService } from "@/services/storage.service";
 import { DEFAULT_HELP_CENTER_COLOR, HELP_CENTER_COLOR_PRESETS } from "@/features/help-center/help-center-brand";
-import { formatServerTime } from "@/lib/datetime";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { useKnowledgeFolders } from "@/hooks/use-knowledge-folders";
 import { useTeammateNames } from "./hooks/use-teammate-names";
@@ -28,6 +29,7 @@ import {
 const LIVE_ARTICLES_LIMIT = 50;
 
 export function HelpCenterSettingsPage() {
+  const timezone = useWorkspaceTimezone();
   const router = useRouter();
   const tenantId = useActiveWorkspace();
   const { folders } = useKnowledgeFolders();
@@ -333,7 +335,7 @@ export function HelpCenterSettingsPage() {
                 <span className="text-xs text-slate-500">
                   {}
                   {settings?.updatedAt
-                    ? `Last updated ${formatServerTime(settings.updatedAt)}`
+                    ? `Last updated ${formatWorkspaceTimestamp(settings.updatedAt, timezone)}`
                     : null}
                 </span>
                 <Button
@@ -442,7 +444,7 @@ export function HelpCenterSettingsPage() {
                             ? resolve(article.helpcenterEnabledBy)
                             : "—"}
                           {" · "}
-                          {formatServerTime(article.helpcenterEnabledAt)}
+                          {formatWorkspaceTimestamp(article.helpcenterEnabledAt, timezone)}
                         </p>
                       </div>
                       <Button

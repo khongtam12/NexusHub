@@ -1,5 +1,6 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Popover } from "antd";
@@ -141,10 +142,11 @@ function TabPicker({
 }
 
 export function ConversationsFeedPage() {
+  const timezone = useWorkspaceTimezone();
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<ConversationFeedTab>("active");
   const { conversations, totalElements, isLoading, hasMore, isLoadingMore, loadMore } = useConversationFeed(activeTab);
-  const groups = groupConversationsByDay(conversations);
+  const groups = groupConversationsByDay(conversations, timezone);
 
   const handleOpen = (conversationId: string) => {
     router.push(`/dashboard/inbox?conversationId=${encodeURIComponent(conversationId)}`);

@@ -1,10 +1,14 @@
 package iuh.fit.conversationservice.service;
 
+import iuh.fit.conversationservice.client.MembershipClient;
 import iuh.fit.conversationservice.dto.request.UpdateTeamInboxRequest;
 import iuh.fit.conversationservice.dto.response.TeamInboxDetailResponse;
+import iuh.fit.conversationservice.dto.response.TeamInboxMemberResponse;
 import iuh.fit.conversationservice.exception.AppException;
 import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.model.TeamInbox;
+import iuh.fit.conversationservice.model.TeamInboxMember;
+import iuh.fit.conversationservice.model.InboxRole;
 import iuh.fit.conversationservice.repository.TeamInboxMemberRepository;
 import iuh.fit.conversationservice.repository.TeamInboxRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,10 +21,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,6 +46,8 @@ class TeamInboxOfficeHoursUpdateTest {
     private TeamInboxMemberRepository teamInboxMemberRepository;
     @Mock
     private PlanEntitlementGuard planEntitlementGuard;
+    @Mock
+    private MembershipClient membershipClient;
     @Spy
     private OfficeHoursEvaluator officeHoursEvaluator = new OfficeHoursEvaluator();
 
@@ -68,6 +77,27 @@ class TeamInboxOfficeHoursUpdateTest {
                 .isInstanceOfSatisfying(AppException.class, exception ->
                         assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.INVALID_REQUEST));
         verify(teamInboxRepository, never()).save(any());
+    }
+
+    @Test
+    void exposesStableRotationPositionsAndDoesNotNumberManagers() {
+        LocalDateTime first = LocalDateTime.of(2026, 12, 1, 9, 0);
+        when(teamInboxMemberRepository.findByInboxId(INBOX_ID)).thenReturn(List.of(
+                rotationMember("agent-b", InboxRole.AGENT, 0, first),
+                rotationMember("agent-later", InboxRole.AGENT, 0, first.plusDays(1)),
+                rotationMember("manager", InboxRole.MANAGER, 0, first.minusDays(1)),
+                rotationMember("agent-a", InboxRole.AGENT, 0, first),
+                rotationMember("agent-last", InboxRole.AGENT, 1, first.minusDays(1))));
+
+        assertThat(teamInboxService.getMembersByInboxId(INBOX_ID, null))
+                .extracting(TeamInboxMemberResponse::getMemberId, TeamInboxMemberResponse::getRoundRobinPosition)
+                .containsExactly(tuple("manager", null), tuple("agent-a", 1), tuple("agent-b", 2),
+                        tuple("agent-later", 3), tuple("agent-last", 4));
+    }
+
+    private TeamInboxMember rotationMember(String id, InboxRole role, int order, LocalDateTime createdAt) {
+        return TeamInboxMember.builder().memberId(id).tenantId(TENANT_ID).inbox(inbox)
+                .roleInInbox(role).roundRobinOrder(order).createdAt(createdAt).build();
     }
 
     @Test

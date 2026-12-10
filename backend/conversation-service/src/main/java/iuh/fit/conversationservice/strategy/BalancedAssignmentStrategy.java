@@ -90,20 +90,15 @@ public class BalancedAssignmentStrategy implements AssignmentStrategy {
                 return members.stream()
                                 .filter(m -> workloadMap.getOrDefault(m.getMemberId(), 0L) < maxLimit)
                                 .filter(m -> {
-                                        if (!ignoreAwayStatus) {
-                                                String status = redisTemplate.opsForValue()
-                                                                .get(PRESENCE_KEY_PREFIX + m.getMemberId() + ":status");
-                                                boolean available = "ONLINE".equalsIgnoreCase(status)
-                                                                || (ignoreAwayStatus
-                                                        && "AWAY".equalsIgnoreCase(status));
-
-                                                if (!available) {
-                                                        log.info("Balanced: skipping agent={} because status={}",
-                                                                        m.getMemberId(), status);
-                                                        return false;
-                                                }
+                                        String status = redisTemplate.opsForValue()
+                                                        .get(PRESENCE_KEY_PREFIX + m.getMemberId() + ":status");
+                                        boolean available = "ONLINE".equalsIgnoreCase(status)
+                                                        || (ignoreAwayStatus && "AWAY".equalsIgnoreCase(status));
+                                        if (!available) {
+                                                log.info("Balanced: skipping agent={} because status={}",
+                                                                m.getMemberId(), status);
                                         }
-                                        return true;
+                                        return available;
                                 })
                                 .min(Comparator.comparingLong(m -> workloadMap.getOrDefault(m.getMemberId(), 0L)))
                                 .map(m -> {

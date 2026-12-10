@@ -18,7 +18,6 @@ import {
 
 import { NexusHubMark } from "@/components/shell/marketing-shell";
 import { authService } from "@/services/auth.service";
-import { membershipService } from "@/services/membership.service";
 import { apiClient, ApiError } from "@/services/api";
 import { COMPANY_SIZE_OPTIONS } from "@/services/workspace.service";
 
@@ -61,10 +60,10 @@ export function RegisterForm() {
 
   const [otpValues, setOtpValues] = useState<string[]>(Array(6).fill(""));
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const verifyingOtp = useRef(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [acceptingInvite, setAcceptingInvite] = useState(false);
   const [resendTimer, setResendTimer] = useState(60);
 
   const emailLocked = !!prefillEmail;
@@ -86,8 +85,11 @@ export function RegisterForm() {
     COMPANY_SIZE_OPTIONS.find((opt) => opt.label === companySize) ||
     COMPANY_SIZE_OPTIONS[0];
 
-  const signInHref = inviteToken
-    ? `/login?redirect=${encodeURIComponent(`/accept-invite?token=${inviteToken}`)}`
+  const inviteHref = inviteToken
+    ? `/accept-invite?${new URLSearchParams({ token: inviteToken, email })}`
+    : null;
+  const signInHref = inviteHref
+    ? `/login?redirect=${encodeURIComponent(inviteHref)}`
     : "/login";
 
   const handleNextStep1 = (e: React.FormEvent) => {
@@ -174,18 +176,27 @@ export function RegisterForm() {
   };
 
   const handleOtpChange = (index: number, value: string) => {
-    if (!/^\d*$/.test(value)) return;
+    if (loading || verifyingOtp.current || !/^\d*$/.test(value)) return;
     const newOtp = [...otpValues];
     newOtp[index] = value.slice(-1);
+    if (newOtp[index] === otpValues[index]) return;
     setOtpValues(newOtp);
 
-    if (value && index < 5) {
+    const code = newOtp.join("");
+    if (code.length === 6) {
+      void handleVerifyOtp(code);
+    } else if (value && index < 5) {
       inputRefs.current[index + 1]?.focus();
     }
+  };
 
-    if (newOtp.every((v) => v !== "")) {
-      handleVerifyOtp(newOtp.join(""));
-    }
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const code = e.clipboardData.getData("text").replace(/\s/g, "");
+    if (!/^\d{6}$/.test(code)) return;
+    e.preventDefault();
+    if (loading || verifyingOtp.current) return;
+    setOtpValues(code.split(""));
+    void handleVerifyOtp(code);
   };
 
   const handleKeyDown = (
@@ -197,10 +208,10 @@ export function RegisterForm() {
     }
   };
 
-  const handleVerifyOtp = async (otpCodeStr?: string) => {
-    const code = otpCodeStr || otpValues.join("");
-    if (code.length !== 6 || loading) return;
+  const handleVerifyOtp = async (code = otpValues.join("")) => {
+    if (!/^\d{6}$/.test(code) || loading || verifyingOtp.current) return;
 
+    verifyingOtp.current = true;
     setLoading(true);
     setError("");
 
@@ -209,33 +220,30 @@ export function RegisterForm() {
         email,
         otpCode: code,
       });
-
-      await authService.login({ email, password });
-
-      if (inviteToken) {
-        setAcceptingInvite(true);
-        try {
-          await membershipService.acceptInvitation(inviteToken);
-        } catch (acceptErr) {
-          console.warn(
-            "Accept invitation failed after OTP verification:",
-            acceptErr,
-          );
+    } catch (err: unknown) {
+      let msg = "We couldn’t verify your email. Please try again.";
+      if (err instanceof ApiError) {
+        if (err.code === "INVALID_OTP") {
+          msg = "This code is invalid, expired, or already used. Check your latest email. If you already verified your email, sign in instead.";
+        } else if (err.code === "TOO_MANY_ATTEMPTS") {
+          msg = "Too many incorrect codes. Please wait 15 minutes before trying again.";
+        } else if (err.status === 429) {
+          msg = err.retryAfterSeconds
+            ? `Please wait ${err.retryAfterSeconds} seconds before trying again.`
+            : "Please wait a moment before trying again.";
         }
       }
-
-      router.replace("/dashboard");
-    } catch (err: unknown) {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : "Verification failed. Please check the 6-digit code and try again.";
       setError(msg);
-    } finally {
+      verifyingOtp.current = false;
       setLoading(false);
+      return;
     }
+
+    // verify-otp already issued the session cookies; hydrate the UI without a second login.
+    const user = await authService
+      .getCurrentUser({ allowCachedOnError: false })
+      .catch(() => null);
+    router.replace(user ? (inviteHref ?? "/dashboard") : signInHref);
   };
 
   const fullNamePreview = [firstName.trim(), lastName.trim()]
@@ -303,16 +311,6 @@ export function RegisterForm() {
                   You were invited to join a workspace. Complete registration to
                   accept.
                 </span>
-              </div>
-            )}
-
-            {acceptingInvite && (
-              <div className="mb-5 flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs font-medium text-slate-700">
-                <Loader2
-                  className="h-4 w-4 animate-spin text-slate-900"
-                  aria-hidden="true"
-                />
-                <span>Adding your account to the workspace...</span>
               </div>
             )}
 
@@ -715,7 +713,9 @@ export function RegisterForm() {
                         aria-label={`Verification digit ${idx + 1}`}
                         maxLength={1}
                         value={digit}
+                        readOnly={loading}
                         onChange={(e) => handleOtpChange(idx, e.target.value)}
+                        onPaste={handleOtpPaste}
                         onKeyDown={(e) => handleKeyDown(idx, e)}
                         className="h-12 w-full rounded-xl border border-slate-300 bg-white text-center font-mono text-lg font-semibold text-slate-950 outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-900/10"
                       />
@@ -724,6 +724,7 @@ export function RegisterForm() {
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => handleVerifyOtp()}
                   disabled={otpValues.join("").length !== 6 || loading}
                   className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0B0D12] px-5 py-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1C222E] active:bg-black disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"

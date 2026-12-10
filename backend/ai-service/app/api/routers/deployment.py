@@ -6,12 +6,25 @@ from app.api.dependencies import require_tenant_id
 from app.application import deployment_control
 from app.application import release_preflight
 from app.config.settings import settings
-from app.domain.deployment import DeploymentSettings
+from app.domain.deployment import DeploymentMode, DeploymentSettings
 from app.application.ports.channel_directory import ChannelDirectoryUnavailableError, get_channel_directory
 from app.api.contracts.deployment import DeploymentSettingsResponse, UpdateDeploymentSettingsRequest
-from app.domain.channels import ChannelIdentity
+from app.domain.channels import ChannelIdentity, ChannelType
 
 router = APIRouter(prefix="/api/v1/fin-ai/deployment", tags=["fin-ai-deployment"])
+internal_router = APIRouter(prefix="/internal/fin", include_in_schema=False)
+
+
+@internal_router.get("/initial-routing")
+async def read_initial_routing(
+    channel_type: ChannelType,
+    channel_id: str | None = None,
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+) -> dict[str, bool]:
+    """Private routing hint for Conversation Service; not routed through the gateway."""
+    tenant_id = require_tenant_id(x_tenant_id)
+    mode = await deployment_control.resolve_mode(tenant_id, None, channel_type, channel_id)
+    return {"finLive": mode is DeploymentMode.LIVE}
 
 
 def _require_editor(role: str | None) -> None:

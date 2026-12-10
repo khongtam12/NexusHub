@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import React, { useMemo, useState } from "react";
 import { Clock3, RotateCcw, Search } from "lucide-react";
 import type { VersionOption } from "@/services/fin-ai-test-lab.service";
@@ -31,6 +33,7 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
   renderSubtitle,
   renderExtraMeta,
 }: VersionHistorySidebarProps<T>) {
+  const timezone = useWorkspaceTimezone();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"ALL" | "PUBLISHED" | "DRAFT">("ALL");
 
@@ -139,7 +142,7 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
 
                   <span className="text-[10px] text-[#8B93A1]">
                     {version.created_at
-                      ? new Date(version.created_at).toLocaleDateString("en-US", {
+                      ? formatWorkspaceTimestamp(version.created_at, timezone, "en-US", {
                           month: "short",
                           day: "numeric",
                           year: "numeric",

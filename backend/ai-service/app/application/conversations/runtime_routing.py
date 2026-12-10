@@ -33,7 +33,7 @@ async def ensure_mode_ownership(
         return False
 
     if mode is DeploymentMode.LIVE:
-        if assigned_agent_id:
+        if assigned_agent_id or conversation.get("awaitingHumanHandoff") is True:
             return False
         if status == "BOT_HANDLED":
             return True
@@ -41,7 +41,7 @@ async def ensure_mode_ownership(
             return await _transition(
                 conversation_id,
                 to_status="BOT_HANDLED",
-                trigger="AGENT_RETURN_TO_BOT",
+                trigger="CUSTOMER_NEW_MESSAGE",
                 reason="Fin AI LIVE mode accepted the inbound customer turn",
             )
         return False

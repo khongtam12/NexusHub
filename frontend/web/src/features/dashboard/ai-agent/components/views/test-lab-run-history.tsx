@@ -1,5 +1,7 @@
 "use client";
 
+import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { formatWorkspaceTimestamp } from "@/utils/workspace-time";
 import { Plus } from "lucide-react";
 import type { TestLabRunRecord } from "@/services/fin-ai-test-lab.service";
 import { TestLabCopyButton } from "./test-lab-copy-button";
@@ -19,6 +21,7 @@ export function TestLabRunHistory({
   onNewChat: () => void;
   onSelectRun: (run: TestLabRunRecord) => void;
 }) {
+  const timezone = useWorkspaceTimezone();
   return (
     <aside className="no-scrollbar overflow-y-auto border-r border-[#242A35] bg-[#0B0D12]">
       <div className="sticky top-0 z-20 flex items-center justify-between border-b border-[#242A35] bg-[#0B0D12] px-3 py-3 text-xs font-medium text-[#8B93A1]">
@@ -79,7 +82,7 @@ export function TestLabRunHistory({
                     />
                   </div>
                   <div className="mt-2 text-[11px] text-[#8B93A1]">
-                    {new Date(item.created_at).toLocaleString("vi-VN")}
+                    {formatWorkspaceTimestamp(item.created_at, timezone, "vi-VN")}
                   </div>
                 </button>
                 <TestLabCopyButton
