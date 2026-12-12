@@ -4,9 +4,10 @@ import iuh.fit.conversationservice.dto.projection.AgentWorkloadProjection;
 import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.ConversationRepository;
 import iuh.fit.conversationservice.repository.TeamInboxMemberRepository;
-import lombok.RequiredArgsConstructor;
+import iuh.fit.conversationservice.service.PlanEntitlementGuard;
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
@@ -18,12 +19,29 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class BalancedAssignmentStrategy implements AssignmentStrategy {
 
         private final TeamInboxMemberRepository memberRepository;
         private final ConversationRepository conversationRepository;
         private final StringRedisTemplate redisTemplate;
+        private final PlanEntitlementGuard planEntitlementGuard;
+
+        public BalancedAssignmentStrategy(TeamInboxMemberRepository memberRepository,
+                        ConversationRepository conversationRepository,
+                        StringRedisTemplate redisTemplate) {
+                this(memberRepository, conversationRepository, redisTemplate, null);
+        }
+
+        @Autowired
+        public BalancedAssignmentStrategy(TeamInboxMemberRepository memberRepository,
+                        ConversationRepository conversationRepository,
+                        StringRedisTemplate redisTemplate,
+                        PlanEntitlementGuard planEntitlementGuard) {
+                this.memberRepository = memberRepository;
+                this.conversationRepository = conversationRepository;
+                this.redisTemplate = redisTemplate;
+                this.planEntitlementGuard = planEntitlementGuard;
+        }
         private static final String PRESENCE_KEY_PREFIX = "presence:user:";
 
         @Override
@@ -42,7 +60,9 @@ public class BalancedAssignmentStrategy implements AssignmentStrategy {
                         return Optional.empty();
                 }
 
-                int maxLimit = (inbox.getMaxAssignmentLimit() != null && inbox.getMaxAssignmentLimit() > 0)
+                boolean enforceLimits = planEntitlementGuard == null
+                                || planEntitlementGuard.hasFeature(inbox.getTenantId(), "ASSIGNMENT_LIMITS");
+                int maxLimit = (enforceLimits && inbox.getMaxAssignmentLimit() != null && inbox.getMaxAssignmentLimit() > 0)
                                 ? inbox.getMaxAssignmentLimit()
                                 : Integer.MAX_VALUE;
 

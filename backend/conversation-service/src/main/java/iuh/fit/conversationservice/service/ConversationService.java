@@ -70,6 +70,7 @@ public class ConversationService {
         private final InboxAccessService inboxAccessService;
         private final ObjectMapper objectMapper;
         private final AssignmentStrategyFactory assignmentStrategyFactory;
+        private final PlanEntitlementGuard planEntitlementGuard;
         private final ConversationMentionRepository conversationMentionRepository;
         private final StringRedisTemplate redisTemplate;
         @Value("${app.conversation.reopen-threshold-hours:24}")
@@ -446,6 +447,12 @@ public class ConversationService {
                 AssignmentMethod method = inbox.getAssignmentMethod();
                 if (method == null || method == AssignmentMethod.MANUAL) {
                         logHandoffAssignment("manual", tenantId, conversationId);
+                        return;
+                }
+                if (!planEntitlementGuard.hasAssignmentMethodFeature(tenantId, method)) {
+                        log.info("AI handoff assignment method={} not entitled for tenant={}, falling back to MANUAL",
+                                        method, tenantId);
+                        logHandoffAssignment("plan_fallback_manual", tenantId, conversationId);
                         return;
                 }
                 if (officeHoursEvaluator.isOutsideOfficeHours(inbox, Instant.now())) {
@@ -1683,6 +1690,11 @@ public class ConversationService {
                 AssignmentMethod method = inbox.getAssignmentMethod();
                 if (method == null || method == AssignmentMethod.MANUAL) {
                         log.debug("Inbox {} uses MANUAL assignment, skipping", inbox.getId());
+                        return;
+                }
+                if (!planEntitlementGuard.hasAssignmentMethodFeature(conversation.getTenantId(), method)) {
+                        log.info("Auto-assignment method={} not entitled for tenant={}, falling back to MANUAL for conversation={}",
+                                        method, conversation.getTenantId(), conversation.getId());
                         return;
                 }
 

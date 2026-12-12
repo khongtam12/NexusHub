@@ -8,6 +8,7 @@ import iuh.fit.conversationservice.dto.response.ApiResponse;
 import iuh.fit.conversationservice.dto.response.WorkspaceEntitlementsResponse;
 import iuh.fit.conversationservice.exception.AppException;
 import iuh.fit.conversationservice.exception.ErrorCode;
+import iuh.fit.conversationservice.model.AssignmentMethod;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -50,8 +51,50 @@ public class PlanEntitlementGuard {
         }
     }
 
+    public enum FeatureCheckResult {
+        ALLOWED,
+        DENIED,
+        UNAVAILABLE
+    }
+
     public void invalidate(String tenantId) {
         entitlementCache.invalidate(tenantId);
+    }
+
+    public FeatureCheckResult checkFeature(String tenantId, String featureKey) {
+        if (tenantId == null || tenantId.isBlank() || featureKey == null || featureKey.isBlank()) {
+            return FeatureCheckResult.DENIED;
+        }
+        try {
+            WorkspaceEntitlementsResponse entitlements = resolve(tenantId);
+            if (!"FULL".equalsIgnoreCase(entitlements.effectiveAccessMode())) {
+                return FeatureCheckResult.DENIED;
+            }
+            return (entitlements.features() != null
+                    && Boolean.TRUE.equals(entitlements.features().get(featureKey)))
+                    ? FeatureCheckResult.ALLOWED
+                    : FeatureCheckResult.DENIED;
+        } catch (RuntimeException exception) {
+            log.warn("Runtime feature check unavailable tenantId={} featureKey={}: {}",
+                    tenantId, featureKey, exception.getMessage());
+            return FeatureCheckResult.UNAVAILABLE;
+        }
+    }
+
+    public boolean hasFeature(String tenantId, String featureKey) {
+        return checkFeature(tenantId, featureKey) == FeatureCheckResult.ALLOWED;
+    }
+
+    public boolean hasAssignmentMethodFeature(String tenantId, AssignmentMethod method) {
+        if (method == null || method == AssignmentMethod.MANUAL) {
+            return true;
+        }
+        return switch (method) {
+            case ROUND_ROBIN -> hasFeature(tenantId, "ROUND_ROBIN_ASSIGNMENT");
+            case BALANCED -> hasFeature(tenantId, "BALANCED_ASSIGNMENT");
+            case SKILL_BASED -> hasFeature(tenantId, "SKILL_BASED_ROUTING");
+            case MANUAL -> true;
+        };
     }
 
     public void requireFeature(String tenantId, String featureKey) {
@@ -69,7 +112,8 @@ public class PlanEntitlementGuard {
         WorkspaceEntitlementsResponse entitlements = resolve(tenantId);
         requireActiveAccess(entitlements, quotaKey);
         WorkspaceEntitlementsResponse.QuotaValue quota = entitlements.quotas() == null
-                ? null : entitlements.quotas().get(quotaKey);
+                ? null
+                : entitlements.quotas().get(quotaKey);
         if (quota == null) {
             throw unavailable(tenantId, "missing quota " + quotaKey);
         }

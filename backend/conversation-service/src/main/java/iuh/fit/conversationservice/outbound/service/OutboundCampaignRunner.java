@@ -12,7 +12,9 @@ import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRecipientRepository;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRepository;
 import iuh.fit.conversationservice.repository.ConversationRepository;
+import iuh.fit.conversationservice.service.PlanEntitlementGuard;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
@@ -47,7 +49,25 @@ public class OutboundCampaignRunner {
     private final int emailPerTick;
     private final int telegramPerTick;
     private final Duration snapshotTimeout;
+    private final PlanEntitlementGuard planEntitlementGuard;
 
+    public OutboundCampaignRunner(OutboundCampaignRepository campaignRepository,
+            OutboundCampaignRecipientRepository recipientRepository,
+            ConversationRepository conversationRepository,
+            CampaignAudienceResolver audienceResolver,
+            CampaignSenderValidator senderValidator,
+            List<CampaignChannelDispatcher> dispatcherList,
+            PlatformTransactionManager transactionManager,
+            Clock clock,
+            int emailPerTick,
+            int telegramPerTick,
+            long snapshotTimeoutMinutes) {
+        this(campaignRepository, recipientRepository, conversationRepository, audienceResolver,
+                senderValidator, dispatcherList, transactionManager, clock, emailPerTick,
+                telegramPerTick, snapshotTimeoutMinutes, null);
+    }
+
+    @Autowired
     public OutboundCampaignRunner(OutboundCampaignRepository campaignRepository,
             OutboundCampaignRecipientRepository recipientRepository,
             ConversationRepository conversationRepository,
@@ -58,7 +78,8 @@ public class OutboundCampaignRunner {
             Clock clock,
             @Value("${app.outbound.email.per-tick:10}") int emailPerTick,
             @Value("${app.outbound.telegram.per-tick:20}") int telegramPerTick,
-            @Value("${app.outbound.snapshot-timeout-minutes:15}") long snapshotTimeoutMinutes) {
+            @Value("${app.outbound.snapshot-timeout-minutes:15}") long snapshotTimeoutMinutes,
+            PlanEntitlementGuard planEntitlementGuard) {
         this.campaignRepository = campaignRepository;
         this.recipientRepository = recipientRepository;
         this.conversationRepository = conversationRepository;
@@ -70,9 +91,29 @@ public class OutboundCampaignRunner {
         this.emailPerTick = emailPerTick;
         this.telegramPerTick = telegramPerTick;
         this.snapshotTimeout = Duration.ofMinutes(Math.max(1, snapshotTimeoutMinutes));
+        this.planEntitlementGuard = planEntitlementGuard;
     }
 
     public boolean claim(String campaignId) {
+        if (planEntitlementGuard != null) {
+            OutboundCampaign campaign = campaignRepository.findById(campaignId).orElse(null);
+            if (campaign == null) {
+                return false;
+            }
+            PlanEntitlementGuard.FeatureCheckResult check =
+                    planEntitlementGuard.checkFeature(campaign.getTenantId(), "OUTBOUND");
+            if (check == PlanEntitlementGuard.FeatureCheckResult.UNAVAILABLE) {
+                log.warn("Deferring claim for outbound campaign={} tenant={} because entitlements are temporarily unavailable",
+                        campaignId, campaign.getTenantId());
+                return false;
+            }
+            if (check == PlanEntitlementGuard.FeatureCheckResult.DENIED) {
+                tx.executeWithoutResult(status -> campaignRepository.pauseById(campaignId, clock.instant()));
+                log.info("Paused scheduled outbound campaign={} because tenant={} no longer has OUTBOUND entitlement",
+                        campaignId, campaign.getTenantId());
+                return false;
+            }
+        }
         Integer updated = tx.execute(status -> campaignRepository.claimDue(campaignId, clock.instant()));
         return updated != null && updated == 1;
     }
@@ -81,6 +122,21 @@ public class OutboundCampaignRunner {
         OutboundCampaign campaign = campaignRepository.findById(campaignId).orElse(null);
         if (campaign == null || campaign.getStatus() != CampaignStatus.SENDING) {
             return;
+        }
+        if (planEntitlementGuard != null) {
+            PlanEntitlementGuard.FeatureCheckResult check =
+                    planEntitlementGuard.checkFeature(campaign.getTenantId(), "OUTBOUND");
+            if (check == PlanEntitlementGuard.FeatureCheckResult.UNAVAILABLE) {
+                log.warn("Deferring tick for active outbound campaign={} tenant={} because entitlements are temporarily unavailable",
+                        campaignId, campaign.getTenantId());
+                return;
+            }
+            if (check == PlanEntitlementGuard.FeatureCheckResult.DENIED) {
+                tx.executeWithoutResult(status -> campaignRepository.pauseById(campaignId, clock.instant()));
+                log.info("Paused active outbound campaign={} because tenant={} no longer has OUTBOUND entitlement",
+                        campaignId, campaign.getTenantId());
+                return;
+            }
         }
         if (!recipientRepository.existsByCampaign_Id(campaignId)) {
             try {

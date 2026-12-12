@@ -1,7 +1,7 @@
 import { apiClient } from "./api";
 
 export type CampaignChannel = "EMAIL" | "TELEGRAM";
-export type CampaignStatus = "DRAFT" | "SCHEDULED" | "SENDING" | "SENT" | "CANCELLED" | "FAILED";
+export type CampaignStatus = "DRAFT" | "SCHEDULED" | "PAUSED" | "SENDING" | "SENT" | "CANCELLED" | "FAILED";
 export type RecipientStatus = "PENDING" | "DISPATCHED" | "SENT" | "FAILED" | "SKIPPED";
 export type RecipientSkipReason =
   | "NO_EMAIL"
