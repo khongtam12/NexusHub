@@ -629,10 +629,39 @@ export function SubscriptionSettings() {
         )}
 
         {overview && (
+          <>
+            {currentStatus === "SUSPENDED" && (
+              <section className="rounded-2xl border border-red-500/35 bg-red-500/10 px-5 py-4 text-xs text-red-100">
+                <p className="font-semibold text-red-200">
+                  Subscription suspended — contact support
+                </p>
+                <p className="mt-1 leading-5 text-red-100/85">
+                  This workspace&apos;s subscription is currently suspended. Self-service plan changes and workspace operations are locked until support restores the account.
+                </p>
+              </section>
+            )}
+            {currentStatus === "EXPIRED" && (
+              <section className="rounded-2xl border border-rose-500/35 bg-rose-500/10 px-5 py-4 text-xs text-rose-100">
+                <p className="font-semibold text-rose-200">
+                  Subscription expired — operations paused
+                </p>
+                <p className="mt-1 leading-5 text-rose-100/85">
+                  Your billing period has ended. You can renew your current plan or select a lower plan below (after freeing any resources above the new plan&apos;s limits).
+                </p>
+              </section>
+            )}
           <section className="grid overflow-hidden rounded-2xl border border-[#1f212e]/80 bg-[#12131a] shadow-sm lg:grid-cols-[1.4fr_1fr]">
             <div className="flex flex-col justify-center p-6">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                    currentStatus === "EXPIRED" || currentStatus === "SUSPENDED"
+                      ? "border-red-500/35 bg-red-500/15 text-red-300"
+                      : currentStatus === "PAST_DUE" || currentStatus === "CANCELED"
+                        ? "border-amber-500/35 bg-amber-500/15 text-amber-300"
+                        : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                  }`}
+                >
                   {currentStatus}
                 </span>
               </div>
@@ -730,6 +759,7 @@ export function SubscriptionSettings() {
               </div>
             )}
           </section>
+          </>
         )}
 
         <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-5 shadow-sm">

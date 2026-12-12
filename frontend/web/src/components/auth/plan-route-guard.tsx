@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Loader2, LockKeyhole } from "lucide-react";
+import { AlertTriangle, Loader2, LockKeyhole } from "lucide-react";
 import { PlanUpgradeModal } from "@/components/subscription/plan-upgrade-modal";
 import { PLAN_FEATURE_LABELS, PLAN_FEATURES, planFeatureForRoute } from "@/constants/plan-features";
 import { PERMISSIONS } from "@/constants/permission-keys";
@@ -55,7 +55,28 @@ export function PlanRouteGuard({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
 
-  if (!plan.entitlements || !plan.hasFeature(requiredFeature)) {
+  if (!plan.entitlements) {
+    return (
+      <div className="flex h-full min-h-[420px] flex-1 flex-col items-center justify-center bg-[#090a0d] px-6 text-center">
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-500/25 bg-amber-500/10 text-amber-300">
+          <AlertTriangle className="h-5 w-5" />
+        </div>
+        <p className="text-sm font-semibold text-white">Unable to verify plan access</p>
+        <p className="mt-1 max-w-md text-xs leading-5 text-slate-400">
+          We couldn&apos;t load your workspace&apos;s subscription entitlements right now. Please try again.
+        </p>
+        <button
+          type="button"
+          onClick={() => void plan.refresh()}
+          className="mt-4 cursor-pointer rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (!plan.hasFeature(requiredFeature)) {
     const featureName = PLAN_FEATURE_LABELS[requiredFeature] ?? "This feature";
     if (plan.isSuspendedLocked) {
       return (

@@ -2,7 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { LockKeyhole } from "lucide-react";
+import { AlertTriangle, LockKeyhole } from "lucide-react";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { ForbiddenState } from "@/components/auth/forbidden-state";
@@ -42,7 +42,27 @@ export function SettingsTabGuard({ tab, explicit, children }: SettingsTabGuardPr
   if (!allowed) return <ForbiddenState />;
   const requiredFeature = SETTINGS_TAB_FEATURES[tab];
   if (requiredFeature && plan.loading) return null;
-  if (requiredFeature && (!plan.entitlements || !plan.hasFeature(requiredFeature))) {
+  if (requiredFeature && !plan.entitlements) {
+    return (
+      <div className="flex min-h-[520px] flex-1 flex-col items-center justify-center bg-[#090a0d] px-6 text-center">
+        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-500/25 bg-amber-500/10 text-amber-300">
+          <AlertTriangle className="h-5 w-5" />
+        </div>
+        <p className="text-sm font-semibold text-white">Unable to verify plan access</p>
+        <p className="mt-1 max-w-md text-xs leading-5 text-slate-400">
+          We couldn&apos;t load your workspace&apos;s subscription entitlements right now. Please try again.
+        </p>
+        <button
+          type="button"
+          onClick={() => void plan.refresh()}
+          className="mt-4 cursor-pointer rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+  if (requiredFeature && !plan.hasFeature(requiredFeature)) {
     if (plan.isSuspendedLocked) {
       return (
         <div className="flex min-h-[520px] flex-1 flex-col items-center justify-center bg-[#090a0d] px-6 text-center">

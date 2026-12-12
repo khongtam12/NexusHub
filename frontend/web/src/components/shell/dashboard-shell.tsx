@@ -3,6 +3,8 @@ import Link from "next/link";
 import { DashboardFrame } from "./dashboard/dashboard-frame";
 import { DashboardSidebar } from "./dashboard/dashboard-sidebar";
 import { TenantLockBanner } from "./dashboard/tenant-lock-banner";
+import { SubscriptionStatusBanner } from "./dashboard/subscription-status-banner";
+import { SubscriptionAccessGate } from "./dashboard/subscription-access-gate";
 import { NexusHubMark } from "./marketing-shell";
 import { SystemAnnouncementBanner } from "@/components/common/system-announcement-banner";
 import { SystemAnnouncementBell } from "@/components/common/system-announcement-bell";
@@ -38,8 +40,11 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <SystemAnnouncementBanner />
           {/* <DashboardBanner /> */}
           <TenantLockBanner />
+          <SubscriptionStatusBanner />
           <KnowledgeOverQuotaBanner />
-          <DashboardFrame>{children}</DashboardFrame>
+          <DashboardFrame>
+            <SubscriptionAccessGate>{children}</SubscriptionAccessGate>
+          </DashboardFrame>
         </main>
       </div>
     </div>

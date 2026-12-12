@@ -18,6 +18,7 @@ import { useAgentAvailabilitySync } from "@/hooks/use-agent-availability-sync";
 import { workspaceService } from "@/services/workspace.service";
 import { useReportAccess } from "@/features/dashboard/reports/use-report-access";
 import { SystemAnnouncementBell } from "@/components/common/system-announcement-bell";
+import { isRouteBlockedBySubscription } from "./subscription-access-gate";
 
 type SidebarIcon = "home" | "inbox" | "grid" | "book" | "chart" | "send" | "users" | "gear" | "user";
 
@@ -199,7 +200,7 @@ export function DashboardSidebar() {
       try {
         const data = await workspaceService.getWorkspacesByUserId(cachedUser.id);
         if (cancelled) return;
-        if (data && data.length > 0) {
+        if (Array.isArray(data) && data.length > 0) {
           const list = data.map((ws) => ({ id: ws.id!, name: ws.name, status: ws.status }));
           setWorkspaces(list);
           localStorage.setItem("workspaces", JSON.stringify(list));
@@ -215,8 +216,8 @@ export function DashboardSidebar() {
 
           setActiveWorkspaceId(preferredId);
           localStorage.setItem("activeWorkspaceId", preferredId);
-        } else {
-          // No workspaces found in DB - clear storage & redirect to create first workspace
+        } else if (Array.isArray(data) && data.length === 0) {
+          // Confirmed 0 workspaces from backend - clear storage & redirect to create first workspace
           setWorkspaces([]);
           localStorage.removeItem("workspaces");
           localStorage.removeItem("activeWorkspaceId");
@@ -224,6 +225,22 @@ export function DashboardSidebar() {
         }
       } catch (err) {
         console.error("Failed to load workspaces from backend:", err);
+        if (cancelled) return;
+        const storedWorkspaces = localStorage.getItem("workspaces");
+        const storedActiveId = localStorage.getItem("activeWorkspaceId");
+        if (storedWorkspaces) {
+          try {
+            const parsed = JSON.parse(storedWorkspaces);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              setWorkspaces(parsed);
+            }
+          } catch {
+            // Ignore malformed storage
+          }
+        }
+        if (storedActiveId) {
+          setActiveWorkspaceId(storedActiveId);
+        }
       }
     };
 
@@ -275,6 +292,19 @@ export function DashboardSidebar() {
     authUser?.systemRole === "SUPER_ADMIN" ||
     authUser?.systemRole === "SYSTEM_ADMIN";
   const isPlanLocked = (href: string) => {
+    if (!plan.loading && (plan.isExpiredRecovery || plan.isSuspendedLocked)) {
+      if (
+        href !== "/dashboard" &&
+        isRouteBlockedBySubscription({
+          pathname: href,
+          isExpiredRecovery: plan.isExpiredRecovery,
+          isSuspendedLocked: plan.isSuspendedLocked,
+          canManageBilling,
+        })
+      ) {
+        return true;
+      }
+    }
     const req = planFeatureForRoute(href);
     if (!req || plan.loading || !plan.entitlements) return false;
     if (plan.isExpiredRecovery && req === "KNOWLEDGE_BASE" && isCleanupAdmin) {
@@ -383,19 +413,14 @@ export function DashboardSidebar() {
           <div className="mt-auto flex flex-col items-center gap-2">
             <SystemAnnouncementBell placement="rail" />
             {canSee("/dashboard/settings") && (
-              <Link
+              <SidebarRailIcon
                 href="/dashboard/settings"
+                icon="gear"
+                active={isRouteActive("/dashboard/settings")}
                 title="Settings"
-                aria-current={isRouteActive("/dashboard/settings") ? "page" : undefined}
-                className={[
-                  "flex h-10 w-10 items-center justify-center rounded-2xl transition",
-                  isRouteActive("/dashboard/settings")
-                    ? "bg-white/12 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
-                    : "text-slate-400 hover:bg-white/8 hover:text-white",
-                ].join(" ")}
-              >
-                <DashboardIcon name="gear" />
-              </Link>
+                planLocked={isPlanLocked("/dashboard/settings")}
+                canManageBilling={canManageBilling}
+              />
             )}
 
             {/* Profile button + popup */}
