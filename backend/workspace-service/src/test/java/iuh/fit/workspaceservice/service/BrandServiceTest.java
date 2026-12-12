@@ -206,4 +206,45 @@ class BrandServiceTest {
         verify(brandRepository).save(saved.capture());
         assertThat(saved.getValue().getName()).isEqualTo("Internal");
     }
+
+    @Test
+    void updateBrandAndSetDefaultAreBlockedWhenSubscriptionExpired() {
+        org.mockito.Mockito.doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "SUBSCRIPTION_EXPIRED"))
+                .when(planEntitlementGuard).requireActiveSubscription(org.mockito.ArgumentMatchers.eq(TENANT_ID), any());
+
+        assertStatus(() -> brandService.updateBrand(TENANT_ID, USER_ID, BRAND_ID, new BrandRequest("New", null)),
+                HttpStatus.FORBIDDEN);
+        assertStatus(() -> brandService.setDefaultBrand(TENANT_ID, USER_ID, BRAND_ID),
+                HttpStatus.FORBIDDEN);
+        verify(brandRepository, never()).saveAndFlush(any());
+        verify(brandRepository, never()).clearDefaultExcept(any(), any());
+    }
+
+    @Test
+    void archiveBrandAllowedDuringExpiredRecoveryAndBlockedWhenSuspended() {
+        Brand brand = Brand.builder().id(BRAND_ID).name("Secondary").defaultBrand(false).build();
+        existingBrand(brand);
+
+        BrandResponse archived = brandService.archiveBrand(TENANT_ID, USER_ID, BRAND_ID);
+        assertThat(archived.archived()).isTrue();
+        verify(planEntitlementGuard).requireCleanupOrActiveAccess(TENANT_ID);
+
+        org.mockito.Mockito.doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "SUBSCRIPTION_SUSPENDED"))
+                .when(planEntitlementGuard).requireCleanupOrActiveAccess(TENANT_ID);
+
+        assertStatus(() -> brandService.archiveBrand(TENANT_ID, USER_ID, BRAND_ID), HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void brandMutationsFailClosedWith503WhenGuardUnavailable() {
+        when(planEntitlementGuardProvider.getIfAvailable()).thenReturn(null);
+
+        assertStatus(() -> brandService.updateBrand(TENANT_ID, USER_ID, BRAND_ID, new BrandRequest("New", null)),
+                HttpStatus.SERVICE_UNAVAILABLE);
+        assertStatus(() -> brandService.setDefaultBrand(TENANT_ID, USER_ID, BRAND_ID),
+                HttpStatus.SERVICE_UNAVAILABLE);
+        assertStatus(() -> brandService.archiveBrand(TENANT_ID, USER_ID, BRAND_ID),
+                HttpStatus.SERVICE_UNAVAILABLE);
+        verify(brandRepository, never()).saveAndFlush(any());
+    }
 }

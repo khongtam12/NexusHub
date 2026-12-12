@@ -378,6 +378,7 @@ public class AuthorizationFilter implements WebFilter {
 
     private static boolean requiresTrustedRoleHeader(String path) {
         return path.startsWith("/api/v1/fin-ai")
+                || path.startsWith("/api/v1/knowledge")
                 || (path.startsWith("/api/v1/channels/") && path.contains("/widget-identity"));
     }
 

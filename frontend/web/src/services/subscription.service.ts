@@ -9,6 +9,11 @@ export type SubscriptionStatus =
   | "CANCELED"
   | "EXPIRED";
 
+export type SubscriptionAccessMode =
+  | "FULL"
+  | "EXPIRED_RECOVERY"
+  | "SUSPENDED_LOCKED";
+
 export interface PlanPrice {
   billingCycle: BillingCycle;
   currency: string;
@@ -89,6 +94,8 @@ export interface ResolvedQuota {
 export interface SubscriptionEntitlements {
   planCode: string;
   planVersion: number;
+  subscriptionStatus?: SubscriptionStatus;
+  accessMode?: SubscriptionAccessMode;
   features: Record<string, boolean>;
   quotas: Record<string, ResolvedQuota>;
 }

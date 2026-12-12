@@ -125,7 +125,7 @@ class SubscriptionServiceTest {
     void activeSamePlanAndCycleCanBeRenewedEarlyForTheNextPeriod() {
         TenantSubscription subscription = subscription("ADVANCED", 20, SubscriptionStatus.ACTIVE);
         subscription.setBillingCycle(BillingCycle.MONTHLY);
-        subscription.setCurrentPeriodEnd(LocalDateTime.of(2026, 12, 1, 0, 0));
+        subscription.setCurrentPeriodEnd(LocalDateTime.of(2027, 12, 1, 0, 0));
         stub(subscription, subscription.getCurrentPlanVersion());
 
         var preview = service.previewChange(TENANT_ID,
@@ -134,8 +134,8 @@ class SubscriptionServiceTest {
         assertThat(preview.action()).isEqualTo("RENEW_EARLY");
         assertThat(preview.checkoutRequired()).isTrue();
         assertThat(preview.effectiveImmediately()).isFalse();
-        assertThat(preview.warnings()).anyMatch(value -> value.contains("2026-12-01T00:00"));
-        assertThat(preview.warnings()).anyMatch(value -> value.contains("2027-01-01T00:00"));
+        assertThat(preview.warnings()).anyMatch(value -> value.contains("2027-12-01T00:00"));
+        assertThat(preview.warnings()).anyMatch(value -> value.contains("2028-01-01T00:00"));
     }
 
     @Test

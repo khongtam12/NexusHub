@@ -24,6 +24,7 @@ public class PlanEntitlementGuard {
 
     public void requireFeature(String tenantId, String featureKey) {
         WorkspaceEntitlements entitlements = resolve(tenantId);
+        requireActiveAccess(entitlements, featureKey);
         if (entitlements.features() == null
                 || !Boolean.TRUE.equals(entitlements.features().get(featureKey))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
@@ -32,8 +33,28 @@ public class PlanEntitlementGuard {
         }
     }
 
+    public boolean checkCleanupRouteAccess(String tenantId) {
+        WorkspaceEntitlements entitlements = resolve(tenantId);
+        String mode = entitlements.effectiveAccessMode();
+        if ("SUSPENDED_LOCKED".equalsIgnoreCase(mode)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "SUBSCRIPTION_SUSPENDED: Workspace subscription is suspended. Contact support.");
+        }
+        if ("EXPIRED_RECOVERY".equalsIgnoreCase(mode)) {
+            return true;
+        }
+        if (entitlements.features() == null
+                || !Boolean.TRUE.equals(entitlements.features().get("KNOWLEDGE_BASE"))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "PLAN_UPGRADE_REQUIRED: KNOWLEDGE_BASE is not included in plan "
+                            + entitlements.planCode());
+        }
+        return false;
+    }
+
     public void requireQuotaCapacity(String tenantId, String quotaKey, long currentUsage, long requestedUsage) {
         WorkspaceEntitlements entitlements = resolve(tenantId);
+        requireActiveAccess(entitlements, quotaKey);
         WorkspaceEntitlements.QuotaValue quota = entitlements.quotas() == null
                 ? null
                 : entitlements.quotas().get(quotaKey);
@@ -90,6 +111,20 @@ public class PlanEntitlementGuard {
 
     public void invalidate(String tenantId) {
         cache.invalidate(tenantId);
+    }
+
+    private void requireActiveAccess(WorkspaceEntitlements entitlements, String entitlementKey) {
+        String mode = entitlements.effectiveAccessMode();
+        if ("SUSPENDED_LOCKED".equalsIgnoreCase(mode)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "SUBSCRIPTION_SUSPENDED: Workspace subscription is suspended. Contact support."
+                            + " [entitlement=" + entitlementKey + "]");
+        }
+        if ("EXPIRED_RECOVERY".equalsIgnoreCase(mode)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "SUBSCRIPTION_EXPIRED: Your subscription has expired. Renew or clean up resources to reactivate."
+                            + " [entitlement=" + entitlementKey + "]");
+        }
     }
 
     private ResponseStatusException unavailable(String reason) {

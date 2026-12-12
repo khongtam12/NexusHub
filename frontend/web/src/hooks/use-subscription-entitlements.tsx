@@ -12,6 +12,7 @@ import {
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import {
   subscriptionService,
+  type SubscriptionAccessMode,
   type SubscriptionEntitlements,
   type SubscriptionOverview,
   type SubscriptionPlan,
@@ -20,6 +21,9 @@ import {
 interface SubscriptionEntitlementsContextValue {
   overview: SubscriptionOverview | null;
   entitlements: SubscriptionEntitlements | null;
+  accessMode: SubscriptionAccessMode;
+  isExpiredRecovery: boolean;
+  isSuspendedLocked: boolean;
   plans: SubscriptionPlan[];
   loading: boolean;
   error: string | null;
@@ -71,25 +75,31 @@ export function SubscriptionEntitlementsProvider({ children }: { children: React
     return () => window.clearTimeout(timer);
   }, [refresh]);
 
-  const value = useMemo<SubscriptionEntitlementsContextValue>(() => ({
-    overview,
-    entitlements,
-    plans,
-    loading,
-    error,
-    hasFeature: (featureKey) => Boolean(entitlements?.features?.[featureKey]),
-    quotaLimit: (quotaKey) => {
-      const quota = entitlements?.quotas?.[quotaKey];
-      if (!quota || quota.unlimited) return null;
-      return quota.limit;
-    },
-    canAddWithinQuota: (quotaKey, currentUsage) => {
-      const quota = entitlements?.quotas?.[quotaKey];
-      if (!quota) return false;
-      return quota.unlimited || quota.limit == null || currentUsage < quota.limit;
-    },
-    refresh,
-  }), [entitlements, error, loading, overview, plans, refresh]);
+  const value = useMemo<SubscriptionEntitlementsContextValue>(() => {
+    const accessMode: SubscriptionAccessMode = entitlements?.accessMode ?? "FULL";
+    return {
+      overview,
+      entitlements,
+      accessMode,
+      isExpiredRecovery: accessMode === "EXPIRED_RECOVERY",
+      isSuspendedLocked: accessMode === "SUSPENDED_LOCKED",
+      plans,
+      loading,
+      error,
+      hasFeature: (featureKey) => Boolean(entitlements?.features?.[featureKey]),
+      quotaLimit: (quotaKey) => {
+        const quota = entitlements?.quotas?.[quotaKey];
+        if (!quota || quota.unlimited) return null;
+        return quota.limit;
+      },
+      canAddWithinQuota: (quotaKey, currentUsage) => {
+        const quota = entitlements?.quotas?.[quotaKey];
+        if (!quota) return false;
+        return quota.unlimited || quota.limit == null || currentUsage < quota.limit;
+      },
+      refresh,
+    };
+  }, [entitlements, error, loading, overview, plans, refresh]);
 
   return (
     <SubscriptionEntitlementsContext.Provider value={value}>

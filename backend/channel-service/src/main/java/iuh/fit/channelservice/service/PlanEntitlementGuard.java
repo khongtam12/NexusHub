@@ -27,6 +27,7 @@ public class PlanEntitlementGuard {
 
     public void requireQuotaCapacity(String tenantId, String quotaKey, long currentUsage) {
         WorkspaceEntitlementsResponse entitlements = resolve(tenantId);
+        requireActiveAccess(entitlements, quotaKey);
         WorkspaceEntitlementsResponse.QuotaValue quota = entitlements.quotas() == null
                 ? null : entitlements.quotas().get(quotaKey);
         if (quota == null) {
@@ -36,6 +37,20 @@ public class PlanEntitlementGuard {
             throw new PlanEntitlementException(HttpStatus.FORBIDDEN,
                     "PLAN_UPGRADE_REQUIRED: " + quotaKey + " limit " + quota.limit()
                             + " reached for plan " + entitlements.planCode());
+        }
+    }
+
+    private void requireActiveAccess(WorkspaceEntitlementsResponse entitlements, String entitlementKey) {
+        String mode = entitlements.effectiveAccessMode();
+        if ("SUSPENDED_LOCKED".equalsIgnoreCase(mode)) {
+            throw new PlanEntitlementException(HttpStatus.FORBIDDEN,
+                    "SUBSCRIPTION_SUSPENDED: Workspace subscription is suspended. Contact support."
+                            + " [entitlement=" + entitlementKey + "]");
+        }
+        if ("EXPIRED_RECOVERY".equalsIgnoreCase(mode)) {
+            throw new PlanEntitlementException(HttpStatus.FORBIDDEN,
+                    "SUBSCRIPTION_EXPIRED: Your subscription has expired. Renew or clean up resources to reactivate."
+                            + " [entitlement=" + entitlementKey + "]");
         }
     }
 

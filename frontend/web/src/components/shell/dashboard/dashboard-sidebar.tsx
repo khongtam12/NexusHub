@@ -17,7 +17,6 @@ import { useAgentAvailabilityStore } from "@/stores/agent-availability-store";
 import { useAgentAvailabilitySync } from "@/hooks/use-agent-availability-sync";
 import { workspaceService } from "@/services/workspace.service";
 import { useReportAccess } from "@/features/dashboard/reports/use-report-access";
-import { useSetupChecklist } from "@/features/dashboard/home/use-setup-checklist";
 import { SystemAnnouncementBell } from "@/components/common/system-announcement-bell";
 
 type SidebarIcon = "home" | "inbox" | "grid" | "book" | "chart" | "send" | "users" | "gear" | "user";
@@ -264,15 +263,24 @@ export function DashboardSidebar() {
 
   // Ẩn mục điều hướng mà role hiện tại không được vào; khi auth chưa khởi tạo chỉ hiện Home để không lóe tab bị chặn
   const authInitialized = useAuthStore((state) => state.initialized);
+  const authUser = useAuthStore((state) => state.user);
   const { can, canAccessRoute } = usePermissions();
   const canManageBilling = can(PERMISSIONS.settings.billing);
   const plan = useSubscriptionEntitlements();
-  const setup = useSetupChecklist();
   const canSee = (href: string) =>
     authInitialized ? canAccessRoute(href) : href === "/dashboard";
+  const isCleanupAdmin =
+    authUser?.tenantRole === "OWNER" ||
+    authUser?.tenantRole === "ADMIN" ||
+    authUser?.systemRole === "SUPER_ADMIN" ||
+    authUser?.systemRole === "SYSTEM_ADMIN";
   const isPlanLocked = (href: string) => {
     const req = planFeatureForRoute(href);
-    return Boolean(req && !plan.loading && plan.entitlements && !plan.hasFeature(req));
+    if (!req || plan.loading || !plan.entitlements) return false;
+    if (plan.isExpiredRecovery && req === "KNOWLEDGE_BASE" && isCleanupAdmin) {
+      return false;
+    }
+    return !plan.hasFeature(req);
   };
 
   // Clean timeouts on unmount
@@ -636,24 +644,6 @@ export function DashboardSidebar() {
               )}
             </div>
           </div>
-
-          {setup.visible && setup.ready && !setup.allDone && (
-          <button
-            type="button"
-            onClick={() => router.push("/dashboard")}
-            className="mt-3 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-left text-xs text-slate-200 transition hover:bg-white/10"
-          >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/8 text-xs text-white">
-              ○
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate font-semibold text-white">Get set up</span>
-              <span className="block text-[11px] text-slate-400">
-                {setup.completedCount} / {setup.total} complete
-              </span>
-            </span>
-          </button>
-          )}
 
           {/* Workspace Links group */}
           <div className="mt-3 flex-1 space-y-0.5 overflow-y-auto no-scrollbar">

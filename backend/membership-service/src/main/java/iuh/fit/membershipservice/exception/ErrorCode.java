@@ -21,6 +21,8 @@ public enum ErrorCode {
     LAST_OWNER(409, "A workspace must keep at least one active owner"),
     MEMBER_NOT_ELIGIBLE(400, "Only active full seat teammates can become owners"),
     AGENT_LIMIT_REACHED(409, "This workspace has reached the active teammate limit for its plan"),
+    SUBSCRIPTION_EXPIRED(403, "Your subscription has expired. Renew before adding teammates."),
+    SUBSCRIPTION_SUSPENDED(403, "Workspace subscription is suspended. Contact support."),
     PLAN_ENTITLEMENTS_UNAVAILABLE(503, "The workspace plan limit is temporarily unavailable");
 
     private final int code;

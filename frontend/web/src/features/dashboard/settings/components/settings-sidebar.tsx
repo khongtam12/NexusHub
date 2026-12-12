@@ -12,7 +12,6 @@ import {
   type SettingsNavGroup,
 } from "../settings-nav";
 import { SettingsIcon } from "./ui/settings-icon";
-import { useSetupChecklist } from "../../home/use-setup-checklist";
 import { LockKeyhole } from "lucide-react";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
 import { SETTINGS_TAB_FEATURES } from "@/constants/plan-features";
@@ -47,10 +46,6 @@ export function SettingsSidebar() {
       [groupName]: !prev[groupName],
     }));
   };
-
-  const [setupExpanded, setSetupExpanded] = useState(false);
-  const setup = useSetupChecklist();
-  const progressPercent = Math.round((setup.completedCount / setup.total) * 100);
 
   return (
     <div className="flex h-full w-[260px] shrink-0 flex-col border-r border-[#1e202c]/80 bg-[#0d0e12] select-none">
@@ -182,114 +177,6 @@ export function SettingsSidebar() {
         })
         )}
       </div>
-
-      {setup.visible && setup.ready && !setup.allDone && (
-      <div className="p-4 border-t border-[#1e202c]/50 bg-[#0d0e12]">
-        <div
-          onClick={() => setSetupExpanded((e) => !e)}
-          className={[
-            "group/setup rounded-2xl border border-white/5 bg-[#14151b] p-3.5 cursor-pointer transition-all duration-200 hover:bg-white/5 select-none",
-            setupExpanded ? "ring-1 ring-white/10 shadow-lg" : "",
-          ].join(" ")}
-        >
-          {/* Card Header */}
-          <div className="flex items-center gap-3">
-            {/* Live Progress Ring */}
-            <div className="relative flex h-8 w-8 shrink-0 items-center justify-center">
-              <svg className="absolute h-full w-full -rotate-95">
-                <circle
-                  cx="16"
-                  cy="16"
-                  r="13"
-                  className="stroke-slate-800"
-                  strokeWidth="2.5"
-                  fill="transparent"
-                />
-                <circle
-                  cx="16"
-                  cy="16"
-                  r="13"
-                  className="stroke-orange-500 transition-all duration-500"
-                  strokeWidth="2.5"
-                  fill="transparent"
-                  strokeDasharray={81.68}
-                  strokeDashoffset={81.68 - (81.68 * progressPercent) / 100}
-                />
-              </svg>
-              <span className="text-[10px] font-bold text-slate-300">
-                {setup.completedCount}/{setup.total}
-              </span>
-            </div>
-
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-1">
-                <span className="block text-[13px] font-bold text-white leading-none">Get set up</span>
-                <span className="text-slate-500 group-hover/setup:text-white transition">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className={[
-                      "h-3.5 w-3.5 transition-transform duration-200",
-                      setupExpanded ? "rotate-180" : "rotate-0",
-                    ].join(" ")}
-                  >
-                    <polyline points="18 15 12 9 6 15" />
-                  </svg>
-                </span>
-              </div>
-              <span className="mt-1 block truncate text-xs text-slate-400">
-                {setup.steps.find((step) => !step.completed)?.title}
-              </span>
-            </div>
-          </div>
-
-          {/* Checklist Items Accordion */}
-          <div
-            className={[
-              "overflow-hidden transition-all duration-300 ease-in-out space-y-2",
-              setupExpanded ? "mt-3.5 max-h-[250px] opacity-100" : "max-h-0 opacity-0",
-            ].join(" ")}
-          >
-            <div className="h-px bg-white/5 my-2" />
-            {setup.steps.map((step) => (
-              <Link
-                key={step.id}
-                href={step.href}
-                onClick={(e) => e.stopPropagation()}
-                className="flex items-center gap-3 px-1 py-0.5 rounded hover:bg-white/5 transition"
-              >
-                <div
-                  className={[
-                    "flex h-4 w-4 shrink-0 items-center justify-center rounded border transition",
-                    step.completed
-                      ? "border-orange-500 bg-orange-500 text-white"
-                      : "border-slate-700 bg-[#0d0e12] text-transparent hover:border-slate-600",
-                  ].join(" ")}
-                >
-                  {step.completed && (
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="4" className="h-2.5 w-2.5">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  )}
-                </div>
-                <span
-                  className={[
-                    "text-xs leading-none transition-all",
-                    step.completed ? "text-slate-500 line-through" : "text-slate-300",
-                  ].join(" ")}
-                >
-                  {step.title}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </div>
-      )}
     </div>
   );
 }

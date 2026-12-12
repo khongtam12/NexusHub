@@ -410,8 +410,12 @@ public class SubscriptionService {
                 change.getStatus(), change.getEffectiveAt(), change.getRequestedByUserId(), change.getRequestedAt());
     }
 
-    private TenantSubscription normalizeLifecycle(TenantSubscription subscription) {
-        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+    @Transactional
+    public boolean expireIfOverdue(String tenantId, LocalDateTime now) {
+        TenantSubscription subscription = subscriptionRepository.findByTenantIdForUpdate(tenantId).orElse(null);
+        if (subscription == null) {
+            return false;
+        }
         if (subscription.getStatus() == SubscriptionStatus.TRIAL
                 && subscription.getTrialEndsAt() != null
                 && !subscription.getTrialEndsAt().isAfter(now)) {
@@ -419,7 +423,119 @@ public class SubscriptionService {
             if (subscription.getTrialConsumedAt() == null) {
                 subscription.setTrialConsumedAt(subscription.getTrialEndsAt());
             }
-            return subscriptionRepository.save(subscription);
+            subscriptionRepository.save(subscription);
+            publishEntitlementChanged(tenantId);
+            return true;
+        }
+        if (subscription.getStatus() == SubscriptionStatus.PAST_DUE
+                && (subscription.getCurrentPeriodEnd() == null
+                        || !subscription.getCurrentPeriodEnd()
+                                .plusDays(EntitlementService.PAST_DUE_GRACE_DAYS)
+                                .isAfter(now))) {
+            subscription.setStatus(SubscriptionStatus.EXPIRED);
+            subscription.setCancelAtPeriodEnd(false);
+            subscription.setScheduledPlanVersion(null);
+            subscriptionRepository.save(subscription);
+            publishEntitlementChanged(tenantId);
+            return true;
+        }
+        if ((subscription.getStatus() == SubscriptionStatus.ACTIVE
+                || subscription.getStatus() == SubscriptionStatus.CANCELED)
+                && subscription.getCurrentPeriodEnd() != null
+                && !subscription.getCurrentPeriodEnd().isAfter(now)
+                && !hasDueScheduledChange(tenantId, now)) {
+            subscription.setStatus(SubscriptionStatus.EXPIRED);
+            subscription.setCancelAtPeriodEnd(false);
+            subscription.setScheduledPlanVersion(null);
+            subscriptionRepository.save(subscription);
+            publishEntitlementChanged(tenantId);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean hasDueScheduledChange(String tenantId, LocalDateTime now) {
+        return findScheduledChange(tenantId)
+                .map(change -> EntitlementService.isScheduledChangeDue(change, now))
+                .orElse(false);
+    }
+
+    private TenantSubscription normalizeLifecycle(TenantSubscription subscription) {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        boolean overdueTrial = subscription.getStatus() == SubscriptionStatus.TRIAL
+                && subscription.getTrialEndsAt() != null
+                && !subscription.getTrialEndsAt().isAfter(now);
+        boolean overduePastDue = subscription.getStatus() == SubscriptionStatus.PAST_DUE
+                && (subscription.getCurrentPeriodEnd() == null
+                        || !subscription.getCurrentPeriodEnd()
+                                .plusDays(EntitlementService.PAST_DUE_GRACE_DAYS)
+                                .isAfter(now));
+        boolean overduePaid = (subscription.getStatus() == SubscriptionStatus.ACTIVE
+                || subscription.getStatus() == SubscriptionStatus.CANCELED)
+                && subscription.getCurrentPeriodEnd() != null
+                && !subscription.getCurrentPeriodEnd().isAfter(now)
+                && subscription.getTenant() != null
+                && !hasDueScheduledChange(subscription.getTenant().getId(), now);
+
+        if (!overdueTrial && !overduePastDue && !overduePaid) {
+            return subscription;
+        }
+
+        // Re-acquire with pessimistic lock when transitioning to EXPIRED so concurrent
+        // getOverview + getEntitlements requests do not collide on @Version.
+        String tenantId = subscription.getTenant() != null ? subscription.getTenant().getId() : null;
+        if (tenantId != null) {
+            TenantSubscription locked = subscriptionRepository.findByTenantIdForUpdate(tenantId).orElse(null);
+            if (locked != null) {
+                subscription = locked;
+                if (subscription.getStatus() == SubscriptionStatus.EXPIRED) {
+                    return subscription;
+                }
+            }
+        }
+
+        if (subscription.getStatus() == SubscriptionStatus.TRIAL
+                && subscription.getTrialEndsAt() != null
+                && !subscription.getTrialEndsAt().isAfter(now)) {
+            subscription.setStatus(SubscriptionStatus.EXPIRED);
+            if (subscription.getTrialConsumedAt() == null) {
+                subscription.setTrialConsumedAt(subscription.getTrialEndsAt());
+            }
+            TenantSubscription saved = subscriptionRepository.save(subscription);
+            TenantSubscription result = saved != null ? saved : subscription;
+            if (result.getTenant() != null && result.getTenant().getId() != null) {
+                publishEntitlementChanged(result.getTenant().getId());
+            }
+            return result;
+        }
+        if (subscription.getStatus() == SubscriptionStatus.PAST_DUE
+                && (subscription.getCurrentPeriodEnd() == null
+                        || !subscription.getCurrentPeriodEnd()
+                                .plusDays(EntitlementService.PAST_DUE_GRACE_DAYS)
+                                .isAfter(now))) {
+            subscription.setStatus(SubscriptionStatus.EXPIRED);
+            subscription.setCancelAtPeriodEnd(false);
+            subscription.setScheduledPlanVersion(null);
+            TenantSubscription saved = subscriptionRepository.save(subscription);
+            TenantSubscription result = saved != null ? saved : subscription;
+            if (result.getTenant() != null && result.getTenant().getId() != null) {
+                publishEntitlementChanged(result.getTenant().getId());
+            }
+            return result;
+        }
+        if ((subscription.getStatus() == SubscriptionStatus.ACTIVE
+                || subscription.getStatus() == SubscriptionStatus.CANCELED)
+                && subscription.getCurrentPeriodEnd() != null
+                && !subscription.getCurrentPeriodEnd().isAfter(now)
+                && subscription.getTenant() != null
+                && !hasDueScheduledChange(subscription.getTenant().getId(), now)) {
+            subscription.setStatus(SubscriptionStatus.EXPIRED);
+            subscription.setCancelAtPeriodEnd(false);
+            subscription.setScheduledPlanVersion(null);
+            TenantSubscription saved = subscriptionRepository.save(subscription);
+            TenantSubscription result = saved != null ? saved : subscription;
+            publishEntitlementChanged(result.getTenant().getId());
+            return result;
         }
         return subscription;
     }

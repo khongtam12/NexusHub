@@ -31,8 +31,12 @@ export interface FinAiDeploymentSettings {
 }
 
 export const finAiDeploymentService = {
-  async get(): Promise<FinAiDeploymentSettings> {
-    return (await apiClient.get<FinAiDeploymentSettings>("/fin-ai/deployment")).data;
+  async get(options?: { suppressPlanUpgrade?: boolean }): Promise<FinAiDeploymentSettings> {
+    return (
+      await apiClient.get<FinAiDeploymentSettings>("/fin-ai/deployment", {
+        suppressPlanUpgrade: options?.suppressPlanUpgrade,
+      } as Record<string, unknown>)
+    ).data;
   },
 
   async listChannels(): Promise<FinAiDeploymentChannel[]> {
