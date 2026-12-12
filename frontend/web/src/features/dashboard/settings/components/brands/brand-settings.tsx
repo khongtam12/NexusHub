@@ -25,12 +25,22 @@ interface BrandFormValues {
   name: string;
 }
 
-function brandActionError(error: unknown, fallback: string) {
+function brandActionError(error: unknown, fallback: string): string | null {
   if (!(error instanceof ApiError)) return fallback;
   if (error.code === "BRAND_NAME_ALREADY_EXISTS")
     return "A brand with this name already exists.";
   if (error.code === "PLAN_UPGRADE_REQUIRED")
     return "Your current plan does not allow this brand action.";
+  if (
+    error.status === 403 &&
+    (error.code === "SUBSCRIPTION_EXPIRED" ||
+      error.code === "SUBSCRIPTION_SUSPENDED" ||
+      error.message?.toLowerCase().includes("subscription has expired") ||
+      error.message?.toLowerCase().includes("subscription is suspended"))
+  ) {
+    // api.ts already displays the exact subscription error toast for 403 responses.
+    return null;
+  }
   if (error.status === 403)
     return "You don't have permission to perform this brand action.";
   return fallback;
@@ -71,7 +81,8 @@ function BrandModal({
       onSaved();
     } catch (err) {
       console.error("Failed to save brand", err);
-      toast.error(brandActionError(err, "Failed to save brand."));
+      const msg = brandActionError(err, "Failed to save brand.");
+      if (msg) toast.error(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -258,7 +269,8 @@ function BrandSettingsContent({ tenantId }: { tenantId: string }) {
       reload();
     } catch (err) {
       console.error("Brand action failed", err);
-      toast.error(brandActionError(err, "Brand action failed."));
+      const msg = brandActionError(err, "Brand action failed.");
+      if (msg) toast.error(msg);
     }
   };
 

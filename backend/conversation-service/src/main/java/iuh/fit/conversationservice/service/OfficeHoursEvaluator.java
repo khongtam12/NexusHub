@@ -2,6 +2,7 @@ package iuh.fit.conversationservice.service;
 
 import iuh.fit.conversationservice.model.TeamInbox;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.*;
@@ -21,12 +22,29 @@ public class OfficeHoursEvaluator {
 
     private static final Set<String> VALID_DAYS = Set.of("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN");
 
+    private final PlanEntitlementGuard planEntitlementGuard;
+
+    public OfficeHoursEvaluator() {
+        this(null);
+    }
+
+    @Autowired
+    public OfficeHoursEvaluator(PlanEntitlementGuard planEntitlementGuard) {
+        this.planEntitlementGuard = planEntitlementGuard;
+    }
+
     public boolean isOutsideOfficeHours(TeamInbox inbox, Instant receivedAt) {
         if (inbox == null) {
             return false;
         }
 
         if (!inbox.isOfficeHoursEnabled()) {
+            return false;
+        }
+
+        if (planEntitlementGuard != null
+                && inbox.getTenantId() != null
+                && !planEntitlementGuard.hasFeature(inbox.getTenantId(), "OFFICE_HOURS")) {
             return false;
         }
 

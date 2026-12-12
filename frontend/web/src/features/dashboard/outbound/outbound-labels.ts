@@ -14,6 +14,7 @@ export const CHANNEL_LABELS: Record<CampaignChannel, string> = {
 export const STATUS_LABELS: Record<CampaignStatus, string> = {
   DRAFT: "Draft",
   SCHEDULED: "Scheduled",
+  PAUSED: "Paused",
   SENDING: "Sending",
   SENT: "Sent",
   CANCELLED: "Cancelled",
@@ -23,6 +24,7 @@ export const STATUS_LABELS: Record<CampaignStatus, string> = {
 export const STATUS_COLORS: Record<CampaignStatus, string> = {
   DRAFT: "default",
   SCHEDULED: "blue",
+  PAUSED: "orange",
   SENDING: "processing",
   SENT: "green",
   CANCELLED: "default",

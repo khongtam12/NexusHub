@@ -1,6 +1,7 @@
 package iuh.fit.knowledgeservice.controller;
 
 import iuh.fit.knowledgeservice.dto.response.ContentCountResponse;
+import iuh.fit.knowledgeservice.dto.response.KnowledgeQuotaStatusResponse;
 import iuh.fit.knowledgeservice.dto.response.StorageUsageResponse;
 import iuh.fit.knowledgeservice.service.KnowledgeContentStatsService;
 import iuh.fit.knowledgeservice.service.KnowledgeSourceService;
@@ -33,5 +34,10 @@ public class KnowledgeStatsController {
     public ResponseEntity<StorageUsageResponse> storageUsage(@RequestHeader("X-Tenant-Id") String tenantId) {
         sourceService.reconcilePdfSourceSizesSafely(tenantId);
         return ResponseEntity.ok(statsService.storageUsage(tenantId));
+    }
+
+    @GetMapping("/quota-status")
+    public ResponseEntity<KnowledgeQuotaStatusResponse> quotaStatus(@RequestHeader("X-Tenant-Id") String tenantId) {
+        return ResponseEntity.ok(statsService.quotaStatus(tenantId));
     }
 }

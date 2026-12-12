@@ -192,7 +192,9 @@ public class OutboundCampaignService {
     @Transactional
     public CampaignResponse cancel(String tenantId, String id) {
         OutboundCampaign campaign = require(tenantId, id);
-        if (campaign.getStatus() != CampaignStatus.SCHEDULED && campaign.getStatus() != CampaignStatus.SENDING) {
+        if (campaign.getStatus() != CampaignStatus.SCHEDULED
+                && campaign.getStatus() != CampaignStatus.PAUSED
+                && campaign.getStatus() != CampaignStatus.SENDING) {
             throw new AppException(ErrorCode.CAMPAIGN_NOT_CANCELLABLE);
         }
         Instant now = clock.instant();
@@ -206,7 +208,7 @@ public class OutboundCampaignService {
     @Transactional
     public CampaignResponse unschedule(String tenantId, String id) {
         OutboundCampaign campaign = require(tenantId, id);
-        if (campaign.getStatus() != CampaignStatus.SCHEDULED) {
+        if (campaign.getStatus() != CampaignStatus.SCHEDULED && campaign.getStatus() != CampaignStatus.PAUSED) {
             throw new AppException(ErrorCode.CAMPAIGN_NOT_UNSCHEDULABLE);
         }
         campaign.setStatus(CampaignStatus.DRAFT);
@@ -297,7 +299,7 @@ public class OutboundCampaignService {
 
     private OutboundCampaign requireDraft(String tenantId, String id) {
         OutboundCampaign campaign = require(tenantId, id);
-        if (campaign.getStatus() != CampaignStatus.DRAFT) {
+        if (campaign.getStatus() != CampaignStatus.DRAFT && campaign.getStatus() != CampaignStatus.PAUSED) {
             throw new AppException(ErrorCode.CAMPAIGN_NOT_EDITABLE);
         }
         return campaign;

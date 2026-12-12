@@ -24,6 +24,15 @@ public class PlanEntitlementGuard {
 
     public void requireContactManagement(String tenantId) {
         WorkspaceEntitlements entitlements = resolve(tenantId);
+        String mode = entitlements.effectiveAccessMode();
+        if ("SUSPENDED_LOCKED".equalsIgnoreCase(mode)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "SUBSCRIPTION_SUSPENDED: Workspace subscription is suspended. Contact support.");
+        }
+        if ("EXPIRED_RECOVERY".equalsIgnoreCase(mode)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "SUBSCRIPTION_EXPIRED: Your subscription has expired. Renew to restore access.");
+        }
         if (entitlements.features() == null
                 || !Boolean.TRUE.equals(entitlements.features().get("CONTACT_MANAGEMENT"))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,

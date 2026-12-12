@@ -15,6 +15,7 @@ import {
 import { knowledgeCopilotService, type CopilotCitation } from "@/services/knowledge-copilot.service";
 import { toast } from "@/components/ui/toast";
 import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
+import { useKnowledgeQuotaStatus } from "@/hooks/use-knowledge-quota-status";
 import { KnowledgeMediaGallery, type KnowledgeMediaItem } from "@/components/media/knowledge-media-gallery";
 
 interface CopilotMessage {
@@ -218,6 +219,7 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
   conversationId?: string; assigneeName: (id: string) => string | undefined;
 }) {
   const timezone = useWorkspaceTimezone();
+  const { isOverQuota: knowledgeOverQuota } = useKnowledgeQuotaStatus();
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
   const [query, setQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -234,7 +236,7 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
 
   const handleSend = async (questionText?: string) => {
     const textToSend = (questionText || query).trim();
-    if (!textToSend || isLoading) return;
+    if (!textToSend || isLoading || knowledgeOverQuota) return;
 
     const agentMessageId = `agent-${Date.now()}`;
     const newAgentMessage: CopilotMessage = {
@@ -362,8 +364,9 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
                 <button
                   key={idx}
                   type="button"
+                  disabled={knowledgeOverQuota}
                   onClick={() => handleSend(prompt)}
-                  className="w-full text-left p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] border border-white/5 transition text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                  className="w-full text-left p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] border border-white/5 transition text-[11px] text-slate-300 hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   💡 {prompt}
                 </button>
@@ -394,6 +397,11 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
 
       {/* Input box */}
       <div className="pt-2 border-t border-white/[0.06]">
+        {knowledgeOverQuota && (
+          <div className="mb-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[10.5px] leading-4 text-amber-200">
+            Copilot is paused while knowledge storage is over your plan limit. Free up space in Knowledge Sources to resume.
+          </div>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -405,13 +413,17 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ask Copilot from knowledge base..."
-            disabled={isLoading}
-            className="w-full rounded-lg bg-white/[0.04] border border-white/10 px-3 py-2 pr-9 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-sky-500/50 transition disabled:opacity-50"
+            placeholder={
+              knowledgeOverQuota
+                ? "Copilot paused — free up knowledge storage..."
+                : "Ask Copilot from knowledge base..."
+            }
+            disabled={isLoading || knowledgeOverQuota}
+            className="w-full rounded-lg bg-white/[0.04] border border-white/10 px-3 py-2 pr-9 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-sky-500/50 transition disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <button
             type="submit"
-            disabled={!query.trim() || isLoading}
+            disabled={!query.trim() || isLoading || knowledgeOverQuota}
             className="absolute right-1.5 p-1 rounded-md text-slate-400 hover:text-sky-400 transition disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
             title="Ask Copilot"
           >

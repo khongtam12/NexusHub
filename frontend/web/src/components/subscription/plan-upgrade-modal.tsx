@@ -90,7 +90,7 @@ export function PlanUpgradeModal({
 }: PlanUpgradeModalProps) {
   const tenantId = useActiveWorkspace();
   const tenantRole = useAuthStore((state) => state.user?.tenantRole);
-  const { overview, plans, loading, refresh } = useSubscriptionEntitlements();
+  const { overview, plans, loading, refresh, isExpiredRecovery } = useSubscriptionEntitlements();
   const [selectedCycle, setSelectedCycle] = useState<BillingCycle | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan | null>(
     null,
@@ -448,14 +448,38 @@ export function PlanUpgradeModal({
                     id="upgrade-plan-title"
                     className="text-sm font-semibold text-white"
                   >
-                    Unlock {featureName}
+                    {isExpiredRecovery
+                      ? `Subscription expired — Renew to access ${featureName}`
+                      : featureKey.startsWith("MAX_")
+                        ? `Plan limit reached — ${featureName}`
+                        : `Unlock ${featureName}`}
                   </h2>
                   <p className="text-xs text-slate-400">
-                    Not included in your current plan (
-                    <span className="font-medium text-slate-200">
-                      {overview?.planName ?? "Essential"}
-                    </span>
-                    ). Select an upgraded plan to review and pay.
+                    {isExpiredRecovery ? (
+                      <>
+                        Your{" "}
+                        <span className="font-medium text-slate-200">
+                          {overview?.planName ?? "current"}
+                        </span>{" "}
+                        subscription has expired. Renew or select a plan below to restore access.
+                      </>
+                    ) : featureKey.startsWith("MAX_") ? (
+                      <>
+                        Your workspace has reached the{" "}
+                        <span className="font-medium text-slate-200">
+                          {featureName}
+                        </span>{" "}
+                        limit for your current or scheduled plan. Free up resources or select a higher plan below.
+                      </>
+                    ) : (
+                      <>
+                        Not included in your current plan (
+                        <span className="font-medium text-slate-200">
+                          {overview?.planName ?? "Essential"}
+                        </span>
+                        ). Select an upgraded plan to review and pay.
+                      </>
+                    )}
                   </p>
                 </>
               )}

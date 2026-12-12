@@ -6,8 +6,8 @@ import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.mapper.SlaMapper;
 import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.*;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,24 +16,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Luật chạy/dừng đồng hồ SLA (docs/slas-plan.md, mục 3.2):
- * <ul>
- *   <li>Lần đầu hội thoại cần người xử lý: gắn policy theo team inbox (hoặc mặc định), bắt đầu FRT và TTR.</li>
- *   <li>Agent gửi tin (không tính bot, hệ thống, ghi chú nội bộ): FRT/NRT đang mở hoàn thành.</li>
- *   <li>Khách nhắn khi agent đã từng trả lời và không còn FRT/NRT mở: bắt đầu NRT.</li>
- *   <li>Resolved: TTR đạt, FRT/NRT chưa xong bị huỷ.</li>
- *   <li>Mở lại (vào trạng thái cần người xử lý khi không còn TTR mở): bắt đầu TTR mới.</li>
- *   <li>Chuyển team inbox: giữ nguyên.</li>
- * </ul>
- * Mọi mốc thời gian là Instant (UTC) lấy từ {@link Clock}, trừ thời điểm gửi tin lấy từ sự kiện.
- */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class SlaClockService {
 
-    /** Mục tiêu "sắp trễ" khi đã dùng 80% thời gian (còn dưới 20%). */
     static final int WARN_PERCENT = 80;
     private static final String AUTOMATED_SENDER_PREFIX = "system:";
 
@@ -46,10 +32,49 @@ public class SlaClockService {
     private final SlaRealtimePublisher realtimePublisher;
     private final SlaMapper mapper;
     private final Clock clock;
+    private final PlanEntitlementGuard planEntitlementGuard;
 
-    // ------------------------------------------------------------------ hooks
+    public SlaClockService(ConversationSlaRepository slaRepository,
+            ConversationSlaTargetRepository targetRepository,
+            SlaPolicyRepository policyRepository,
+            ConversationMetricsRepository metricsRepository,
+            ConversationRepository conversationRepository,
+            BusinessHoursCalculator businessHoursCalculator,
+            SlaRealtimePublisher realtimePublisher,
+            SlaMapper mapper,
+            Clock clock) {
+        this(slaRepository, targetRepository, policyRepository, metricsRepository,
+                conversationRepository, businessHoursCalculator, realtimePublisher,
+                mapper, clock, null);
+    }
 
-    /** Gọi sau mỗi lần hội thoại đổi trạng thái/assignee (từ ConversationTransitionRecorder). */
+    @Autowired
+    public SlaClockService(ConversationSlaRepository slaRepository,
+            ConversationSlaTargetRepository targetRepository,
+            SlaPolicyRepository policyRepository,
+            ConversationMetricsRepository metricsRepository,
+            ConversationRepository conversationRepository,
+            BusinessHoursCalculator businessHoursCalculator,
+            SlaRealtimePublisher realtimePublisher,
+            SlaMapper mapper,
+            Clock clock,
+            PlanEntitlementGuard planEntitlementGuard) {
+        this.slaRepository = slaRepository;
+        this.targetRepository = targetRepository;
+        this.policyRepository = policyRepository;
+        this.metricsRepository = metricsRepository;
+        this.conversationRepository = conversationRepository;
+        this.businessHoursCalculator = businessHoursCalculator;
+        this.realtimePublisher = realtimePublisher;
+        this.mapper = mapper;
+        this.clock = clock;
+        this.planEntitlementGuard = planEntitlementGuard;
+    }
+
+    private boolean isSlaEntitled(String tenantId) {
+        return planEntitlementGuard == null || planEntitlementGuard.hasFeature(tenantId, "SLA_POLICIES");
+    }
+
     @Transactional
     public void onTransition(Conversation conversation, ConversationStatus fromStatus) {
         ConversationStatus toStatus = conversation.getStatus();
@@ -60,7 +85,7 @@ public class SlaClockService {
         Optional<ConversationSla> existing = slaRepository.findById(conversation.getId());
 
         if (existing.isEmpty()) {
-            if (needsHuman(toStatus)) {
+            if (needsHuman(toStatus) && isSlaEntitled(conversation.getTenantId())) {
                 attach(conversation, now);
             }
             return;
@@ -70,11 +95,13 @@ public class SlaClockService {
             return;
         }
 
-        List<ConversationSlaTarget> targets = targetRepository.findByConversationIdOrderByStartedAtAsc(conversation.getId());
+        List<ConversationSlaTarget> targets = targetRepository
+                .findByConversationIdOrderByStartedAtAsc(conversation.getId());
         boolean changed = false;
         if (toStatus == ConversationStatus.RESOLVED) {
             changed = closeOnResolve(targets, now);
         } else if (needsHuman(toStatus) && sla.getResolutionMinutes() != null
+                && isSlaEntitled(conversation.getTenantId())
                 && targets.stream().noneMatch(t -> t.getMetric() == SlaMetric.RESOLUTION && isOpen(t))
                 && targets.stream().anyMatch(t -> t.getMetric() == SlaMetric.RESOLUTION)) {
             // Đã từng có TTR và giờ không còn TTR mở: hội thoại được mở lại.
@@ -86,7 +113,6 @@ public class SlaClockService {
         }
     }
 
-    /** Gọi khi có tin nhắn không phải ghi chú nội bộ (từ RedisMessageSubscriber). */
     @Transactional
     public void onMessage(Conversation conversation, String senderType, String senderId, Instant sentAt) {
         if (senderType == null) {
@@ -98,13 +124,15 @@ public class SlaClockService {
         }
         ConversationSla sla = existing.get();
         Instant at = sentAt != null ? sentAt : clock.instant();
-        List<ConversationSlaTarget> targets = targetRepository.findByConversationIdOrderByStartedAtAsc(conversation.getId());
+        List<ConversationSlaTarget> targets = targetRepository
+                .findByConversationIdOrderByStartedAtAsc(conversation.getId());
 
         String sender = senderType.toUpperCase();
         boolean changed = false;
         if ("AGENT".equals(sender) && !isAutomated(senderId)) {
             changed = completeResponses(targets, at);
-        } else if ("CUSTOMER".equals(sender) && shouldStartNextResponse(conversation, sla, targets)) {
+        } else if ("CUSTOMER".equals(sender) && isSlaEntitled(conversation.getTenantId())
+                && shouldStartNextResponse(conversation, sla, targets)) {
             startTarget(conversation, sla, SlaMetric.NEXT_RESPONSE, sla.getNextResponseMinutes(), at);
             changed = true;
         }
@@ -113,18 +141,15 @@ public class SlaClockService {
         }
     }
 
-    // ------------------------------------------------------------------ API
-
-    /** SLA của hội thoại, hoặc null nếu hội thoại chưa từng được gắn SLA. */
     @Transactional(readOnly = true)
     public ConversationSlaResponse get(String tenantId, String conversationId) {
         requireConversation(tenantId, conversationId);
         return slaRepository.findById(conversationId)
-                .map(sla -> mapper.toResponse(sla, targetRepository.findByConversationIdOrderByStartedAtAsc(conversationId)))
+                .map(sla -> mapper.toResponse(sla,
+                        targetRepository.findByConversationIdOrderByStartedAtAsc(conversationId)))
                 .orElse(null);
     }
 
-    /** Gỡ SLA (quyền inbox:remove_sla do gateway kiểm tra): huỷ mục tiêu đang chạy, không tạo mục tiêu mới. */
     @Transactional
     public ConversationSlaResponse remove(String tenantId, String conversationId, String userId) {
         requireConversation(tenantId, conversationId);
@@ -136,7 +161,8 @@ public class SlaClockService {
             sla.setRemovedAt(now);
             sla.setRemovedBy(userId);
             slaRepository.save(sla);
-            for (ConversationSlaTarget target : targetRepository.findByConversationIdOrderByStartedAtAsc(conversationId)) {
+            for (ConversationSlaTarget target : targetRepository
+                    .findByConversationIdOrderByStartedAtAsc(conversationId)) {
                 if (isOpen(target)) {
                     if (target.getStatus() == SlaTargetStatus.ACTIVE) {
                         target.setStatus(SlaTargetStatus.CANCELLED);
@@ -179,7 +205,6 @@ public class SlaClockService {
         publish(conversation.getTenantId(), conversation.getId());
     }
 
-    /** Policy riêng của team inbox, nếu không có thì policy mặc định đang bật của workspace. */
     private Optional<SlaPolicy> selectPolicy(Conversation conversation) {
         TeamInbox inbox = conversation.getInbox();
         if (inbox != null) {
@@ -191,7 +216,8 @@ public class SlaClockService {
         return policyRepository.findFirstByTenantIdAndDefaultPolicyTrueAndActiveTrue(conversation.getTenantId());
     }
 
-    private void startTarget(Conversation conversation, ConversationSla sla, SlaMetric metric, int minutes, Instant start) {
+    private void startTarget(Conversation conversation, ConversationSla sla, SlaMetric metric, int minutes,
+            Instant start) {
         TeamInbox inbox = sla.isBusinessHoursOnly() ? conversation.getInbox() : null;
         targetRepository.save(ConversationSlaTarget.builder()
                 .tenantId(conversation.getTenantId())
@@ -213,7 +239,8 @@ public class SlaClockService {
                 continue;
             }
             if (target.getStatus() == SlaTargetStatus.ACTIVE) {
-                target.setStatus(target.getMetric() == SlaMetric.RESOLUTION ? SlaTargetStatus.MET : SlaTargetStatus.CANCELLED);
+                target.setStatus(
+                        target.getMetric() == SlaMetric.RESOLUTION ? SlaTargetStatus.MET : SlaTargetStatus.CANCELLED);
             }
             target.setCompletedAt(now);
             targetRepository.save(target);
@@ -230,7 +257,8 @@ public class SlaClockService {
             }
             Instant completedAt = at.isBefore(target.getStartedAt()) ? target.getStartedAt() : at;
             if (target.getStatus() == SlaTargetStatus.ACTIVE) {
-                target.setStatus(completedAt.isAfter(target.getDueAt()) ? SlaTargetStatus.BREACHED : SlaTargetStatus.MET);
+                target.setStatus(
+                        completedAt.isAfter(target.getDueAt()) ? SlaTargetStatus.BREACHED : SlaTargetStatus.MET);
             }
             target.setCompletedAt(completedAt);
             targetRepository.save(target);
@@ -239,7 +267,8 @@ public class SlaClockService {
         return changed;
     }
 
-    private boolean shouldStartNextResponse(Conversation conversation, ConversationSla sla, List<ConversationSlaTarget> targets) {
+    private boolean shouldStartNextResponse(Conversation conversation, ConversationSla sla,
+            List<ConversationSlaTarget> targets) {
         if (sla.getNextResponseMinutes() == null || conversation.getStatus() == ConversationStatus.RESOLVED) {
             return false;
         }
@@ -251,8 +280,8 @@ public class SlaClockService {
                 .anyMatch(t -> t.getMetric() != SlaMetric.RESOLUTION && t.getCompletedAt() != null
                         && t.getStatus() != SlaTargetStatus.CANCELLED)
                 || metricsRepository.findById(conversation.getId())
-                .map(m -> m.getFirstAgentReplyAt() != null)
-                .orElse(false);
+                        .map(m -> m.getFirstAgentReplyAt() != null)
+                        .orElse(false);
         return agentReplied;
     }
 
