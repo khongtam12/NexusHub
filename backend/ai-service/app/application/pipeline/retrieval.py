@@ -14,6 +14,7 @@ from app.domain.knowledge.models import MediaReference
 from app.domain.knowledge.access import KnowledgeScope
 from app.domain.channels import KnowledgeAudience
 from app.domain.pipeline.query_rewrite import build_retrieval_queries
+from app.infrastructure.http.plan_entitlements import is_knowledge_over_quota
 
 RRF_K = 60
 CANDIDATE_LIMIT = 20
@@ -180,6 +181,9 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
             v for v in data.visibility_allowed if v in KnowledgeScope.CUSTOMER_FIN.visibility
         ]})
     if not data.visibility_allowed:
+        return RetrievalOutput(chunks=[], reformulate_count=0, knowledge_generation_id=data.knowledge_generation_id)
+    if await is_knowledge_over_quota(str(data.tenant_id)):
+        logger.info("Skipping knowledge retrieval for tenant_id=%s because knowledge storage is OVER_QUOTA", data.tenant_id)
         return RetrievalOutput(chunks=[], reformulate_count=0, knowledge_generation_id=data.knowledge_generation_id)
     dependencies = get_pipeline_dependencies()
     retrieval_queries = build_retrieval_queries(data.query, data.max_reformulate)

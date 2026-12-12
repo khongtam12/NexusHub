@@ -1,8 +1,13 @@
 package iuh.fit.workspaceservice.service.billing;
 
+import iuh.fit.workspaceservice.model.billing.SubscriptionAccessMode;
+import iuh.fit.workspaceservice.model.billing.SubscriptionChange;
+import iuh.fit.workspaceservice.model.billing.SubscriptionChangeStatus;
+import iuh.fit.workspaceservice.model.billing.SubscriptionStatus;
 import iuh.fit.workspaceservice.model.billing.TenantSubscription;
 import iuh.fit.workspaceservice.repository.billing.PlanFeatureGrantRepository;
 import iuh.fit.workspaceservice.repository.billing.PlanQuotaLimitRepository;
+import iuh.fit.workspaceservice.repository.billing.SubscriptionChangeRepository;
 import iuh.fit.workspaceservice.repository.billing.TenantSubscriptionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -10,14 +15,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
 public class EntitlementService {
+    public static final long PAST_DUE_GRACE_DAYS = 7L;
+
     private final TenantSubscriptionRepository subscriptionRepository;
     private final PlanFeatureGrantRepository featureGrantRepository;
     private final PlanQuotaLimitRepository quotaLimitRepository;
+    private final SubscriptionChangeRepository changeRepository;
 
     @Transactional(readOnly = true)
     public ResolvedEntitlements resolve(String tenantId) {
@@ -25,21 +36,134 @@ public class EntitlementService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "SUBSCRIPTION_NOT_FOUND: Workspace has no subscription"));
         var version = subscription.getCurrentPlanVersion();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+
+        var scheduledChange = changeRepository
+                .findFirstByTenantSubscriptionTenantIdAndStatusOrderByRequestedAtDesc(
+                        tenantId, SubscriptionChangeStatus.SCHEDULED);
+        boolean hasDueScheduledChange = scheduledChange
+                .map(change -> isScheduledChangeDue(change, now))
+                .orElse(false);
+
+        SubscriptionAccessMode accessMode = resolveAccessMode(subscription, hasDueScheduledChange, now);
 
         var features = new LinkedHashMap<String, Boolean>();
         featureGrantRepository.findByPlanVersionId(version.getId())
-                .forEach(grant -> features.put(grant.getFeature().getFeatureKey(), grant.isEnabled()));
+                .forEach(grant -> features.put(
+                        grant.getFeature().getFeatureKey(),
+                        accessMode == SubscriptionAccessMode.FULL && grant.isEnabled()));
 
         var quotas = new LinkedHashMap<String, ResolvedEntitlements.QuotaValue>();
         quotaLimitRepository.findByPlanVersionId(version.getId())
                 .forEach(limit -> quotas.put(limit.getQuota().getQuotaKey(),
                         new ResolvedEntitlements.QuotaValue(limit.getLimitValue(), limit.isUnlimited())));
 
-        return new ResolvedEntitlements(version.getPlan().getCode(), version.getVersionNumber(), features, quotas);
+        if (accessMode == SubscriptionAccessMode.FULL
+                && scheduledChange.isPresent()
+                && scheduledChange.get().getTargetPlanVersion() != null) {
+            var targetVersion = scheduledChange.get().getTargetPlanVersion();
+            if (!Objects.equals(targetVersion.getId(), version.getId())) {
+                quotaLimitRepository.findByPlanVersionId(targetVersion.getId())
+                        .forEach(targetLimit -> {
+                            String key = targetLimit.getQuota().getQuotaKey();
+                            var scheduledQuota = new ResolvedEntitlements.QuotaValue(
+                                    targetLimit.getLimitValue(), targetLimit.isUnlimited());
+                            quotas.merge(key, scheduledQuota, EntitlementService::minQuota);
+                        });
+            }
+        }
+
+        return new ResolvedEntitlements(
+                version.getPlan().getCode(),
+                version.getVersionNumber(),
+                subscription.getStatus(),
+                accessMode,
+                features,
+                quotas);
     }
 
     @Transactional(readOnly = true)
     public boolean hasFeature(String tenantId, String featureKey) {
-        return Boolean.TRUE.equals(resolve(tenantId).features().get(featureKey));
+        ResolvedEntitlements resolved = resolve(tenantId);
+        return resolved.accessMode() == SubscriptionAccessMode.FULL
+                && Boolean.TRUE.equals(resolved.features().get(featureKey));
+    }
+
+    static ResolvedEntitlements.QuotaValue minQuota(
+            ResolvedEntitlements.QuotaValue current,
+            ResolvedEntitlements.QuotaValue scheduled) {
+        if (current == null) {
+            return scheduled;
+        }
+        if (scheduled == null) {
+            return current;
+        }
+        if (current.unlimited() && scheduled.unlimited()) {
+            return current;
+        }
+        if (current.unlimited()) {
+            return scheduled;
+        }
+        if (scheduled.unlimited()) {
+            return current;
+        }
+        if (current.limit() == null) {
+            return scheduled;
+        }
+        if (scheduled.limit() == null) {
+            return current;
+        }
+        return current.limit() <= scheduled.limit() ? current : scheduled;
+    }
+
+    static boolean isScheduledChangeDue(SubscriptionChange change, LocalDateTime now) {
+        return change != null
+                && change.getStatus() == SubscriptionChangeStatus.SCHEDULED
+                && change.getEffectiveAt() != null
+                && !change.getEffectiveAt().isAfter(now);
+    }
+
+    static SubscriptionAccessMode resolveAccessMode(
+            TenantSubscription subscription,
+            boolean hasDueScheduledChange,
+            LocalDateTime now) {
+        SubscriptionStatus status = subscription.getStatus();
+        if (status == SubscriptionStatus.SUSPENDED) {
+            return SubscriptionAccessMode.SUSPENDED_LOCKED;
+        }
+        if (status == SubscriptionStatus.EXPIRED) {
+            return SubscriptionAccessMode.EXPIRED_RECOVERY;
+        }
+        if (status == SubscriptionStatus.CANCELED) {
+            // Canceled-at-period-end keeps access until the paid period actually ends.
+            if (subscription.getCurrentPeriodEnd() != null && subscription.getCurrentPeriodEnd().isAfter(now)) {
+                return SubscriptionAccessMode.FULL;
+            }
+            return SubscriptionAccessMode.EXPIRED_RECOVERY;
+        }
+        if (status == SubscriptionStatus.TRIAL) {
+            if (subscription.getTrialEndsAt() != null && !subscription.getTrialEndsAt().isAfter(now)) {
+                return SubscriptionAccessMode.EXPIRED_RECOVERY;
+            }
+            return SubscriptionAccessMode.FULL;
+        }
+        if (status == SubscriptionStatus.PAST_DUE) {
+            // Bounded grace period for payment recovery; after grace ends, enter
+            // EXPIRED_RECOVERY.
+            if (subscription.getCurrentPeriodEnd() != null
+                    && subscription.getCurrentPeriodEnd().plusDays(PAST_DUE_GRACE_DAYS).isAfter(now)) {
+                return SubscriptionAccessMode.FULL;
+            }
+            return SubscriptionAccessMode.EXPIRED_RECOVERY;
+        }
+        if (status == SubscriptionStatus.ACTIVE) {
+            if (!hasDueScheduledChange
+                    && subscription.getCurrentPeriodEnd() != null
+                    && !subscription.getCurrentPeriodEnd().isAfter(now)) {
+                return SubscriptionAccessMode.EXPIRED_RECOVERY;
+            }
+            return SubscriptionAccessMode.FULL;
+        }
+        return SubscriptionAccessMode.EXPIRED_RECOVERY;
     }
 }

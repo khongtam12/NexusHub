@@ -173,8 +173,14 @@ export function CampaignDetailDrawer({
 
   const counts = campaign?.recipientCounts ?? {};
   const isDraft = campaign?.status === "DRAFT";
-  const cancellable = campaign?.status === "SCHEDULED" || campaign?.status === "SENDING";
+  const isPaused = campaign?.status === "PAUSED";
+  const isEditable = isDraft || isPaused;
+  const cancellable =
+    campaign?.status === "SCHEDULED" ||
+    campaign?.status === "PAUSED" ||
+    campaign?.status === "SENDING";
   const isScheduled = campaign?.status === "SCHEDULED";
+  const canMoveToDraft = isScheduled || isPaused;
   const canOperateChannel = canManage && (campaign?.channel !== "EMAIL" || canSendEmail);
 
   return (
@@ -187,17 +193,22 @@ export function CampaignDetailDrawer({
         campaign &&
         canManage && (
           <div className="flex gap-2">
-            {isDraft && canOperateChannel && <Button onClick={() => onEdit(campaign)}>Edit</Button>}
-            {isDraft && campaign.channel === "EMAIL" && canSendEmail && (
+            {isEditable && canOperateChannel && <Button onClick={() => onEdit(campaign)}>Edit</Button>}
+            {isEditable && campaign.channel === "EMAIL" && canSendEmail && (
               <Button onClick={() => setTestOpen(true)}>Send test</Button>
             )}
-            {isDraft && canOperateChannel && (
+            {isEditable && canOperateChannel && (
               <Button type="primary" onClick={() => setSendOpen(true)}>
-                Send
+                {isPaused ? "Reschedule" : "Send"}
               </Button>
             )}
-            {isDraft && (
-              <Popconfirm title="Delete this draft campaign?" okText="Delete" cancelText="Cancel" onConfirm={handleDelete}>
+            {isEditable && (
+              <Popconfirm
+                title={isPaused ? "Delete this paused campaign?" : "Delete this draft campaign?"}
+                okText="Delete"
+                cancelText="Cancel"
+                onConfirm={handleDelete}
+              >
                 <Button danger>Delete</Button>
               </Popconfirm>
             )}
@@ -206,7 +217,7 @@ export function CampaignDetailDrawer({
                 Duplicate
               </Button>
             )}
-            {isScheduled && canOperateChannel && (
+            {canMoveToDraft && canOperateChannel && (
               <Popconfirm
                 title="Move campaign back to draft? The schedule will be cleared; you can edit and schedule it again."
                 okText="Move to draft"
@@ -232,12 +243,21 @@ export function CampaignDetailDrawer({
     >
       {campaign && (
         <div className="space-y-5 text-sm">
+          {isPaused && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs leading-5 text-amber-200">
+              <strong className="text-amber-100">Campaign paused automatically:</strong>{" "}
+              Sending was paused when your workspace subscription changed or expired. Review the campaign and click{" "}
+              <strong className="text-white">Reschedule</strong> to resume sending.
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <Tag color={STATUS_COLORS[campaign.status]}>{STATUS_LABELS[campaign.status]}</Tag>
             <Tag>{CHANNEL_LABELS[campaign.channel]}</Tag>
             <span className="text-slate-400">
               {campaign.status === "SCHEDULED"
                 ? `Scheduled: ${formatDateTime(campaign.scheduledAt, timezone)}`
+                : campaign.status === "PAUSED"
+                  ? `Paused · Original schedule: ${formatDateTime(campaign.scheduledAt, timezone)}`
                 : campaign.startedAt
                   ? `Started: ${formatDateTime(campaign.startedAt, timezone)}`
                   : `Created: ${formatDateTime(campaign.createdAt, timezone)}`}

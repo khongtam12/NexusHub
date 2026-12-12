@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
-import { ChoosePlanModal } from "./choose-plan-modal";
+import { PlanUpgradeModal } from "@/components/subscription/plan-upgrade-modal";
 import { CancelConfirmationModal } from "./cancel-confirmation-modal";
 import { InboxHeroBanner } from "./inbox-hero-banner";
 import { TeamInboxCard } from "./team-inbox-card";
@@ -514,11 +514,13 @@ export function TeamInboxFormView({
         onClose={() => setIsCancelModalOpen(false)}
         onConfirm={handleConfirmCancel}
       />
-      <ChoosePlanModal
-        isOpen={isPlanModalOpen}
-        onClose={() => setIsPlanModalOpen(false)}
-        onSelectPlan={() => setIsPlanModalOpen(false)}
-      />
+      {isPlanModalOpen && (
+        <PlanUpgradeModal
+          featureKey="ROUND_ROBIN_ASSIGNMENT"
+          onClose={() => setIsPlanModalOpen(false)}
+          onSuccess={() => setIsPlanModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

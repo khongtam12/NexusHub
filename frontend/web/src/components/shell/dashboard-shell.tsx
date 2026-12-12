@@ -3,9 +3,12 @@ import Link from "next/link";
 import { DashboardFrame } from "./dashboard/dashboard-frame";
 import { DashboardSidebar } from "./dashboard/dashboard-sidebar";
 import { TenantLockBanner } from "./dashboard/tenant-lock-banner";
+import { SubscriptionStatusBanner } from "./dashboard/subscription-status-banner";
+import { SubscriptionAccessGate } from "./dashboard/subscription-access-gate";
 import { NexusHubMark } from "./marketing-shell";
 import { SystemAnnouncementBanner } from "@/components/common/system-announcement-banner";
 import { SystemAnnouncementBell } from "@/components/common/system-announcement-bell";
+import { KnowledgeOverQuotaBanner } from "@/features/dashboard/knowledge/knowledge-over-quota-banner";
 
 export function DashboardShell({ children }: { children: ReactNode }) {
   return (
@@ -37,7 +40,11 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <SystemAnnouncementBanner />
           {/* <DashboardBanner /> */}
           <TenantLockBanner />
-          <DashboardFrame>{children}</DashboardFrame>
+          <SubscriptionStatusBanner />
+          <KnowledgeOverQuotaBanner />
+          <DashboardFrame>
+            <SubscriptionAccessGate>{children}</SubscriptionAccessGate>
+          </DashboardFrame>
         </main>
       </div>
     </div>

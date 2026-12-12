@@ -66,6 +66,7 @@ public class BillingCheckoutService {
         SubscriptionChangePreviewRequest previewRequest = new SubscriptionChangePreviewRequest(
                 request.targetPlanCode(), request.billingCycle(), request.renewEarly(), request.applyImmediately());
         SubscriptionChangePreviewResponse preview = subscriptionService.previewChange(tenantId, previewRequest);
+        subscriptionService.assertPreviewEligible(preview);
         PlanVersion target = planVersionRepository
                 .findFirstByPlanCodeIgnoreCaseAndStatusOrderByVersionNumberDesc(
                         request.targetPlanCode().trim(), PlanVersionStatus.PUBLISHED)
@@ -214,7 +215,7 @@ public class BillingCheckoutService {
             return getOrder(tenantId, orderId);
         }
         try {
-            subscriptionService.simulateCheckout(
+            subscriptionService.fulfillPaidOrderChange(
                     tenantId,
                     order.getRequestedByUserId(),
                     new SubscriptionChangePreviewRequest(

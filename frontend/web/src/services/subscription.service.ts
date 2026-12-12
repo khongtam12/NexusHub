@@ -9,6 +9,11 @@ export type SubscriptionStatus =
   | "CANCELED"
   | "EXPIRED";
 
+export type SubscriptionAccessMode =
+  | "FULL"
+  | "EXPIRED_RECOVERY"
+  | "SUSPENDED_LOCKED";
+
 export interface PlanPrice {
   billingCycle: BillingCycle;
   currency: string;
@@ -50,6 +55,15 @@ export interface SubscriptionOverview {
   scheduledPlanCode: string | null;
 }
 
+export interface QuotaViolation {
+  quotaKey: string;
+  label: string;
+  currentUsage: number;
+  targetLimit: number;
+  excess: number;
+  unit: string;
+}
+
 export interface SubscriptionChangePreview {
   currentPlanCode: string;
   targetPlanCode: string;
@@ -67,6 +81,8 @@ export interface SubscriptionChangePreview {
   checkoutRequired: boolean;
   effectiveImmediately: boolean;
   warnings: string[];
+  eligible?: boolean;
+  violations?: QuotaViolation[];
 }
 
 export interface ScheduledSubscriptionChange {
@@ -89,6 +105,8 @@ export interface ResolvedQuota {
 export interface SubscriptionEntitlements {
   planCode: string;
   planVersion: number;
+  subscriptionStatus?: SubscriptionStatus;
+  accessMode?: SubscriptionAccessMode;
   features: Record<string, boolean>;
   quotas: Record<string, ResolvedQuota>;
 }

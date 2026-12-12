@@ -5,8 +5,10 @@ import iuh.fit.conversationservice.model.SlaTargetStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -55,4 +57,15 @@ public interface ConversationSlaTargetRepository extends JpaRepository<Conversat
     Page<String> findWarningConversationIds(@Param("tenantId") String tenantId,
                                             @Param("now") Instant now,
                                             Pageable pageable);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update ConversationSlaTarget t
+               set t.status = iuh.fit.conversationservice.model.SlaTargetStatus.CANCELLED,
+                   t.completedAt = :now
+             where t.tenantId = :tenantId
+               and t.status = iuh.fit.conversationservice.model.SlaTargetStatus.ACTIVE
+            """)
+    int cancelActiveByTenantId(@Param("tenantId") String tenantId, @Param("now") Instant now);
 }

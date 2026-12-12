@@ -187,7 +187,7 @@ public class ApiPayWebhookService {
 
     public void fulfill(BillingOrder order) {
         try {
-            subscriptionService.simulateCheckout(
+            subscriptionService.fulfillPaidOrderChange(
                     order.getTenant().getId(), order.getRequestedByUserId(),
                     new SubscriptionChangePreviewRequest(
                             order.getPlanCodeSnapshot(), order.getBillingCycle(),

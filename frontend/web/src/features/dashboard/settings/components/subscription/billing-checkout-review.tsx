@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
+import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -22,6 +25,14 @@ import type {
   SubscriptionPlan,
   SubscriptionStatus,
 } from "@/services/subscription.service";
+
+const QUOTA_MANAGE_ROUTES: Record<string, string> = {
+  MAX_KB_SIZE_MB: "/dashboard/knowledge/contents",
+  MAX_AGENTS: "/dashboard/settings?tab=teammates",
+  MAX_CHANNELS: "/dashboard/settings?tab=channels",
+  MAX_TEAM_INBOXES: "/dashboard/settings?tab=team-inbox",
+  MAX_BRANDS: "/dashboard/settings?tab=brands",
+};
 
 interface BillingCheckoutReviewProps {
   currentPlan: SubscriptionPlan | null;
@@ -98,6 +109,8 @@ export function BillingCheckoutReview({
   onContinue,
   zIndexClass = "z-[70]",
 }: BillingCheckoutReviewProps) {
+  const [confirmDowngradeOpen, setConfirmDowngradeOpen] = useState(false);
+  const [downgradeAcknowledged, setDowngradeAcknowledged] = useState(false);
   const price = plan.prices.find(
     (candidate) => candidate.billingCycle === preview.billingCycle,
   );
@@ -378,23 +391,87 @@ export function BillingCheckoutReview({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={
-                      submitting ||
-                      switchingTiming ||
-                      (preview.checkoutRequired && !price)
-                    }
-                    onClick={onContinue}
-                    className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-                  >
-                    {submitting && (
-                      <Loader2 className="h-4 w-4 animate-spin text-white" />
-                    )}
-                    {preview.checkoutRequired
-                      ? "Continue to payment"
-                      : "Confirm change"}
-                  </button>
+                  {(() => {
+                    const violations = preview.violations ?? [];
+                    const blockedByQuota = preview.eligible === false || violations.length > 0;
+                    return (
+                      <>
+                        {blockedByQuota && (
+                          <div className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 p-3.5 text-xs">
+                            <div className="flex items-start gap-2 text-red-300">
+                              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                              <div>
+                                <p className="font-semibold text-red-200">
+                                  Usage exceeds {plan.name} plan limits
+                                </p>
+                                <p className="mt-0.5 text-[11px] leading-4 text-red-200/80">
+                                  Reduce the items below before switching to this plan.
+                                </p>
+                              </div>
+                            </div>
+                            {violations.length > 0 && (
+                              <ul className="mt-3 space-y-2">
+                                {violations.map((v) => {
+                                  const manageHref = QUOTA_MANAGE_ROUTES[v.quotaKey];
+                                  return (
+                                    <li
+                                      key={v.quotaKey}
+                                      className="flex items-center justify-between gap-2 rounded-lg border border-red-500/20 bg-[#12141c] px-2.5 py-2"
+                                    >
+                                      <div className="min-w-0">
+                                        <p className="font-medium text-white">
+                                          {v.label}: {v.currentUsage} / {v.targetLimit} {v.unit}
+                                        </p>
+                                        <p className="text-[11px] text-red-300">
+                                          Reduce by {v.excess} {v.unit}
+                                        </p>
+                                      </div>
+                                      {manageHref && (
+                                        <Link
+                                          href={manageHref}
+                                          className="shrink-0 rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-white/10"
+                                        >
+                                          Manage
+                                        </Link>
+                                      )}
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            )}
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={
+                            submitting ||
+                            switchingTiming ||
+                            blockedByQuota ||
+                            (preview.checkoutRequired && !price)
+                          }
+                          onClick={() => {
+                            if (preview.action === "DOWNGRADE") {
+                              setDowngradeAcknowledged(false);
+                              setConfirmDowngradeOpen(true);
+                              return;
+                            }
+                            onContinue();
+                          }}
+                          className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                        >
+                          {submitting && (
+                            <Loader2 className="h-4 w-4 animate-spin text-white" />
+                          )}
+                          {blockedByQuota
+                            ? "Reduce usage to continue"
+                            : preview.checkoutRequired
+                              ? "Continue to payment"
+                              : "Confirm change"}
+                        </button>
+                      </>
+                    );
+                  })()}
 
                   {preview.checkoutRequired ? (
                     <div className="mt-3 flex items-start gap-2 text-[11px] leading-4 text-slate-400">
@@ -436,6 +513,125 @@ export function BillingCheckoutReview({
           </div>
         </div>
       </div>
+
+      {confirmDowngradeOpen && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-downgrade-title"
+        >
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-amber-500/30 bg-[#12141c] shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 px-5 py-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/15 text-amber-300">
+                  <AlertTriangle className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3
+                    id="confirm-downgrade-title"
+                    className="text-sm font-semibold text-white"
+                  >
+                    Confirm downgrade to {plan.name}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    Please review how your workspace limits will change once this
+                    downgrade is paid and scheduled.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmDowngradeOpen(false)}
+                className="rounded-lg p-1 text-slate-400 transition hover:bg-white/10 hover:text-white cursor-pointer"
+                aria-label="Close confirmation"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 px-5 py-4 text-xs leading-5 text-slate-300">
+              <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3.5 text-amber-100">
+                <p className="font-semibold text-amber-200">
+                  New resource limits take effect immediately after payment
+                </p>
+                <p className="mt-1 text-[11px] leading-4 text-amber-100/85">
+                  Once paid and scheduled, creating new teammates, channels, team
+                  inboxes, brands, or uploading new knowledge will be capped at{" "}
+                  <span className="font-semibold text-white">{plan.name}</span>{" "}
+                  limits — even during the remaining days of your current billing
+                  period.
+                </p>
+              </div>
+
+              <ul className="space-y-2 rounded-xl border border-white/10 bg-[#161822] p-3.5 text-[11px] leading-4 text-slate-300">
+                <li className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  <span>
+                    <strong className="text-white">
+                      Current features stay active:
+                    </strong>{" "}
+                    Your {currentPlan?.name ?? preview.currentPlanCode} features
+                    remain available until the end of your current billing period.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                  <span>
+                    <strong className="text-white">
+                      No data will be deleted:
+                    </strong>{" "}
+                    Existing files and records are never automatically deleted. If
+                    knowledge storage exceeds {plan.name} limits when the new
+                    period begins, uploads and Fin AI / Copilot retrieval will be
+                    paused until you free space or upgrade.
+                  </span>
+                </li>
+              </ul>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-xs text-slate-200 transition hover:border-white/20">
+                <input
+                  type="checkbox"
+                  checked={downgradeAcknowledged}
+                  onChange={(e) => setDowngradeAcknowledged(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-[#0d0e14] accent-indigo-600 cursor-pointer"
+                />
+                <span className="leading-4">
+                  I understand and agree that new resource creation will be capped
+                  at <strong className="text-white">{plan.name}</strong> limits
+                  once this downgrade is paid and scheduled.
+                </span>
+              </label>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 border-t border-white/10 bg-[#0e1017] px-5 py-3.5">
+              <button
+                type="button"
+                onClick={() => setConfirmDowngradeOpen(false)}
+                className="inline-flex h-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 px-3.5 text-xs font-medium text-slate-200 transition hover:bg-white/10 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!downgradeAcknowledged || submitting}
+                onClick={() => {
+                  setConfirmDowngradeOpen(false);
+                  onContinue();
+                }}
+                className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+              >
+                {submitting && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
+                )}
+                {preview.checkoutRequired
+                  ? "Confirm & continue to payment"
+                  : "Confirm downgrade"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -112,7 +112,7 @@ function fetchStatus(tenantId: string): Promise<SetupStatus> {
         ? check(async () => (await knowledgeStatsService.contentCounts()).some((c) => c.totalActive > 0))
         : Promise.resolve(false),
       can("automation:view_settings")
-        ? check(async () => hasLiveFinDeployment(await finAiDeploymentService.get()))
+        ? check(async () => hasLiveFinDeployment(await finAiDeploymentService.get({ suppressPlanUpgrade: true })))
         : Promise.resolve(false),
     ]);
     return { channel, teammates, brand, knowledge, fin };

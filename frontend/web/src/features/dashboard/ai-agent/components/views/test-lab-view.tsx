@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bot, MessageSquareText, Play, X } from "lucide-react";
+import { AlertTriangle, Bot, MessageSquareText, Play, X } from "lucide-react";
 import { toast } from "sonner";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useKnowledgeQuotaStatus } from "@/hooks/use-knowledge-quota-status";
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { ApiError } from "@/services/api";
 import { KnowledgeMediaGallery } from "@/components/media/knowledge-media-gallery";
@@ -129,6 +130,7 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
   const suiteRunning = suiteStarting || suiteRun?.status === "PENDING" || suiteRun?.status === "RUNNING";
   const canApproveBaseline = can(PERMISSIONS.automation.releaseAgent);
   const canManageCases = can(PERMISSIONS.automation.manageAgent);
+  const { isOverQuota: knowledgeOverQuota } = useKnowledgeQuotaStatus();
 
   const load = useCallback(async () => {
     try {
@@ -266,7 +268,7 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
   }, [candidatePromptId, pageVisible, suiteRun]);
 
   const run = async () => {
-    if (!question.trim() || isRunning) return;
+    if (!question.trim() || isRunning || knowledgeOverQuota) return;
     const submittedQuestion = question.trim();
     const previousRun = activeRun;
     const messages: GoldenMessage[] = previousRun
@@ -745,7 +747,15 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
 
             {/* Input Bar */}
             <div className="shrink-0 border-t border-[#242A35] bg-[#0B0D12] p-3">
-              <div className="flex gap-2 rounded-xl border border-[#242A35] bg-[#141820] p-1.5 focus-within:border-[#DCE6F2]/60 focus-within:ring-1 focus-within:ring-[#DCE6F2]/30 transition-colors duration-150 ease-out">
+              {knowledgeOverQuota && (
+                <div className="mb-2 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+                  <span>
+                    Fin AI is paused while knowledge storage is over your plan limit. Free up space in Knowledge Sources to resume testing.
+                  </span>
+                </div>
+              )}
+              <div className={`flex gap-2 rounded-xl border border-[#242A35] bg-[#141820] p-1.5 transition-colors duration-150 ease-out ${knowledgeOverQuota ? "opacity-60" : "focus-within:border-[#DCE6F2]/60 focus-within:ring-1 focus-within:ring-[#DCE6F2]/30"}`}>
                 <textarea
                   value={question}
                   onChange={(event) => setQuestion(event.target.value)}
@@ -755,17 +765,20 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
                       void run();
                     }
                   }}
+                  disabled={isRunning || knowledgeOverQuota}
                   rows={2}
-                  className="flex-1 resize-none bg-transparent px-3 py-1 text-xs text-[#F5F6F8] outline-none placeholder:text-[#8B93A1]"
+                  className="flex-1 resize-none bg-transparent px-3 py-1 text-xs text-[#F5F6F8] outline-none placeholder:text-[#8B93A1] disabled:cursor-not-allowed"
                   placeholder={
-                    activeRun
-                      ? "Type the next question in this conversation…"
-                      : "Type a customer question to test…"
+                    knowledgeOverQuota
+                      ? "Fin AI is paused — free up knowledge storage to ask questions…"
+                      : activeRun
+                        ? "Type the next question in this conversation…"
+                        : "Type a customer question to test…"
                   }
                 />
                 <button
                   onClick={() => void run()}
-                  disabled={!question.trim() || isRunning}
+                  disabled={!question.trim() || isRunning || knowledgeOverQuota}
                   className="flex h-8 w-8 self-end items-center justify-center rounded-lg bg-[#DCE6F2] text-[#0B0D12] hover:bg-[#EBF1F7] disabled:cursor-not-allowed disabled:opacity-40 transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
                   aria-label="Run test"
                 >
