@@ -330,13 +330,10 @@ public class KnowledgeSourceService {
     }
 
     private void requireStorageCapacity(String tenantId, long replacedBytes, long newBytes) {
-        if (replacedBytes == 0L && newBytes == 0L) {
-            return;
-        }
         long currentUsage = sourceRepository.sumSourceSizeBytesByTenantId(tenantId);
         long usageWithoutReplacedSource = Math.max(0L, currentUsage - Math.max(0L, replacedBytes));
         planEntitlementGuard.requireQuotaCapacity(
-                tenantId, "MAX_KB_SIZE_MB", usageWithoutReplacedSource, newBytes);
+                tenantId, "MAX_KB_SIZE_MB", usageWithoutReplacedSource, Math.max(0L, newBytes));
     }
 
     /**
@@ -484,6 +481,7 @@ public class KnowledgeSourceService {
     }
 
     public SyncStartedResponse startSync(String tenantId, String id, String userId) {
+        requireStorageCapacity(tenantId, 0L, 0L);
         KnowledgeSource source = requireSource(tenantId, id);
 
         if (source.getConnectorKind() == ConnectorKind.WEBSITE_CRAWL) {

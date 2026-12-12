@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -37,9 +38,10 @@ public class EntitlementService {
         var version = subscription.getCurrentPlanVersion();
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
 
-        boolean hasDueScheduledChange = changeRepository
+        var scheduledChange = changeRepository
                 .findFirstByTenantSubscriptionTenantIdAndStatusOrderByRequestedAtDesc(
-                        tenantId, SubscriptionChangeStatus.SCHEDULED)
+                        tenantId, SubscriptionChangeStatus.SCHEDULED);
+        boolean hasDueScheduledChange = scheduledChange
                 .map(change -> isScheduledChangeDue(change, now))
                 .orElse(false);
 
@@ -56,6 +58,21 @@ public class EntitlementService {
                 .forEach(limit -> quotas.put(limit.getQuota().getQuotaKey(),
                         new ResolvedEntitlements.QuotaValue(limit.getLimitValue(), limit.isUnlimited())));
 
+        if (accessMode == SubscriptionAccessMode.FULL
+                && scheduledChange.isPresent()
+                && scheduledChange.get().getTargetPlanVersion() != null) {
+            var targetVersion = scheduledChange.get().getTargetPlanVersion();
+            if (!Objects.equals(targetVersion.getId(), version.getId())) {
+                quotaLimitRepository.findByPlanVersionId(targetVersion.getId())
+                        .forEach(targetLimit -> {
+                            String key = targetLimit.getQuota().getQuotaKey();
+                            var scheduledQuota = new ResolvedEntitlements.QuotaValue(
+                                    targetLimit.getLimitValue(), targetLimit.isUnlimited());
+                            quotas.merge(key, scheduledQuota, EntitlementService::minQuota);
+                        });
+            }
+        }
+
         return new ResolvedEntitlements(
                 version.getPlan().getCode(),
                 version.getVersionNumber(),
@@ -70,6 +87,33 @@ public class EntitlementService {
         ResolvedEntitlements resolved = resolve(tenantId);
         return resolved.accessMode() == SubscriptionAccessMode.FULL
                 && Boolean.TRUE.equals(resolved.features().get(featureKey));
+    }
+
+    static ResolvedEntitlements.QuotaValue minQuota(
+            ResolvedEntitlements.QuotaValue current,
+            ResolvedEntitlements.QuotaValue scheduled) {
+        if (current == null) {
+            return scheduled;
+        }
+        if (scheduled == null) {
+            return current;
+        }
+        if (current.unlimited() && scheduled.unlimited()) {
+            return current;
+        }
+        if (current.unlimited()) {
+            return scheduled;
+        }
+        if (scheduled.unlimited()) {
+            return current;
+        }
+        if (current.limit() == null) {
+            return scheduled;
+        }
+        if (scheduled.limit() == null) {
+            return current;
+        }
+        return current.limit() <= scheduled.limit() ? current : scheduled;
     }
 
     static boolean isScheduledChangeDue(SubscriptionChange change, LocalDateTime now) {
@@ -104,7 +148,8 @@ public class EntitlementService {
             return SubscriptionAccessMode.FULL;
         }
         if (status == SubscriptionStatus.PAST_DUE) {
-            // Bounded grace period for payment recovery; after grace ends, enter EXPIRED_RECOVERY.
+            // Bounded grace period for payment recovery; after grace ends, enter
+            // EXPIRED_RECOVERY.
             if (subscription.getCurrentPeriodEnd() != null
                     && subscription.getCurrentPeriodEnd().plusDays(PAST_DUE_GRACE_DAYS).isAfter(now)) {
                 return SubscriptionAccessMode.FULL;

@@ -448,7 +448,11 @@ export function PlanUpgradeModal({
                     id="upgrade-plan-title"
                     className="text-sm font-semibold text-white"
                   >
-                    {isExpiredRecovery ? `Subscription expired — Renew to access ${featureName}` : `Unlock ${featureName}`}
+                    {isExpiredRecovery
+                      ? `Subscription expired — Renew to access ${featureName}`
+                      : featureKey.startsWith("MAX_")
+                        ? `Plan limit reached — ${featureName}`
+                        : `Unlock ${featureName}`}
                   </h2>
                   <p className="text-xs text-slate-400">
                     {isExpiredRecovery ? (
@@ -458,6 +462,14 @@ export function PlanUpgradeModal({
                           {overview?.planName ?? "current"}
                         </span>{" "}
                         subscription has expired. Renew or select a plan below to restore access.
+                      </>
+                    ) : featureKey.startsWith("MAX_") ? (
+                      <>
+                        Your workspace has reached the{" "}
+                        <span className="font-medium text-slate-200">
+                          {featureName}
+                        </span>{" "}
+                        limit for your current or scheduled plan. Free up resources or select a higher plan below.
                       </>
                     ) : (
                       <>

@@ -44,13 +44,11 @@ public class PlanEntitlementGuard {
         String mode = entitlements.effectiveAccessMode();
         if ("SUSPENDED_LOCKED".equalsIgnoreCase(mode)) {
             throw new PlanEntitlementException(HttpStatus.FORBIDDEN,
-                    "SUBSCRIPTION_SUSPENDED: Workspace subscription is suspended. Contact support."
-                            + " [entitlement=" + entitlementKey + "]");
+                    "SUBSCRIPTION_SUSPENDED: Workspace subscription is suspended. Contact support.");
         }
         if ("EXPIRED_RECOVERY".equalsIgnoreCase(mode)) {
             throw new PlanEntitlementException(HttpStatus.FORBIDDEN,
-                    "SUBSCRIPTION_EXPIRED: Your subscription has expired. Renew or clean up resources to reactivate."
-                            + " [entitlement=" + entitlementKey + "]");
+                    "SUBSCRIPTION_EXPIRED: Your subscription has expired. Renew or clean up resources to reactivate.");
         }
     }
 

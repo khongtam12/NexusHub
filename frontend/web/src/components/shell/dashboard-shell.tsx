@@ -6,6 +6,7 @@ import { TenantLockBanner } from "./dashboard/tenant-lock-banner";
 import { NexusHubMark } from "./marketing-shell";
 import { SystemAnnouncementBanner } from "@/components/common/system-announcement-banner";
 import { SystemAnnouncementBell } from "@/components/common/system-announcement-bell";
+import { KnowledgeOverQuotaBanner } from "@/features/dashboard/knowledge/knowledge-over-quota-banner";
 
 export function DashboardShell({ children }: { children: ReactNode }) {
   return (
@@ -37,6 +38,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <SystemAnnouncementBanner />
           {/* <DashboardBanner /> */}
           <TenantLockBanner />
+          <KnowledgeOverQuotaBanner />
           <DashboardFrame>{children}</DashboardFrame>
         </main>
       </div>

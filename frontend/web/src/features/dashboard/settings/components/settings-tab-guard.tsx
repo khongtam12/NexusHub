@@ -43,6 +43,19 @@ export function SettingsTabGuard({ tab, explicit, children }: SettingsTabGuardPr
   const requiredFeature = SETTINGS_TAB_FEATURES[tab];
   if (requiredFeature && plan.loading) return null;
   if (requiredFeature && (!plan.entitlements || !plan.hasFeature(requiredFeature))) {
+    if (plan.isSuspendedLocked) {
+      return (
+        <div className="flex min-h-[520px] flex-1 flex-col items-center justify-center bg-[#090a0d] px-6 text-center">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-red-500/25 bg-red-500/10 text-red-300">
+            <LockKeyhole className="h-5 w-5" />
+          </div>
+          <p className="text-sm font-semibold text-white">Workspace subscription is suspended</p>
+          <p className="mt-1 max-w-md text-xs leading-5 text-slate-400">
+            Access to this setting is temporarily suspended. Please contact support for assistance.
+          </p>
+        </div>
+      );
+    }
     if (!canManageBilling) {
       const featureName = PLAN_FEATURE_LABELS[requiredFeature] ?? "This feature";
       return (

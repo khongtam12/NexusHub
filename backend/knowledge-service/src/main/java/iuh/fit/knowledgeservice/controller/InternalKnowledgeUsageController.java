@@ -1,5 +1,6 @@
 package iuh.fit.knowledgeservice.controller;
 
+import iuh.fit.knowledgeservice.dto.response.KnowledgeQuotaStatusResponse;
 import iuh.fit.knowledgeservice.dto.response.StorageUsageResponse;
 import iuh.fit.knowledgeservice.service.KnowledgeContentStatsService;
 import org.springframework.http.ResponseEntity;
@@ -20,5 +21,10 @@ public class InternalKnowledgeUsageController {
     @GetMapping("/{tenantId}/storage-usage")
     public ResponseEntity<StorageUsageResponse> storageUsage(@PathVariable String tenantId) {
         return ResponseEntity.ok(statsService.storageUsage(tenantId));
+    }
+
+    @GetMapping("/{tenantId}/quota-status")
+    public ResponseEntity<KnowledgeQuotaStatusResponse> quotaStatus(@PathVariable String tenantId) {
+        return ResponseEntity.ok(statsService.quotaStatus(tenantId));
     }
 }

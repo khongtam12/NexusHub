@@ -89,11 +89,11 @@ public class PlanEntitlementWebConfig implements WebMvcConfigurer {
                         || uri.equals("/api/v1/knowledge/contents")
                         || uri.equals("/api/v1/knowledge/contents/search")
                         || uri.equals("/api/v1/knowledge/stats/storage-usage")
+                        || uri.equals("/api/v1/knowledge/stats/quota-status")
                         || uri.equals("/api/v1/knowledge/stats/content-counts")
                         || uri.equals("/api/v1/knowledge/folders")
                         || uri.equals("/api/v1/knowledge/saved-views")
                         || uri.equals("/api/v1/knowledge/tags")
-                        || uri.equals("/api/v1/knowledge/gap-suggestions/count")
                         || uri.equals("/api/v1/knowledge/gap-suggestions/count")
                         || CONTENT_ITEM_PATH.matcher(uri).matches()
                         || CONTENT_FILE_READ_PATH.matcher(uri).matches();

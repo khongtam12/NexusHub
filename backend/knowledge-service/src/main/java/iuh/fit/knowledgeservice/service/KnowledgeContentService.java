@@ -34,6 +34,8 @@ import iuh.fit.knowledgeservice.repository.KnowledgeOutboxEventRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
 import iuh.fit.knowledgeservice.service.media.ContentVersionMediaService;
+import iuh.fit.knowledgeservice.service.plan.PlanEntitlementGuard;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -64,6 +66,7 @@ public class KnowledgeContentService {
     private final HelpCenterArticleDailyViewsRepository helpCenterViewsRepository;
     private final HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository;
     private final KnowledgeTagService knowledgeTagService;
+    private final PlanEntitlementGuard planEntitlementGuard;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public KnowledgeContentService(KnowledgeContentRepository contentRepository,
@@ -74,6 +77,21 @@ public class KnowledgeContentService {
             HelpCenterArticleDailyViewsRepository helpCenterViewsRepository,
             HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository,
             KnowledgeTagService knowledgeTagService) {
+        this(contentRepository, versionRepository, outboxRepository, mapper, sourceRepository,
+                folderRepository, mediaMirrorService, versionMediaService, helpCenterViewsRepository,
+                helpCenterFeedbackRepository, knowledgeTagService, null);
+    }
+
+    @Autowired
+    public KnowledgeContentService(KnowledgeContentRepository contentRepository,
+            KnowledgeContentVersionRepository versionRepository, KnowledgeOutboxEventRepository outboxRepository,
+            KnowledgeMapper mapper, KnowledgeSourceRepository sourceRepository,
+            KnowledgeFolderRepository folderRepository, MediaMirrorService mediaMirrorService,
+            ContentVersionMediaService versionMediaService,
+            HelpCenterArticleDailyViewsRepository helpCenterViewsRepository,
+            HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository,
+            KnowledgeTagService knowledgeTagService,
+            PlanEntitlementGuard planEntitlementGuard) {
         this.contentRepository = contentRepository;
         this.versionRepository = versionRepository;
         this.outboxRepository = outboxRepository;
@@ -85,6 +103,15 @@ public class KnowledgeContentService {
         this.helpCenterViewsRepository = helpCenterViewsRepository;
         this.helpCenterFeedbackRepository = helpCenterFeedbackRepository;
         this.knowledgeTagService = knowledgeTagService;
+        this.planEntitlementGuard = planEntitlementGuard;
+    }
+
+    private void requireNotOverStorageQuota(String tenantId) {
+        if (planEntitlementGuard == null) {
+            return;
+        }
+        long currentUsage = Math.max(0L, sourceRepository.sumSourceSizeBytesByTenantId(tenantId));
+        planEntitlementGuard.requireQuotaCapacity(tenantId, "MAX_KB_SIZE_MB", currentUsage, 0L);
     }
 
     // getReferenceById -- chỉ cần khoá ngoại để ghi, không nạp cả folder (tránh
@@ -96,6 +123,7 @@ public class KnowledgeContentService {
 
     @Transactional
     public ContentResponse createContent(String tenantId, String userId, CreateContentRequest request) {
+        requireNotOverStorageQuota(tenantId);
         KnowledgeContent content = KnowledgeContent.builder()
                 .tenantId(tenantId)
                 .folder(folderReference(request.getFolderId()))
@@ -115,6 +143,7 @@ public class KnowledgeContentService {
     @Transactional
     public ContentResponse createFromGapSuggestion(String tenantId, String userId, String title, String body,
             String folderId) {
+        requireNotOverStorageQuota(tenantId);
         KnowledgeFolder folder = folderId != null
                 ? folderRepository.findByIdAndTenantId(folderId, tenantId)
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -168,7 +197,8 @@ public class KnowledgeContentService {
         }
         KnowledgeContentVersion target = versionRepository.findById(versionId)
                 .filter(v -> v.getContent().getId().equals(contentId))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Version not found: " + versionId));
+                .orElseThrow(
+                        () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Version not found: " + versionId));
 
         content.setTitle(target.getTitleSnapshot());
         content.setBody(target.getBodySnapshot());
@@ -185,6 +215,7 @@ public class KnowledgeContentService {
 
     @Transactional
     public ContentResponse updateContent(String tenantId, String id, UpdateContentRequest request, String userId) {
+        requireNotOverStorageQuota(tenantId);
         KnowledgeContent content = requireContent(tenantId, id);
         if (content.getStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot edit an archived content");
@@ -218,7 +249,8 @@ public class KnowledgeContentService {
             touchesIndex = true;
         }
         if (request.getHelpcenterEnabled() != null) {
-            if (Boolean.TRUE.equals(request.getHelpcenterEnabled()) && content.getType() != ContentType.PUBLIC_ARTICLE) {
+            if (Boolean.TRUE.equals(request.getHelpcenterEnabled())
+                    && content.getType() != ContentType.PUBLIC_ARTICLE) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "helpcenterEnabled chỉ hợp lệ với PUBLIC_ARTICLE (loại hiện tại: " + content.getType() + ")");
             }
@@ -295,6 +327,7 @@ public class KnowledgeContentService {
 
     @Transactional
     public ContentResponse publishContent(String tenantId, String id, String userId, UpdateContentRequest edits) {
+        requireNotOverStorageQuota(tenantId);
         KnowledgeContent content = requireContent(tenantId, id);
         if (content.getStatus() == ContentStatus.ARCHIVED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot publish an archived content");
@@ -385,7 +418,9 @@ public class KnowledgeContentService {
     }
 
     private static final Set<String> SEARCH_SORT_WHITELIST = Set.of("updatedAt", "createdAt", "title", "publishedAt");
-    /** Upper bound on tags in one list filter; each costs a taxonomy-service call. */
+    /**
+     * Upper bound on tags in one list filter; each costs a taxonomy-service call.
+     */
     private static final int MAX_TAG_FILTERS = 20;
 
     @Transactional(readOnly = true)
@@ -393,7 +428,8 @@ public class KnowledgeContentService {
             ContentStatus status, String folderId, String authorId, LocalDateTime dateFrom, LocalDateTime dateTo,
             Boolean finEnabled, Boolean copilotEnabled, Boolean helpcenterEnabled, String locale,
             ContentSource source, ContentSource sourceNot, ReviewStatus reviewStatus, String sourceId,
-            ConnectorKind connectorKind, Boolean hasPendingChange, Boolean qualityFlagged, List<String> tagIds, int page,
+            ConnectorKind connectorKind, Boolean hasPendingChange, Boolean qualityFlagged, List<String> tagIds,
+            int page,
             int size, String sort) {
         int pageSize = Math.min(size, 100);
         List<String> taggedIds = null;
@@ -547,6 +583,7 @@ public class KnowledgeContentService {
     @Transactional
     public ContentResponse createTranslation(String tenantId, String userId, String sourceId,
             CreateTranslationRequest request) {
+        requireNotOverStorageQuota(tenantId);
         KnowledgeContent source = requireContent(tenantId, sourceId);
         String groupId = source.getTranslationGroupId();
         if (groupId == null) {

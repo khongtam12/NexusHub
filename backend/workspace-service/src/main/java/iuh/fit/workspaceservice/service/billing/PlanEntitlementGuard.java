@@ -56,13 +56,11 @@ public class PlanEntitlementGuard {
     private void requireActiveAccess(ResolvedEntitlements entitlements, String entitlementKey) {
         if (entitlements.accessMode() == SubscriptionAccessMode.SUSPENDED_LOCKED) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "SUBSCRIPTION_SUSPENDED: Workspace subscription is suspended. Contact support."
-                            + " [entitlement=" + entitlementKey + "]");
+                    "SUBSCRIPTION_SUSPENDED: Workspace subscription is suspended. Contact support.");
         }
         if (entitlements.accessMode() == SubscriptionAccessMode.EXPIRED_RECOVERY) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "SUBSCRIPTION_EXPIRED: Your subscription has expired. Renew or clean up resources to reactivate."
-                            + " [entitlement=" + entitlementKey + "]");
+                    "SUBSCRIPTION_EXPIRED: Your subscription has expired. Renew or clean up resources to reactivate.");
         }
     }
 
