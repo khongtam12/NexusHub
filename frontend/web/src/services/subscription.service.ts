@@ -55,6 +55,15 @@ export interface SubscriptionOverview {
   scheduledPlanCode: string | null;
 }
 
+export interface QuotaViolation {
+  quotaKey: string;
+  label: string;
+  currentUsage: number;
+  targetLimit: number;
+  excess: number;
+  unit: string;
+}
+
 export interface SubscriptionChangePreview {
   currentPlanCode: string;
   targetPlanCode: string;
@@ -72,6 +81,8 @@ export interface SubscriptionChangePreview {
   checkoutRequired: boolean;
   effectiveImmediately: boolean;
   warnings: string[];
+  eligible?: boolean;
+  violations?: QuotaViolation[];
 }
 
 export interface ScheduledSubscriptionChange {

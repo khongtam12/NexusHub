@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -22,6 +24,14 @@ import type {
   SubscriptionPlan,
   SubscriptionStatus,
 } from "@/services/subscription.service";
+
+const QUOTA_MANAGE_ROUTES: Record<string, string> = {
+  MAX_KB_SIZE_MB: "/dashboard/knowledge/contents",
+  MAX_AGENTS: "/dashboard/settings?tab=teammates",
+  MAX_CHANNELS: "/dashboard/settings?tab=channels",
+  MAX_TEAM_INBOXES: "/dashboard/settings?tab=team-inbox",
+  MAX_BRANDS: "/dashboard/settings?tab=brands",
+};
 
 interface BillingCheckoutReviewProps {
   currentPlan: SubscriptionPlan | null;
@@ -378,23 +388,80 @@ export function BillingCheckoutReview({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={
-                      submitting ||
-                      switchingTiming ||
-                      (preview.checkoutRequired && !price)
-                    }
-                    onClick={onContinue}
-                    className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-                  >
-                    {submitting && (
-                      <Loader2 className="h-4 w-4 animate-spin text-white" />
-                    )}
-                    {preview.checkoutRequired
-                      ? "Continue to payment"
-                      : "Confirm change"}
-                  </button>
+                  {(() => {
+                    const violations = preview.violations ?? [];
+                    const blockedByQuota = preview.eligible === false || violations.length > 0;
+                    return (
+                      <>
+                        {blockedByQuota && (
+                          <div className="mt-4 rounded-xl border border-red-500/25 bg-red-500/10 p-3.5 text-xs">
+                            <div className="flex items-start gap-2 text-red-300">
+                              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                              <div>
+                                <p className="font-semibold text-red-200">
+                                  Usage exceeds {plan.name} plan limits
+                                </p>
+                                <p className="mt-0.5 text-[11px] leading-4 text-red-200/80">
+                                  Reduce the items below before switching to this plan.
+                                </p>
+                              </div>
+                            </div>
+                            {violations.length > 0 && (
+                              <ul className="mt-3 space-y-2">
+                                {violations.map((v) => {
+                                  const manageHref = QUOTA_MANAGE_ROUTES[v.quotaKey];
+                                  return (
+                                    <li
+                                      key={v.quotaKey}
+                                      className="flex items-center justify-between gap-2 rounded-lg border border-red-500/20 bg-[#12141c] px-2.5 py-2"
+                                    >
+                                      <div className="min-w-0">
+                                        <p className="font-medium text-white">
+                                          {v.label}: {v.currentUsage} / {v.targetLimit} {v.unit}
+                                        </p>
+                                        <p className="text-[11px] text-red-300">
+                                          Reduce by {v.excess} {v.unit}
+                                        </p>
+                                      </div>
+                                      {manageHref && (
+                                        <Link
+                                          href={manageHref}
+                                          className="shrink-0 rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-white/10"
+                                        >
+                                          Manage
+                                        </Link>
+                                      )}
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            )}
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={
+                            submitting ||
+                            switchingTiming ||
+                            blockedByQuota ||
+                            (preview.checkoutRequired && !price)
+                          }
+                          onClick={onContinue}
+                          className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                        >
+                          {submitting && (
+                            <Loader2 className="h-4 w-4 animate-spin text-white" />
+                          )}
+                          {blockedByQuota
+                            ? "Reduce usage to continue"
+                            : preview.checkoutRequired
+                              ? "Continue to payment"
+                              : "Confirm change"}
+                        </button>
+                      </>
+                    );
+                  })()}
 
                   {preview.checkoutRequired ? (
                     <div className="mt-3 flex items-start gap-2 text-[11px] leading-4 text-slate-400">

@@ -384,12 +384,12 @@ export function SubscriptionSettings() {
       setCheckoutIdempotencyKey(crypto.randomUUID());
       setPreview(change);
     } catch (previewError) {
-      setError(
-        getBillingErrorMessage(
-          previewError,
-          "This plan change could not be reviewed.",
-        ),
+      const msg = getBillingErrorMessage(
+        previewError,
+        "This plan change could not be reviewed.",
       );
+      setError(msg);
+      toast.error(msg);
     } finally {
       setPreviewing(null);
     }

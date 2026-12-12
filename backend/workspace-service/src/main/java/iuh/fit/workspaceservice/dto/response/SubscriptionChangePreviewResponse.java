@@ -11,5 +11,19 @@ public record SubscriptionChangePreviewResponse(
         BillingCycle billingCycle,
         boolean checkoutRequired,
         boolean effectiveImmediately,
-        List<String> warnings
-) {}
+        List<String> warnings,
+        boolean eligible,
+        List<QuotaViolation> violations
+) {
+    public SubscriptionChangePreviewResponse(
+            String currentPlanCode,
+            String targetPlanCode,
+            String action,
+            BillingCycle billingCycle,
+            boolean checkoutRequired,
+            boolean effectiveImmediately,
+            List<String> warnings) {
+        this(currentPlanCode, targetPlanCode, action, billingCycle, checkoutRequired,
+                effectiveImmediately, warnings, true, List.of());
+    }
+}

@@ -42,6 +42,7 @@ class SubscriptionServiceTest {
     @Mock EntitlementService entitlementService;
     @Mock SubscriptionChangeRepository changeRepository;
     @Mock RabbitTemplate rabbitTemplate;
+    @Mock PlanDowngradeQuotaValidator quotaValidator;
     @InjectMocks SubscriptionService service;
 
     @Test
