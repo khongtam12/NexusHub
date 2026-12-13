@@ -8,23 +8,35 @@
 # the API Gateway (and the web application), so Gateway authentication,
 # tenant isolation and action-level RBAC cannot be bypassed via service ports.
 
+x-production-logging: &production-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "3"
+
 services:
   postgres:
+    logging: *production-logging
     ports: !reset []
 
   redis:
+    logging: *production-logging
     ports: !reset []
 
   rabbitmq:
+    logging: *production-logging
     ports: !reset []
 
   qdrant:
+    logging: *production-logging
     ports: !reset []
 
   opensearch:
+    logging: *production-logging
     ports: !reset []
 
   api-gateway:
+    logging: *production-logging
     # Only the host reverse proxy can reach the Gateway; do not publish it
     # directly to the Internet. Requires Docker Compose 2.24.4+ (!override).
     ports: !override
@@ -35,24 +47,52 @@ services:
       WEB_BASE_URL: ${WEB_BASE_URL:?Set WEB_BASE_URL to the public HTTPS frontend URL}
 
   identity-service:
+    logging: *production-logging
     ports: !reset []
 
   workspace-service:
+    logging: *production-logging
     ports: !reset []
 
   membership-service:
+    logging: *production-logging
     ports: !reset []
+
+  channel-service:
+    logging: *production-logging
 
   notification-service:
+    logging: *production-logging
     ports: !reset []
+
+  conversation-service:
+    logging: *production-logging
+
+  message-service:
+    logging: *production-logging
 
   storage-service:
+    logging: *production-logging
     ports: !reset []
 
+  contact-service:
+    logging: *production-logging
+
+  taxonomy-service:
+    logging: *production-logging
+
+  knowledge-service:
+    logging: *production-logging
+
   ai-service:
+    logging: *production-logging
     ports: !reset []
+
+  cloudflared:
+    logging: *production-logging
 
   # Vercel hosts the frontend; this service is opt-in for local diagnostics.
   web:
+    logging: *production-logging
     profiles: [local-web]
     ports: !reset []
