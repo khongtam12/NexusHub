@@ -989,12 +989,12 @@ class TelegramServiceTest {
     }
 
     @Test
-    void sendOutboundText_tinNganThiKhongGhiTienDo() {
+    void sendOutboundText_tinNganCungGhiTienDo() {
         java.util.List<Integer> tienDo = new java.util.ArrayList<>();
 
         telegramService.sendOutboundText(telegramChannel(true), "555", "Chào bạn", 0, tienDo::add, null);
 
-        assertThat(tienDo).isEmpty();
+        assertThat(tienDo).containsExactly(1);
     }
 
     @Test

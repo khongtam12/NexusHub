@@ -59,9 +59,10 @@ public class ChannelMediaStorage {
     private final List<String> allowedHosts;
     private final String internalToken;
     private final boolean privateAttachments;
+    private final ChannelKnowledgeMediaService knowledgeMedia;
 
     @Autowired
-    public ChannelMediaStorage(StorageClient storageClient,
+    public ChannelMediaStorage(StorageClient storageClient, ChannelKnowledgeMediaService knowledgeMedia,
             @Value("${chat.media.max-download-bytes:26214400}") long maxDownloadBytes,
             @Value("${chat.media.max-upload-bytes:52428800}") long maxUploadBytes,
             @Value("${chat.media.allowed-hosts:.amazonaws.com}") String allowedHosts,
@@ -70,7 +71,7 @@ public class ChannelMediaStorage {
             @Value("${STORAGE_INTERNAL_TOKEN:}") String internalToken,
             @Value("${CHAT_PRIVATE_ATTACHMENTS_ENABLED:false}") boolean privateAttachments) {
         this(storageClient, new HttpDownloader(Duration.ofMillis(connectTimeoutMs), Duration.ofMillis(readTimeoutMs)),
-                maxDownloadBytes, maxUploadBytes, splitHosts(allowedHosts), internalToken, privateAttachments);
+                maxDownloadBytes, maxUploadBytes, splitHosts(allowedHosts), internalToken, privateAttachments, knowledgeMedia);
     }
 
     public ChannelMediaStorage(StorageClient storageClient, HttpDownloader downloader, long maxDownloadBytes,
@@ -80,7 +81,14 @@ public class ChannelMediaStorage {
 
     public ChannelMediaStorage(StorageClient storageClient, HttpDownloader downloader, long maxDownloadBytes,
             long maxUploadBytes, List<String> allowedHosts, String internalToken, boolean privateAttachments) {
+        this(storageClient, downloader, maxDownloadBytes, maxUploadBytes, allowedHosts, internalToken, privateAttachments, null);
+    }
+
+    ChannelMediaStorage(StorageClient storageClient, HttpDownloader downloader, long maxDownloadBytes,
+            long maxUploadBytes, List<String> allowedHosts, String internalToken, boolean privateAttachments,
+            ChannelKnowledgeMediaService knowledgeMedia) {
         this.storageClient = storageClient;
+        this.knowledgeMedia = knowledgeMedia;
         this.downloader = downloader;
         this.maxDownloadBytes = maxDownloadBytes;
         this.maxUploadBytes = maxUploadBytes;
@@ -169,6 +177,9 @@ public class ChannelMediaStorage {
      * A tenant-bound legacy key without a URL is read by key; storage-service checks the tenant.
      */
     public MediaContent fetchAttachment(String tenantId, MessageAttachmentEvent attachment) {
+        if (attachment != null && attachment.getKnowledgeMediaRef() != null) {
+            return knowledgeMedia.downloadForOutbound(tenantId, attachment.getKnowledgeMediaRef(), maxUploadBytes);
+        }
         String key = attachment != null ? attachment.getStorageKey() : null;
         String fileUrl = attachment != null ? attachment.getFileUrl() : null;
         boolean privateKey = key != null && key.startsWith(PRIVATE_PREFIX);
@@ -240,6 +251,18 @@ public class ChannelMediaStorage {
 
     public long maxDownloadBytes() {
         return maxDownloadBytes;
+    }
+
+    static String outboundFileName(MessageAttachmentEvent attachment, String mimeType) {
+        String name = attachment.getFileName();
+        name = name == null || name.isBlank() ? "file" : name.trim();
+        if (attachment.getKnowledgeMediaRef() == null) {
+            return name;
+        }
+        // Knowledge labels are descriptive titles, not necessarily filenames.
+        name = name.replaceAll("[\\p{Cntrl}/\\\\]", "_");
+        String suffix = extensionFor(null, mimeType);
+        return suffix.isEmpty() || name.toLowerCase(Locale.ROOT).endsWith(suffix) ? name : name + suffix;
     }
 
     public long maxUploadBytes() {

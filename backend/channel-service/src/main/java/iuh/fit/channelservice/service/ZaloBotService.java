@@ -180,7 +180,7 @@ public class ZaloBotService {
             if (firstMessageId == null && sent != null) {
                 firstMessageId = sent.getMessageId();
             }
-            if (onPartSent != null && parts.size() > 1) {
+            if (onPartSent != null) {
                 onPartSent.accept(i + 1);
             }
         }
@@ -208,10 +208,15 @@ public class ZaloBotService {
             }
             // Private v2 files are read by key through storage-service; legacy files keep their URL.
             MediaContent content = mediaStorage.fetchAttachment(channel.getTenantId(), attachment);
-            String mimeType = normalizedMimeType(attachment.getMimeType(), content.contentType());
-            String fileName = fileNameFor(attachment.getFileName(), mimeType);
+            String mimeType = attachment.getKnowledgeMediaRef() != null
+                    ? ChannelMediaStorage.resolveContentType(content.contentType(), attachment.getMimeType())
+                    : normalizedMimeType(attachment.getMimeType(), content.contentType());
+            String fileName = fileNameFor(ChannelMediaStorage.outboundFileName(attachment, mimeType), mimeType);
             ZaloBotSentMessage sent = sendAttachment(botToken, chatId, content.bytes(), fileName, mimeType,
                     i == 0 ? caption : null);
+            if (sent == null && attachment.getKnowledgeMediaRef() != null) {
+                throw new ZaloBotApiException("Zalo did not confirm the Knowledge upload", (Integer) null);
+            }
             if (firstMessageId == null && sent != null) {
                 firstMessageId = sent.getMessageId();
             }

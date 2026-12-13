@@ -91,6 +91,47 @@ class ChannelPersistenceIntegrationTest {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
+    @Test
+    void outboundMediaCheckpointsAreIndependentAndSurviveReclaim() {
+        String messageId = "out-media-" + run;
+        messageIds.add(messageId);
+        assertThat(outboundRepository.tryClaim(messageId, "conv-1", 5)).isEqualTo(1);
+
+        ChannelOutboundDelivery initial = outboundRepository.findById(messageId).orElseThrow();
+        assertThat(initial.getSentTextParts()).isZero();
+        assertThat(initial.getSentAttachmentParts()).isZero();
+        assertThat(outboundRepository.updateSentTextParts(messageId, 2)).isEqualTo(1);
+        assertThat(outboundRepository.updateSentTextParts(messageId, 1)).isEqualTo(1);
+        assertThat(outboundRepository.updateSentAttachmentParts(messageId, 1)).isEqualTo(1);
+
+        ChannelOutboundDelivery delivery = outboundRepository.findById(messageId).orElseThrow();
+        delivery.setStatus(ChannelDeliveryStatus.FAILED);
+        outboundRepository.saveAndFlush(delivery);
+        assertThat(outboundRepository.tryClaim(messageId, "conv-1", 5)).isEqualTo(1);
+
+        ChannelOutboundDelivery reclaimed = outboundRepository.findById(messageId).orElseThrow();
+        assertThat(reclaimed.getSentTextParts()).isEqualTo(2);
+        assertThat(reclaimed.getSentAttachmentParts()).isEqualTo(1);
+        assertThat(reclaimed.getSentParts()).isZero();
+    }
+
+    @Test
+    void legacyOutboundDeliveryKeepsUnknownMediaCheckpoints() {
+        String messageId = "out-legacy-" + run;
+        messageIds.add(messageId);
+        assertThat(outboundRepository.tryClaim(messageId, "conv-1", 5)).isEqualTo(1);
+        ChannelOutboundDelivery delivery = outboundRepository.findById(messageId).orElseThrow();
+        delivery.setSentTextParts(null);
+        delivery.setSentAttachmentParts(null);
+        outboundRepository.saveAndFlush(delivery);
+
+        assertThat(outboundRepository.updateSentTextParts(messageId, 1)).isZero();
+        assertThat(outboundRepository.updateSentAttachmentParts(messageId, 1)).isZero();
+        ChannelOutboundDelivery legacy = outboundRepository.findById(messageId).orElseThrow();
+        assertThat(legacy.getSentTextParts()).isNull();
+        assertThat(legacy.getSentAttachmentParts()).isNull();
+    }
+
     // ------------------------------------------------------------ danh tính kênh
 
     @Test
