@@ -1,5 +1,6 @@
 package iuh.fit.workspaceservice.repository.billing;
 
+import iuh.fit.workspaceservice.model.billing.BillingCycle;
 import iuh.fit.workspaceservice.model.billing.BillingOrder;
 import iuh.fit.workspaceservice.model.billing.BillingOrderStatus;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -76,4 +77,187 @@ public interface BillingOrderRepository extends JpaRepository<BillingOrder, Stri
          )
       """)
   boolean existsUnfulfilledPaidReviewOrder(@Param("tenantId") String tenantId);
+
+  interface OrderValueAggregate {
+    long getOrderCount();
+    Long getSubtotalMinor();
+    Long getDiscountMinor();
+    Long getTaxMinor();
+    Long getTotalMinor();
+  }
+
+  interface PlanRevenueAggregate {
+    String getPlanCode();
+    String getPlanName();
+    long getOrderCount();
+    Long getTotalMinor();
+  }
+
+  interface CycleRevenueAggregate {
+    BillingCycle getBillingCycle();
+    long getOrderCount();
+    Long getTotalMinor();
+  }
+
+  interface ReviewOrderAggregate {
+    long getOrderCount();
+    Long getTotalMinor();
+  }
+
+  @Query("""
+      select count(o) as orderCount,
+             coalesce(sum(o.subtotalMinor), 0) as subtotalMinor,
+             coalesce(sum(o.discountMinor), 0) as discountMinor,
+             coalesce(sum(o.taxMinor), 0) as taxMinor,
+             coalesce(sum(o.totalMinor), 0) as totalMinor
+        from BillingOrder o
+       where o.status = iuh.fit.workspaceservice.model.billing.BillingOrderStatus.PAID
+         and o.paidAt is not null
+         and o.fulfilledAt is not null
+         and upper(o.currency) = :currency
+         and exists (
+             select 1 from PaymentTransaction tx
+              where tx.billingOrder = o
+                and tx.status = iuh.fit.workspaceservice.model.billing.PaymentTransactionStatus.SUCCEEDED
+                and tx.provider <> iuh.fit.workspaceservice.model.billing.PaymentProviderType.MOCK
+                and (:includeSandbox = true or tx.providerSandbox = false)
+         )
+      """)
+  OrderValueAggregate summarizePaidFulfilled(
+      @Param("currency") String currency,
+      @Param("includeSandbox") boolean includeSandbox);
+
+  @Query("""
+      select count(o) as orderCount,
+             coalesce(sum(o.subtotalMinor), 0) as subtotalMinor,
+             coalesce(sum(o.discountMinor), 0) as discountMinor,
+             coalesce(sum(o.taxMinor), 0) as taxMinor,
+             coalesce(sum(o.totalMinor), 0) as totalMinor
+        from BillingOrder o
+       where o.status = iuh.fit.workspaceservice.model.billing.BillingOrderStatus.PAID
+         and o.paidAt is not null
+         and o.fulfilledAt is not null
+         and o.paidAt >= :startUtc
+         and o.paidAt < :endUtc
+         and upper(o.currency) = :currency
+         and exists (
+             select 1 from PaymentTransaction tx
+              where tx.billingOrder = o
+                and tx.status = iuh.fit.workspaceservice.model.billing.PaymentTransactionStatus.SUCCEEDED
+                and tx.provider <> iuh.fit.workspaceservice.model.billing.PaymentProviderType.MOCK
+                and (:includeSandbox = true or tx.providerSandbox = false)
+         )
+      """)
+  OrderValueAggregate summarizePaidFulfilledInRange(
+      @Param("currency") String currency,
+      @Param("includeSandbox") boolean includeSandbox,
+      @Param("startUtc") LocalDateTime startUtc,
+      @Param("endUtc") LocalDateTime endUtc);
+
+  @Query("""
+      select o.planCodeSnapshot as planCode,
+             max(o.planNameSnapshot) as planName,
+             count(o) as orderCount,
+             coalesce(sum(o.totalMinor), 0) as totalMinor
+        from BillingOrder o
+       where o.status = iuh.fit.workspaceservice.model.billing.BillingOrderStatus.PAID
+         and o.paidAt is not null
+         and o.fulfilledAt is not null
+         and upper(o.currency) = :currency
+         and exists (
+             select 1 from PaymentTransaction tx
+              where tx.billingOrder = o
+                and tx.status = iuh.fit.workspaceservice.model.billing.PaymentTransactionStatus.SUCCEEDED
+                and tx.provider <> iuh.fit.workspaceservice.model.billing.PaymentProviderType.MOCK
+                and (:includeSandbox = true or tx.providerSandbox = false)
+         )
+       group by o.planCodeSnapshot
+       order by coalesce(sum(o.totalMinor), 0) desc, o.planCodeSnapshot asc
+      """)
+  List<PlanRevenueAggregate> summarizePaidFulfilledByPlan(
+      @Param("currency") String currency,
+      @Param("includeSandbox") boolean includeSandbox);
+
+  @Query("""
+      select o.billingCycle as billingCycle,
+             count(o) as orderCount,
+             coalesce(sum(o.totalMinor), 0) as totalMinor
+        from BillingOrder o
+       where o.status = iuh.fit.workspaceservice.model.billing.BillingOrderStatus.PAID
+         and o.paidAt is not null
+         and o.fulfilledAt is not null
+         and upper(o.currency) = :currency
+         and exists (
+             select 1 from PaymentTransaction tx
+              where tx.billingOrder = o
+                and tx.status = iuh.fit.workspaceservice.model.billing.PaymentTransactionStatus.SUCCEEDED
+                and tx.provider <> iuh.fit.workspaceservice.model.billing.PaymentProviderType.MOCK
+                and (:includeSandbox = true or tx.providerSandbox = false)
+         )
+       group by o.billingCycle
+       order by o.billingCycle asc
+      """)
+  List<CycleRevenueAggregate> summarizePaidFulfilledByCycle(
+      @Param("currency") String currency,
+      @Param("includeSandbox") boolean includeSandbox);
+
+  @Query("""
+      select count(o) as orderCount,
+             coalesce(sum(o.totalMinor), 0) as totalMinor
+        from BillingOrder o
+       where o.status = :status
+         and o.paidAt is not null
+         and o.fulfilledAt is null
+         and upper(o.currency) = :currency
+         and exists (
+             select 1 from PaymentTransaction tx
+              where tx.billingOrder = o
+                and tx.status = iuh.fit.workspaceservice.model.billing.PaymentTransactionStatus.SUCCEEDED
+                and tx.provider <> iuh.fit.workspaceservice.model.billing.PaymentProviderType.MOCK
+                and (:includeSandbox = true or tx.providerSandbox = false)
+         )
+      """)
+  ReviewOrderAggregate summarizeUnfulfilledPaidByStatus(
+      @Param("status") BillingOrderStatus status,
+      @Param("currency") String currency,
+      @Param("includeSandbox") boolean includeSandbox);
+
+  @Query("""
+      select count(o)
+        from BillingOrder o
+       where o.status = iuh.fit.workspaceservice.model.billing.BillingOrderStatus.PENDING_PAYMENT
+         and upper(o.currency) = :currency
+         and o.expiresAt > :nowUtc
+         and exists (
+             select 1 from PaymentTransaction tx
+              where tx.billingOrder = o
+                and tx.status in (
+                    iuh.fit.workspaceservice.model.billing.PaymentTransactionStatus.CREATED,
+                    iuh.fit.workspaceservice.model.billing.PaymentTransactionStatus.PENDING
+                )
+                and tx.provider <> iuh.fit.workspaceservice.model.billing.PaymentProviderType.MOCK
+                and (:includeSandbox = true or tx.providerSandbox = false)
+         )
+      """)
+  long countActivePendingPayment(
+      @Param("currency") String currency,
+      @Param("includeSandbox") boolean includeSandbox,
+      @Param("nowUtc") LocalDateTime nowUtc);
+
+  @Query("""
+      select count(o)
+        from BillingOrder o
+       where o.status = iuh.fit.workspaceservice.model.billing.BillingOrderStatus.REFUNDED
+         and upper(o.currency) = :currency
+         and exists (
+             select 1 from PaymentTransaction tx
+              where tx.billingOrder = o
+                and tx.status = iuh.fit.workspaceservice.model.billing.PaymentTransactionStatus.SUCCEEDED
+                and tx.provider <> iuh.fit.workspaceservice.model.billing.PaymentProviderType.MOCK
+                and (:includeSandbox = true or tx.providerSandbox = false)
+         )
+      """)
+  long countRecordedRefunds(
+      @Param("currency") String currency,
+      @Param("includeSandbox") boolean includeSandbox);
 }
