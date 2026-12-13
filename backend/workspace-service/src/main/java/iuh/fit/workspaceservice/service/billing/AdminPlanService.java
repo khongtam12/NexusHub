@@ -19,6 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -114,13 +115,14 @@ public class AdminPlanService {
         }
 
         AdminPlanResponse after = toResponse(plan, version);
+        AuditDiff diff = buildAuditDiff(before, after);
         auditRecorder.record(
                 actor,
                 TenantAdminAction.UPDATE_SUBSCRIPTION_PLAN,
                 "PLAN",
                 plan.getId(),
-                toJson(before),
-                toJson(after),
+                diff.before(),
+                diff.after(),
                 reason);
 
         List<String> affectedTenants = subscriptionRepository.findTenantIdsByPlanId(plan.getId());
@@ -142,6 +144,14 @@ public class AdminPlanService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Giá gói không được âm");
             }
             boolean active = item.active() == null || item.active();
+            BigDecimal discountPercent = PlanPriceCalculator.validateDiscountPercent(item.discountPercent());
+            BigDecimal taxPercent = PlanPriceCalculator.validateTaxPercent(item.taxPercent());
+            PlanPriceCalculator.PriceBreakdown breakdown =
+                    PlanPriceCalculator.calculate(item.amountMinor(), discountPercent, taxPercent);
+            if (active && breakdown.totalMinor() <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Tổng tiền sau giảm giá và thuế phải lớn hơn 0 khi giá đang bật bán");
+            }
 
             PlanPrice price = priceRepository
                     .findByPlanVersionIdAndBillingCycleAndCurrencyIgnoreCase(
@@ -152,6 +162,8 @@ public class AdminPlanService {
                             .currency(currency)
                             .build());
             price.setAmountMinor(item.amountMinor());
+            price.setDiscountPercent(discountPercent);
+            price.setTaxPercent(taxPercent);
             price.setActive(active);
             priceRepository.save(price);
         }
@@ -210,8 +222,20 @@ public class AdminPlanService {
     private AdminPlanResponse toResponse(SubscriptionPlan plan, PlanVersion version) {
         List<AdminPlanResponse.PriceItem> prices = priceRepository
                 .findByPlanVersionIdOrderByBillingCycleAscCurrencyAsc(version.getId()).stream()
-                .map(p -> new AdminPlanResponse.PriceItem(
-                        p.getId(), p.getBillingCycle(), p.getCurrency(), p.getAmountMinor(), p.isActive()))
+                .map(p -> {
+                    PlanPriceCalculator.PriceBreakdown breakdown = PlanPriceCalculator.calculate(p);
+                    return new AdminPlanResponse.PriceItem(
+                            p.getId(),
+                            p.getBillingCycle(),
+                            p.getCurrency(),
+                            p.getAmountMinor(),
+                            breakdown.discountPercent(),
+                            breakdown.taxPercent(),
+                            breakdown.discountMinor(),
+                            breakdown.taxMinor(),
+                            breakdown.totalMinor(),
+                            p.isActive());
+                })
                 .toList();
 
         List<AdminPlanResponse.QuotaItem> quotas = quotaLimitRepository.findByPlanVersionId(version.getId()).stream()
@@ -282,18 +306,94 @@ public class AdminPlanService {
         }
     }
 
-    private String toJson(AdminPlanResponse snapshot) {
-        String prices = snapshot.prices().stream()
-                .map(p -> p.billingCycle() + ":" + p.currency() + "=" + p.amountMinor() + (p.active() ? "" : "(off)"))
-                .collect(Collectors.joining(","));
-        String quotas = snapshot.quotas().stream()
-                .map(q -> q.quotaKey() + "=" + (q.unlimited() ? "UNLIMITED" : q.limitValue()))
-                .collect(Collectors.joining(","));
-        long enabledFeatures = snapshot.features().stream().filter(AdminPlanResponse.FeatureItem::enabled).count();
-        return "name=" + snapshot.name()
-                + ";active=" + snapshot.active()
-                + ";prices=[" + prices + "]"
-                + ";quotas=[" + quotas + "]"
-                + ";enabledFeatures=" + enabledFeatures + "/" + snapshot.features().size();
+    private record AuditDiff(String before, String after) {
+    }
+
+    private AuditDiff buildAuditDiff(AdminPlanResponse before, AdminPlanResponse after) {
+        List<String> beforeParts = new ArrayList<>();
+        List<String> afterParts = new ArrayList<>();
+
+        if (!Objects.equals(before.name(), after.name())) {
+            beforeParts.add("name=" + before.name());
+            afterParts.add("name=" + after.name());
+        }
+        if (!Objects.equals(before.description(), after.description())) {
+            beforeParts.add("description=" + before.description());
+            afterParts.add("description=" + after.description());
+        }
+        if (before.active() != after.active()) {
+            beforeParts.add("active=" + before.active());
+            afterParts.add("active=" + after.active());
+        }
+
+        Map<String, AdminPlanResponse.PriceItem> beforePrices = before.prices().stream()
+                .collect(Collectors.toMap(p -> p.billingCycle() + ":" + p.currency(), p -> p, (a, b) -> b, LinkedHashMap::new));
+        Map<String, AdminPlanResponse.PriceItem> afterPrices = after.prices().stream()
+                .collect(Collectors.toMap(p -> p.billingCycle() + ":" + p.currency(), p -> p, (a, b) -> b, LinkedHashMap::new));
+        Set<String> priceKeys = new LinkedHashSet<>();
+        priceKeys.addAll(beforePrices.keySet());
+        priceKeys.addAll(afterPrices.keySet());
+        for (String key : priceKeys) {
+            String bStr = formatPriceAudit(beforePrices.get(key));
+            String aStr = formatPriceAudit(afterPrices.get(key));
+            if (!Objects.equals(bStr, aStr)) {
+                beforeParts.add(key + "=" + bStr);
+                afterParts.add(key + "=" + aStr);
+            }
+        }
+
+        Map<String, AdminPlanResponse.QuotaItem> beforeQuotas = before.quotas().stream()
+                .collect(Collectors.toMap(AdminPlanResponse.QuotaItem::quotaKey, q -> q, (a, b) -> b, LinkedHashMap::new));
+        Map<String, AdminPlanResponse.QuotaItem> afterQuotas = after.quotas().stream()
+                .collect(Collectors.toMap(AdminPlanResponse.QuotaItem::quotaKey, q -> q, (a, b) -> b, LinkedHashMap::new));
+        Set<String> quotaKeys = new LinkedHashSet<>();
+        quotaKeys.addAll(beforeQuotas.keySet());
+        quotaKeys.addAll(afterQuotas.keySet());
+        for (String key : quotaKeys) {
+            String bStr = formatQuotaAudit(beforeQuotas.get(key));
+            String aStr = formatQuotaAudit(afterQuotas.get(key));
+            if (!Objects.equals(bStr, aStr)) {
+                beforeParts.add(key + "=" + bStr);
+                afterParts.add(key + "=" + aStr);
+            }
+        }
+
+        Map<String, Boolean> beforeFeatures = before.features().stream()
+                .collect(Collectors.toMap(AdminPlanResponse.FeatureItem::featureKey, AdminPlanResponse.FeatureItem::enabled, (a, b) -> b, LinkedHashMap::new));
+        Map<String, Boolean> afterFeatures = after.features().stream()
+                .collect(Collectors.toMap(AdminPlanResponse.FeatureItem::featureKey, AdminPlanResponse.FeatureItem::enabled, (a, b) -> b, LinkedHashMap::new));
+        Set<String> featureKeys = new LinkedHashSet<>();
+        featureKeys.addAll(beforeFeatures.keySet());
+        featureKeys.addAll(afterFeatures.keySet());
+        for (String key : featureKeys) {
+            Boolean bVal = beforeFeatures.get(key);
+            Boolean aVal = afterFeatures.get(key);
+            if (!Objects.equals(bVal, aVal)) {
+                beforeParts.add("feature:" + key + "=" + bVal);
+                afterParts.add("feature:" + key + "=" + aVal);
+            }
+        }
+
+        String beforeSummary = beforeParts.isEmpty() ? "no_changes" : String.join(";", beforeParts);
+        String afterSummary = afterParts.isEmpty() ? "no_changes" : String.join(";", afterParts);
+        return new AuditDiff(beforeSummary, afterSummary);
+    }
+
+    private String formatPriceAudit(AdminPlanResponse.PriceItem p) {
+        if (p == null) {
+            return "none";
+        }
+        return p.amountMinor()
+                + "(disc=" + p.discountPercent().toPlainString() + "%"
+                + ",tax=" + p.taxPercent().toPlainString() + "%"
+                + ",total=" + p.totalMinor() + ")"
+                + (p.active() ? "" : "(off)");
+    }
+
+    private String formatQuotaAudit(AdminPlanResponse.QuotaItem q) {
+        if (q == null) {
+            return "none";
+        }
+        return q.unlimited() ? "UNLIMITED" : String.valueOf(q.limitValue());
     }
 }

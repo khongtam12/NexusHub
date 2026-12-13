@@ -301,20 +301,24 @@ export function MarketingHome() {
   );
 
   const annualDiscountPct = useMemo(() => {
+    let maxSave = 0;
     for (const card of planCards) {
       if (
         card.monthlyPrice &&
         card.annualPrice &&
-        card.monthlyPrice.currency === card.annualPrice.currency &&
-        card.monthlyPrice.amountMinor > 0
+        card.monthlyPrice.currency === card.annualPrice.currency
       ) {
-        const pct = Math.round(
-          (1 - card.annualPrice.amountMinor / (card.monthlyPrice.amountMinor * 12)) * 100,
-        );
-        if (pct > 0) return pct;
+        const monthlyTotal =
+          card.monthlyPrice.totalMinor ?? card.monthlyPrice.amountMinor;
+        const annualTotal =
+          card.annualPrice.totalMinor ?? card.annualPrice.amountMinor;
+        if (monthlyTotal > 0 && annualTotal > 0) {
+          const pct = Math.round((1 - annualTotal / (monthlyTotal * 12)) * 100);
+          if (pct > maxSave) maxSave = pct;
+        }
       }
     }
-    return 0;
+    return maxSave;
   }, [planCards]);
 
   const authed = initialized && isAuthenticated && !!user;
@@ -596,31 +600,56 @@ export function MarketingHome() {
                       {plan.tagline}
                     </p>
 
-                    {hasLivePrices && activePrice && (
-                      <div className="mt-4 border-b border-slate-100 pb-4">
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="text-3xl font-semibold tracking-tight text-slate-950">
-                            {formatPlanMoney(
-                              activePrice.amountMinor,
-                              activePrice.currency,
+                    {hasLivePrices && activePrice && (() => {
+                      const displayTotal =
+                        activePrice.totalMinor ?? activePrice.amountMinor;
+                      const hasDiscount = (activePrice.discountMinor ?? 0) > 0;
+                      const hasTax = (activePrice.taxPercent ?? 0) > 0;
+                      return (
+                        <div className="mt-4 border-b border-slate-100 pb-4">
+                          <div className="flex flex-wrap items-baseline gap-1.5">
+                            <span className="text-3xl font-semibold tracking-tight text-slate-950">
+                              {formatPlanMoney(displayTotal, activePrice.currency)}
+                            </span>
+                            <span className="text-sm text-slate-500">
+                              {periodSuffix}
+                            </span>
+                            {hasDiscount && (
+                              <span className="text-xs text-slate-400 line-through">
+                                {formatPlanMoney(
+                                  activePrice.amountMinor,
+                                  activePrice.currency,
+                                )}
+                              </span>
                             )}
-                          </span>
-                          <span className="text-sm text-slate-500">
-                            {periodSuffix}
-                          </span>
-                        </div>
-                        {billingCycle === "ANNUAL" && (
-                          <div className="mt-1 text-xs text-slate-500">
-                            ~
-                            {formatPlanMoney(
-                              Math.round(activePrice.amountMinor / 12),
-                              activePrice.currency,
-                            )}
-                            /mo billed annually
                           </div>
-                        )}
-                      </div>
-                    )}
+                          {(hasDiscount || hasTax) && (
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                              {hasDiscount && (activePrice.discountPercent ?? 0) > 0 && (
+                                <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700">
+                                  -{activePrice.discountPercent}%
+                                </span>
+                              )}
+                              {hasTax && (
+                                <span className="text-slate-500">
+                                  incl. {activePrice.taxPercent}% VAT
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {billingCycle === "ANNUAL" && (
+                            <div className="mt-1 text-xs text-slate-500">
+                              ~
+                              {formatPlanMoney(
+                                Math.round(displayTotal / 12),
+                                activePrice.currency,
+                              )}
+                              /mo billed annually
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     <div className="mt-5">
                       <div className="text-xs font-semibold text-slate-900">

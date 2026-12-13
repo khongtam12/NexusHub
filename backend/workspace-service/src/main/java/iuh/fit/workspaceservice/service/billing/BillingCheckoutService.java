@@ -83,6 +83,17 @@ public class BillingCheckoutService {
                                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
                                                 "PLAN_PRICE_NOT_CONFIGURED: No active price for the selected billing cycle and currency"));
 
+                PlanPriceCalculator.PriceBreakdown breakdown = PlanPriceCalculator.calculate(price);
+                if (breakdown.totalMinor() <= 0) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                        "PLAN_PRICE_NOT_CONFIGURED: Configured plan total must be greater than zero");
+                }
+                if (request.expectedTotalMinor() != null
+                                && !request.expectedTotalMinor().equals(breakdown.totalMinor())) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                        "PRICE_CHANGED: Plan pricing has changed since you opened review. Please review the updated total before paying.");
+                }
+
                 LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
                 BillingOrder order = orderRepository.save(BillingOrder.builder()
                                 .tenant(subscription.getTenant())
@@ -93,10 +104,10 @@ public class BillingCheckoutService {
                                 .type(mapOrderType(preview.action()))
                                 .status(BillingOrderStatus.PENDING_PAYMENT)
                                 .billingCycle(preview.billingCycle())
-                                .subtotalMinor(price.getAmountMinor())
-                                .discountMinor(0L)
-                                .taxMinor(0L)
-                                .totalMinor(price.getAmountMinor())
+                                .subtotalMinor(breakdown.subtotalMinor())
+                                .discountMinor(breakdown.discountMinor())
+                                .taxMinor(breakdown.taxMinor())
+                                .totalMinor(breakdown.totalMinor())
                                 .currency(currency)
                                 .planCodeSnapshot(target.getPlan().getCode())
                                 .planNameSnapshot(target.getPlan().getName())
@@ -268,10 +279,15 @@ public class BillingCheckoutService {
                                                                 || latest.getFailureMessage().isBlank() ? null
                                                                                 : "The payment attempt failed. Please try again or contact support.",
                                                 latest.getCreatedAt(), latest.getSucceededAt());
+                long totalMinor = order.getTotalMinor() != null ? order.getTotalMinor() : 0L;
+                long subtotalMinor = order.getSubtotalMinor() != null ? order.getSubtotalMinor() : totalMinor;
+                long discountMinor = order.getDiscountMinor() != null ? order.getDiscountMinor() : 0L;
+                long taxMinor = order.getTaxMinor() != null ? order.getTaxMinor() : 0L;
                 return new BillingOrderResponse(
                                 order.getId(), order.getOrderNumber(), order.getType(), order.getStatus(),
                                 order.getPlanCodeSnapshot(), order.getPlanNameSnapshot(), order.getBillingCycle(),
-                                order.getTotalMinor(), order.getCurrency(), order.getRequestedByUserId(),
+                                subtotalMinor, discountMinor, taxMinor,
+                                totalMinor, order.getCurrency(), order.getRequestedByUserId(),
                                 order.getRequestedByAgentId(), order.getExpiresAt(), order.getPaidAt(),
                                 order.getCanceledAt(), order.getFulfilledAt(), order.getPublicErrorCode(),
                                 order.getFulfillmentError() == null || order.getFulfillmentError().isBlank() ? null
@@ -323,8 +339,15 @@ public class BillingCheckoutService {
                                 && open.getBillingCycle() == request.billingCycle()
                                 && open.isRenewEarly() == request.renewEarly()
                                 && open.isApplyImmediately() == request.applyImmediately();
-                if (sameCheckout)
+                if (sameCheckout) {
+                        if (request.expectedTotalMinor() != null
+                                        && !request.expectedTotalMinor().equals(open.getTotalMinor())) {
+                                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                                                "OPEN_ORDER_PRICE_MISMATCH: An unpaid order (" + open.getOrderNumber()
+                                                                + ") is already open at the previous price. Resume that order from payment history or cancel it first to checkout at the new price.");
+                        }
                         return toResponse(open, latest);
+                }
 
                 cancelOpenOrder(open, latest, now);
                 return null;

@@ -13,6 +13,11 @@ export interface AdminPlanPriceItem {
   billingCycle: BillingCycle;
   currency: string;
   amountMinor: number;
+  discountPercent: number;
+  taxPercent: number;
+  discountMinor: number;
+  taxMinor: number;
+  totalMinor: number;
   active: boolean;
 }
 
@@ -57,6 +62,8 @@ export interface UpdateAdminPlanRequest {
     billingCycle: BillingCycle;
     currency: string;
     amountMinor: number;
+    discountPercent: number;
+    taxPercent: number;
     active: boolean;
   }[];
   quotas: {

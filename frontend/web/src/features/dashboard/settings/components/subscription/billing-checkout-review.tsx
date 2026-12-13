@@ -111,16 +111,15 @@ export function BillingCheckoutReview({
 }: BillingCheckoutReviewProps) {
   const [confirmDowngradeOpen, setConfirmDowngradeOpen] = useState(false);
   const [downgradeAcknowledged, setDowngradeAcknowledged] = useState(false);
-  const price = plan.prices.find(
-    (candidate) => candidate.billingCycle === preview.billingCycle,
-  );
-  const subtotal = price?.amountMinor ?? 0;
-  const currency = price?.currency ?? "VND";
-  const discount = 0;
-  const tax = 0;
-  const total = preview.checkoutRequired
-    ? Math.max(0, subtotal - discount) + tax
-    : 0;
+  const pricing = preview.pricing ?? null;
+  const hasCheckoutPricing = !preview.checkoutRequired || Boolean(pricing);
+  const subtotal = pricing?.subtotalMinor ?? 0;
+  const currency = pricing?.currency ?? "VND";
+  const discount = pricing?.discountMinor ?? 0;
+  const discountPercent = pricing?.discountPercent ?? 0;
+  const tax = pricing?.taxMinor ?? 0;
+  const taxPercent = pricing?.taxPercent ?? 0;
+  const total = preview.checkoutRequired ? (pricing?.totalMinor ?? 0) : 0;
   const currentPrice =
     currentBillingCycle === preview.billingCycle
       ? currentPlan?.prices.find(
@@ -338,7 +337,11 @@ export function BillingCheckoutReview({
                       {plan.name} ({cycleLabel(preview.billingCycle)})
                     </span>
                     <span className="text-sm font-semibold text-white">
-                      {price ? money(subtotal, currency) : "Price unavailable"}
+                      {!preview.checkoutRequired
+                        ? "No payment required"
+                        : pricing
+                          ? money(subtotal, currency)
+                          : "Quote unavailable"}
                     </span>
                   </div>
                 </div>
@@ -348,28 +351,39 @@ export function BillingCheckoutReview({
                     <div className="flex justify-between gap-4">
                       <dt className="text-slate-400">Current plan price</dt>
                       <dd className="font-medium text-slate-300">
-                        {money(currentPrice.amountMinor, currentPrice.currency)}
+                        {money(
+                          currentPrice.totalMinor ?? currentPrice.amountMinor,
+                          currentPrice.currency,
+                        )}
                       </dd>
                     </div>
                   )}
                   <div className="flex justify-between gap-4">
-                    <dt className="text-slate-400">New plan price</dt>
+                    <dt className="text-slate-400">Subtotal</dt>
                     <dd className="font-medium text-white">
                       {money(subtotal, currency)}
                     </dd>
                   </div>
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-slate-400">Discount</dt>
-                    <dd className="font-medium text-slate-300">
-                      {money(discount, currency)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-4">
-                    <dt className="text-slate-400">Tax</dt>
-                    <dd className="font-medium text-slate-300">
-                      {money(tax, currency)}
-                    </dd>
-                  </div>
+                  {discount > 0 && (
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-400">
+                        Discount{discountPercent > 0 ? ` (${discountPercent}%)` : ""}
+                      </dt>
+                      <dd className="font-medium text-emerald-400">
+                        -{money(discount, currency)}
+                      </dd>
+                    </div>
+                  )}
+                  {tax > 0 && (
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-slate-400">
+                        Tax / VAT{taxPercent > 0 ? ` (${taxPercent}%)` : ""}
+                      </dt>
+                      <dd className="font-medium text-slate-300">
+                        +{money(tax, currency)}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
 
                 <div className="p-4">
@@ -387,7 +401,7 @@ export function BillingCheckoutReview({
                       </p>
                     </div>
                     <p className="text-xl font-bold tracking-tight text-white">
-                      {price ? money(total, currency) : "Not available"}
+                      {hasCheckoutPricing ? money(total, currency) : "Unavailable"}
                     </p>
                   </div>
 
@@ -448,7 +462,7 @@ export function BillingCheckoutReview({
                             submitting ||
                             switchingTiming ||
                             blockedByQuota ||
-                            (preview.checkoutRequired && !price)
+                            !hasCheckoutPricing
                           }
                           onClick={() => {
                             if (preview.action === "DOWNGRADE") {
@@ -465,9 +479,11 @@ export function BillingCheckoutReview({
                           )}
                           {blockedByQuota
                             ? "Reduce usage to continue"
-                            : preview.checkoutRequired
-                              ? "Continue to payment"
-                              : "Confirm change"}
+                            : !hasCheckoutPricing
+                              ? "Quote unavailable"
+                              : preview.checkoutRequired
+                                ? "Continue to payment"
+                                : "Confirm change"}
                         </button>
                       </>
                     );
