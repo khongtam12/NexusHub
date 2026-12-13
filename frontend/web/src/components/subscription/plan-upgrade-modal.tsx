@@ -20,7 +20,7 @@ import {
 } from "@/constants/plan-features";
 import { BillingCheckoutReview } from "@/features/dashboard/settings/components/subscription/billing-checkout-review";
 import { BillingPaymentStatus } from "@/features/dashboard/settings/components/subscription/billing-payment-status";
-import { getBillingErrorMessage } from "@/lib/billing-error";
+import { getBillingErrorMessage, isPriceChangedError } from "@/lib/billing-error";
 
 const QUOTA_LABELS: Record<string, string> = {
   MAX_AGENTS: "Active teammates",
@@ -47,26 +47,57 @@ interface PlanUpgradeModalProps {
   onSuccess?: () => void;
 }
 
+function formatMoneyMinor(amountMinor: number, currency: string): string {
+  const isZeroDecimal = ["VND", "JPY", "KRW"].includes(currency.toUpperCase());
+  const divisor = isZeroDecimal ? 1 : 100;
+  return new Intl.NumberFormat("vi-VN", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 0,
+  }).format(amountMinor / divisor);
+}
+
 function priceLabel(
   plan: SubscriptionPlan,
   cycle: BillingCycle,
-): { amount: string; period: string } | null {
+): {
+  amount: string;
+  baseAmount: string | null;
+  discountPercent: number;
+  taxPercent: number;
+  period: string;
+} | null {
   const price = plan.prices.find((item) => item.billingCycle === cycle);
   if (!price) return null;
-  const isZeroDecimal = ["VND", "JPY", "KRW"].includes(
-    price.currency.toUpperCase(),
-  );
-  const divisor = isZeroDecimal ? 1 : 100;
-  const formatted = new Intl.NumberFormat("vi-VN", {
-    style: "currency",
-    currency: price.currency,
-    maximumFractionDigits: 0,
-  }).format(price.amountMinor / divisor);
+  const totalMinor = price.totalMinor ?? price.amountMinor;
+  const hasDiscount = (price.discountMinor ?? 0) > 0;
 
   return {
-    amount: formatted,
+    amount: formatMoneyMinor(totalMinor, price.currency),
+    baseAmount: hasDiscount
+      ? formatMoneyMinor(price.amountMinor, price.currency)
+      : null,
+    discountPercent: hasDiscount ? (price.discountPercent ?? 0) : 0,
+    taxPercent: price.taxPercent ?? 0,
     period: cycle === "MONTHLY" ? "/month" : "/year",
   };
+}
+
+function computeAnnualSavePercent(plans: SubscriptionPlan[]): number {
+  let maxSave = 0;
+  for (const plan of plans) {
+    const monthly = plan.prices.find((p) => p.billingCycle === "MONTHLY");
+    const annual = plan.prices.find(
+      (p) => p.billingCycle === "ANNUAL" && (!monthly || p.currency === monthly.currency),
+    );
+    if (!monthly || !annual) continue;
+    const monthlyTotal = monthly.totalMinor ?? monthly.amountMinor;
+    const annualTotal = annual.totalMinor ?? annual.amountMinor;
+    if (monthlyTotal <= 0 || annualTotal <= 0) continue;
+    const pct = Math.round((1 - annualTotal / (monthlyTotal * 12)) * 100);
+    if (pct > maxSave) maxSave = pct;
+  }
+  return maxSave;
 }
 
 function effectiveStatus(
@@ -279,6 +310,13 @@ export function PlanUpgradeModal({
         return;
       }
 
+      if (preview.pricing?.totalMinor == null) {
+        const msg =
+          "A verified price quote could not be loaded. Refresh the review and try again.";
+        setError(msg);
+        toast.error(msg);
+        return;
+      }
       const order = await subscriptionService.createOrder(
         tenantId,
         selectedPlan.code,
@@ -286,6 +324,7 @@ export function PlanUpgradeModal({
         false,
         applyImmediately,
         checkoutIdempotencyKey,
+        preview.pricing.totalMinor,
       );
 
       if (order.latestPayment?.provider === "MOCK") {
@@ -315,6 +354,27 @@ export function PlanUpgradeModal({
       );
       onSuccess?.();
     } catch (checkoutError) {
+      if (isPriceChangedError(checkoutError) && tenantId && selectedPlan && preview) {
+        const message = getBillingErrorMessage(
+          checkoutError,
+          "Plan pricing was just updated. Please review the updated total before paying.",
+        );
+        toast.error(message);
+        try {
+          const refreshedPreview = await subscriptionService.previewChange(
+            tenantId,
+            selectedPlan.code,
+            preview.billingCycle,
+            false,
+            applyImmediately,
+          );
+          setPreview(refreshedPreview);
+          setCheckoutIdempotencyKey(crypto.randomUUID());
+        } catch {
+          // Keep current error visible if refresh fails
+        }
+        return;
+      }
       const message = getBillingErrorMessage(
         checkoutError,
         "The payment order could not be created. Please try again.",
@@ -518,9 +578,11 @@ export function PlanUpgradeModal({
                   }`}
                 >
                   <span>Annual</span>
-                  <span className="rounded bg-white/10 px-1 text-[10px] font-semibold text-white">
-                    -20%
-                  </span>
+                  {computeAnnualSavePercent(plans) > 0 && (
+                    <span className="rounded bg-white/10 px-1 text-[10px] font-semibold text-white">
+                      -{computeAnnualSavePercent(plans)}%
+                    </span>
+                  )}
                 </button>
               </div>
             )}
@@ -569,9 +631,9 @@ export function PlanUpgradeModal({
                             ? "Annual billing"
                             : "Monthly billing"}
                         </span>
-                        {cycle === "ANNUAL" && (
+                        {cycle === "ANNUAL" && computeAnnualSavePercent([detailPlan]) > 0 && (
                           <span className="rounded bg-white/10 px-1.5 py-0.2 text-[10px] font-semibold text-white">
-                            Save 20%
+                            Save {computeAnnualSavePercent([detailPlan])}%
                           </span>
                         )}
                       </div>
@@ -837,13 +899,34 @@ export function PlanUpgradeModal({
                         {/* Price Block */}
                         <div className="mt-2.5 border-t border-white/8 pt-2.5">
                           {price ? (
-                            <div className="flex items-baseline gap-1">
-                              <span className="text-xl font-bold tracking-tight text-white">
-                                {price.amount}
-                              </span>
-                              <span className="text-[11px] text-slate-400">
-                                {price.period}
-                              </span>
+                            <div>
+                              <div className="flex flex-wrap items-baseline gap-1.5">
+                                <span className="text-xl font-bold tracking-tight text-white">
+                                  {price.amount}
+                                </span>
+                                <span className="text-[11px] text-slate-400">
+                                  {price.period}
+                                </span>
+                                {price.baseAmount && (
+                                  <span className="text-[11px] text-slate-500 line-through">
+                                    {price.baseAmount}
+                                  </span>
+                                )}
+                              </div>
+                              {(price.discountPercent > 0 || price.taxPercent > 0) && (
+                                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                                  {price.discountPercent > 0 && (
+                                    <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.2 font-semibold text-emerald-300">
+                                      -{price.discountPercent}%
+                                    </span>
+                                  )}
+                                  {price.taxPercent > 0 && (
+                                    <span className="text-slate-400">
+                                      incl. {price.taxPercent}% VAT
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           ) : (
                             <div className="text-[11px] text-slate-400">

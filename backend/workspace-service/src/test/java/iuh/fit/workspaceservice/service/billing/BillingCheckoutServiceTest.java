@@ -2,21 +2,35 @@ package iuh.fit.workspaceservice.service.billing;
 
 import iuh.fit.workspaceservice.client.MembershipClient;
 import iuh.fit.workspaceservice.dto.request.CreateBillingOrderRequest;
+import iuh.fit.workspaceservice.dto.request.SubscriptionChangePreviewRequest;
+import iuh.fit.workspaceservice.dto.response.SubscriptionChangePreviewResponse;
 import iuh.fit.workspaceservice.model.Tenant;
 import iuh.fit.workspaceservice.model.billing.*;
 import iuh.fit.workspaceservice.repository.billing.*;
+import iuh.fit.workspaceservice.service.billing.payment.CheckoutCommand;
+import iuh.fit.workspaceservice.service.billing.payment.CheckoutResult;
+import iuh.fit.workspaceservice.service.billing.payment.PaymentProvider;
 import iuh.fit.workspaceservice.service.billing.payment.PaymentProviderRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -31,6 +45,8 @@ class BillingCheckoutServiceTest {
         PlanVersionRepository planVersionRepository;
         @Mock
         PlanPriceRepository planPriceRepository;
+        @Mock
+        TenantSubscriptionRepository tenantSubscriptionRepository;
         @Mock
         SubscriptionService subscriptionService;
         @Mock
@@ -190,6 +206,170 @@ class BillingCheckoutServiceTest {
                 assertThatThrownBy(() -> service.retry("tenant-1", "order-expired-1"))
                                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
                                 .hasMessageContaining("PAYMENT_REVIEW_REQUIRED");
+                verifyNoInteractions(providerRegistry);
+        }
+
+        @Test
+        void createOrderAppliesDiscountAndVatAndExposesBreakdownSnapshot() {
+                ReflectionTestUtils.setField(service, "configuredProvider", PaymentProviderType.MOCK);
+                Tenant tenant = Tenant.builder().id("tenant-1").build();
+                SubscriptionPlan plan = SubscriptionPlan.builder().id("plan-1").code("ESSENTIAL").name("Essential").build();
+                PlanVersion version = PlanVersion.builder().id("ver-1").plan(plan).versionNumber(1).build();
+                TenantSubscription subscription = TenantSubscription.builder()
+                                .id("sub-1").tenant(tenant).currentPlanVersion(version)
+                                .status(SubscriptionStatus.TRIAL).build();
+                PlanPrice price = PlanPrice.builder()
+                                .id("price-1").planVersion(version).billingCycle(BillingCycle.MONTHLY)
+                                .currency("VND").amountMinor(499_000L)
+                                .discountPercent(new BigDecimal("10.00"))
+                                .taxPercent(new BigDecimal("8.00"))
+                                .active(true).build();
+
+                when(orderRepository.findByTenantIdAndIdempotencyKey("tenant-1", "idem-1")).thenReturn(Optional.empty());
+                when(tenantSubscriptionRepository.findByTenantIdForUpdate("tenant-1")).thenReturn(Optional.of(subscription));
+                when(orderRepository.existsUnfulfilledPaidReviewOrder("tenant-1")).thenReturn(false);
+                when(orderRepository.findFirstByTenantIdAndStatusInOrderByCreatedAtDesc(eq("tenant-1"), any()))
+                                .thenReturn(Optional.empty());
+                when(subscriptionService.previewChange(eq("tenant-1"), any(SubscriptionChangePreviewRequest.class)))
+                                .thenReturn(new SubscriptionChangePreviewResponse(
+                                                "ESSENTIAL", "ESSENTIAL", "CONVERT_TRIAL_TO_PAID",
+                                                BillingCycle.MONTHLY, true, true, List.of()));
+                when(planVersionRepository.findFirstByPlanCodeIgnoreCaseAndStatusOrderByVersionNumberDesc(
+                                "ESSENTIAL", PlanVersionStatus.PUBLISHED)).thenReturn(Optional.of(version));
+                when(planPriceRepository.findByPlanVersionIdAndBillingCycleAndCurrencyIgnoreCaseAndActiveTrue(
+                                "ver-1", BillingCycle.MONTHLY, "VND")).thenReturn(Optional.of(price));
+                when(orderRepository.save(any(BillingOrder.class))).thenAnswer(inv -> {
+                        BillingOrder saved = inv.getArgument(0);
+                        saved.setId("order-new-1");
+                        return saved;
+                });
+                when(transactionRepository.save(any(PaymentTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+                PaymentProvider mockProvider = mock(PaymentProvider.class);
+                when(mockProvider.type()).thenReturn(PaymentProviderType.MOCK);
+                when(mockProvider.createCheckout(any(CheckoutCommand.class))).thenReturn(
+                                new CheckoutResult("chk-1", "txn-1", "https://pay.test", "https://qr.test", "ORD123", "BANK", true));
+                when(providerRegistry.require(PaymentProviderType.MOCK)).thenReturn(mockProvider);
+
+                var response = service.createOrder("tenant-1", "user-1",
+                                new CreateBillingOrderRequest("ESSENTIAL", BillingCycle.MONTHLY, "VND",
+                                                "idem-1", false, true, 485_028L));
+
+                assertThat(response.subtotalMinor()).isEqualTo(499_000L);
+                assertThat(response.discountMinor()).isEqualTo(49_900L);
+                assertThat(response.taxMinor()).isEqualTo(35_928L);
+                assertThat(response.totalMinor()).isEqualTo(485_028L);
+
+                ArgumentCaptor<CheckoutCommand> cmdCaptor = ArgumentCaptor.forClass(CheckoutCommand.class);
+                verify(mockProvider).createCheckout(cmdCaptor.capture());
+                assertThat(cmdCaptor.getValue().amountMinor()).isEqualTo(485_028L);
+        }
+
+        @Test
+        void createOrderRejectsWithPriceChangedWhenExpectedTotalMismatches() {
+                Tenant tenant = Tenant.builder().id("tenant-1").build();
+                SubscriptionPlan plan = SubscriptionPlan.builder().id("plan-1").code("ESSENTIAL").name("Essential").build();
+                PlanVersion version = PlanVersion.builder().id("ver-1").plan(plan).versionNumber(1).build();
+                TenantSubscription subscription = TenantSubscription.builder()
+                                .id("sub-1").tenant(tenant).currentPlanVersion(version)
+                                .status(SubscriptionStatus.TRIAL).build();
+                PlanPrice price = PlanPrice.builder()
+                                .id("price-1").planVersion(version).billingCycle(BillingCycle.MONTHLY)
+                                .currency("VND").amountMinor(499_000L)
+                                .discountPercent(new BigDecimal("10.00"))
+                                .taxPercent(new BigDecimal("8.00"))
+                                .active(true).build();
+
+                when(orderRepository.findByTenantIdAndIdempotencyKey("tenant-1", "idem-2")).thenReturn(Optional.empty());
+                when(tenantSubscriptionRepository.findByTenantIdForUpdate("tenant-1")).thenReturn(Optional.of(subscription));
+                when(orderRepository.existsUnfulfilledPaidReviewOrder("tenant-1")).thenReturn(false);
+                when(orderRepository.findFirstByTenantIdAndStatusInOrderByCreatedAtDesc(eq("tenant-1"), any()))
+                                .thenReturn(Optional.empty());
+                when(subscriptionService.previewChange(eq("tenant-1"), any(SubscriptionChangePreviewRequest.class)))
+                                .thenReturn(new SubscriptionChangePreviewResponse(
+                                                "ESSENTIAL", "ESSENTIAL", "CONVERT_TRIAL_TO_PAID",
+                                                BillingCycle.MONTHLY, true, true, List.of()));
+                when(planVersionRepository.findFirstByPlanCodeIgnoreCaseAndStatusOrderByVersionNumberDesc(
+                                "ESSENTIAL", PlanVersionStatus.PUBLISHED)).thenReturn(Optional.of(version));
+                when(planPriceRepository.findByPlanVersionIdAndBillingCycleAndCurrencyIgnoreCaseAndActiveTrue(
+                                "ver-1", BillingCycle.MONTHLY, "VND")).thenReturn(Optional.of(price));
+
+                assertThatThrownBy(() -> service.createOrder("tenant-1", "user-1",
+                                new CreateBillingOrderRequest("ESSENTIAL", BillingCycle.MONTHLY, "VND",
+                                                "idem-2", false, true, 499_000L)))
+                                .isInstanceOf(ResponseStatusException.class)
+                                .hasMessageContaining("PRICE_CHANGED");
+                verifyNoInteractions(providerRegistry);
+        }
+
+        @Test
+        void openPendingOrderIsPreservedWithOriginalSnapshotWhenTotalMatches() {
+                BillingOrder open = BillingOrder.builder()
+                                .id("order-open-1")
+                                .orderNumber("ORD-20261213-OLD")
+                                .type(BillingOrderType.TRIAL_CONVERSION)
+                                .status(BillingOrderStatus.PENDING_PAYMENT)
+                                .planCodeSnapshot("ESSENTIAL")
+                                .planNameSnapshot("Essential")
+                                .billingCycle(BillingCycle.MONTHLY)
+                                .subtotalMinor(499_000L)
+                                .discountMinor(0L)
+                                .taxMinor(0L)
+                                .totalMinor(499_000L)
+                                .currency("VND")
+                                .renewEarly(false)
+                                .applyImmediately(true)
+                                .expiresAt(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(20))
+                                .build();
+                when(orderRepository.existsUnfulfilledPaidReviewOrder("tenant-1")).thenReturn(false);
+                when(orderRepository.findFirstByTenantIdAndStatusInOrderByCreatedAtDesc(eq("tenant-1"), any()))
+                                .thenReturn(Optional.of(open));
+                when(transactionRepository.findFirstByBillingOrderIdOrderByAttemptNumberDesc("order-open-1"))
+                                .thenReturn(Optional.empty());
+
+                var result = service.reconcileOpenOrder("tenant-1",
+                                new CreateBillingOrderRequest("ESSENTIAL", BillingCycle.MONTHLY, "VND",
+                                                "idem-new", false, true, 499_000L));
+
+                assertThat(result).isNotNull();
+                assertThat(result.id()).isEqualTo("order-open-1");
+                assertThat(result.subtotalMinor()).isEqualTo(499_000L);
+                assertThat(result.discountMinor()).isEqualTo(0L);
+                assertThat(result.taxMinor()).isEqualTo(0L);
+                assertThat(result.totalMinor()).isEqualTo(499_000L);
+                verifyNoInteractions(providerRegistry);
+        }
+
+        @Test
+        void openPendingOrderWithDifferentExpectedTotalReturnsConflictWithoutAutoCanceling() {
+                BillingOrder open = BillingOrder.builder()
+                                .id("order-open-1")
+                                .orderNumber("ORD-20261213-OLD")
+                                .type(BillingOrderType.TRIAL_CONVERSION)
+                                .status(BillingOrderStatus.PENDING_PAYMENT)
+                                .planCodeSnapshot("ESSENTIAL")
+                                .planNameSnapshot("Essential")
+                                .billingCycle(BillingCycle.MONTHLY)
+                                .subtotalMinor(499_000L)
+                                .discountMinor(0L)
+                                .taxMinor(0L)
+                                .totalMinor(499_000L)
+                                .currency("VND")
+                                .renewEarly(false)
+                                .applyImmediately(true)
+                                .expiresAt(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(20))
+                                .build();
+                when(orderRepository.existsUnfulfilledPaidReviewOrder("tenant-1")).thenReturn(false);
+                when(orderRepository.findFirstByTenantIdAndStatusInOrderByCreatedAtDesc(eq("tenant-1"), any()))
+                                .thenReturn(Optional.of(open));
+                when(transactionRepository.findFirstByBillingOrderIdOrderByAttemptNumberDesc("order-open-1"))
+                                .thenReturn(Optional.empty());
+
+                assertThatThrownBy(() -> service.reconcileOpenOrder("tenant-1",
+                                new CreateBillingOrderRequest("ESSENTIAL", BillingCycle.MONTHLY, "VND",
+                                                "idem-new-2", false, true, 485_028L)))
+                                .isInstanceOf(ResponseStatusException.class)
+                                .hasMessageContaining("OPEN_ORDER_PRICE_MISMATCH");
+                assertThat(open.getStatus()).isEqualTo(BillingOrderStatus.PENDING_PAYMENT);
                 verifyNoInteractions(providerRegistry);
         }
 }

@@ -20,7 +20,7 @@ import { toast } from "@/components/ui/toast";
 import { buildSupportMailto, SUPPORT_EMAIL } from "@/constants/support";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
-import { getBillingErrorMessage } from "@/lib/billing-error";
+import { getBillingErrorMessage, isPriceChangedError } from "@/lib/billing-error";
 import {
   subscriptionService,
   type BillingCycle,
@@ -86,21 +86,40 @@ function readableDate(value: string | null): string {
   );
 }
 
+function formatMoneyMinor(amountMinor: number, currency: string): string {
+  const isZeroDecimal = ["VND", "JPY", "KRW"].includes(currency.toUpperCase());
+  const divisor = isZeroDecimal ? 1 : 100;
+  return new Intl.NumberFormat("vi-VN", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 0,
+  }).format(amountMinor / divisor);
+}
+
 function formatPrice(
   plan: SubscriptionPlan,
   cycle: BillingCycle,
 ): string | null {
   const price = plan.prices.find((item) => item.billingCycle === cycle);
   if (!price) return null;
-  const isZeroDecimal = ["VND", "JPY", "KRW"].includes(
-    price.currency.toUpperCase(),
-  );
-  const divisor = isZeroDecimal ? 1 : 100;
-  return new Intl.NumberFormat("vi-VN", {
-    style: "currency",
-    currency: price.currency,
-    maximumFractionDigits: 0,
-  }).format(price.amountMinor / divisor);
+  return formatMoneyMinor(price.totalMinor ?? price.amountMinor, price.currency);
+}
+
+function computeAnnualSavePercent(plans: SubscriptionPlan[]): number {
+  let maxSave = 0;
+  for (const plan of plans) {
+    const monthly = plan.prices.find((p) => p.billingCycle === "MONTHLY");
+    const annual = plan.prices.find(
+      (p) => p.billingCycle === "ANNUAL" && (!monthly || p.currency === monthly.currency),
+    );
+    if (!monthly || !annual) continue;
+    const monthlyTotal = monthly.totalMinor ?? monthly.amountMinor;
+    const annualTotal = annual.totalMinor ?? annual.amountMinor;
+    if (monthlyTotal <= 0 || annualTotal <= 0) continue;
+    const pct = Math.round((1 - annualTotal / (monthlyTotal * 12)) * 100);
+    if (pct > maxSave) maxSave = pct;
+  }
+  return maxSave;
 }
 
 function effectiveStatus(
@@ -449,6 +468,13 @@ export function SubscriptionSettings() {
         await Promise.all([load(), refreshEntitlements()]);
         return;
       }
+      if (preview.pricing?.totalMinor == null) {
+        const msg =
+          "A verified price quote could not be loaded. Refresh the review and try again.";
+        setError(msg);
+        toast.error(msg);
+        return;
+      }
       const order = await subscriptionService.createOrder(
         tenantId,
         selectedPlan.code,
@@ -456,6 +482,7 @@ export function SubscriptionSettings() {
         previewRenewEarly,
         applyImmediately,
         checkoutIdempotencyKey,
+        preview.pricing.totalMinor,
       );
       if (order.latestPayment?.provider === "MOCK") {
         const paidOrder = await subscriptionService.confirmMockPayment(
@@ -482,6 +509,27 @@ export function SubscriptionSettings() {
       );
       await Promise.all([load(), refreshEntitlements()]);
     } catch (checkoutError) {
+      if (isPriceChangedError(checkoutError) && tenantId && selectedPlan && preview) {
+        const msg = getBillingErrorMessage(
+          checkoutError,
+          "Plan pricing was just updated. Please review the updated total before paying.",
+        );
+        toast.error(msg);
+        try {
+          const refreshedPreview = await subscriptionService.previewChange(
+            tenantId,
+            selectedPlan.code,
+            preview.billingCycle,
+            previewRenewEarly,
+            applyImmediately,
+          );
+          setPreview(refreshedPreview);
+          setCheckoutIdempotencyKey(crypto.randomUUID());
+        } catch {
+          // Keep error state visible if refresh fails
+        }
+        return;
+      }
       const msg = getBillingErrorMessage(
         checkoutError,
         "The payment order could not be created. Try again.",
@@ -836,9 +884,11 @@ export function SubscriptionSettings() {
                 }`}
               >
                 <span>Annual</span>
-                <span className="rounded bg-white/10 px-1 py-0.2 text-[10px] font-semibold text-white">
-                  -20%
-                </span>
+                {computeAnnualSavePercent(plans) > 0 && (
+                  <span className="rounded bg-white/10 px-1 py-0.2 text-[10px] font-semibold text-white">
+                    -{computeAnnualSavePercent(plans)}%
+                  </span>
+                )}
               </button>
             </div>
           </div>
@@ -849,7 +899,12 @@ export function SubscriptionSettings() {
               const isScheduledNext =
                 scheduledChange?.targetPlanCode === plan.code;
               const selectable = canInspectPlan(plan);
+              const priceObj = plan.prices.find(
+                (item) => item.billingCycle === billingCycle,
+              );
               const price = formatPrice(plan, billingCycle);
+              const hasDiscount = (priceObj?.discountMinor ?? 0) > 0;
+              const hasTax = (priceObj?.taxPercent ?? 0) > 0;
               const tierConfig = PLAN_TIER_CONFIGS[plan.code];
               const isPopular = tierConfig?.isPopular && !isCurrent;
               const curated =
@@ -904,13 +959,36 @@ export function SubscriptionSettings() {
                   </div>
 
                   <div className="mt-4 border-b border-white/8 pb-3">
-                    {price ? (
-                      <p className="text-2xl font-bold tracking-tight text-white">
-                        {price}
-                        <span className="ml-1 text-xs font-normal text-slate-400">
-                          /{billingCycle === "MONTHLY" ? "month" : "year"}
-                        </span>
-                      </p>
+                    {price && priceObj ? (
+                      <div>
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <p className="text-2xl font-bold tracking-tight text-white">
+                            {price}
+                            <span className="ml-1 text-xs font-normal text-slate-400">
+                              /{billingCycle === "MONTHLY" ? "month" : "year"}
+                            </span>
+                          </p>
+                          {hasDiscount && (
+                            <span className="text-xs text-slate-500 line-through">
+                              {formatMoneyMinor(priceObj.amountMinor, priceObj.currency)}
+                            </span>
+                          )}
+                        </div>
+                        {(hasDiscount || hasTax) && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                            {hasDiscount && (priceObj.discountPercent ?? 0) > 0 && (
+                              <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-semibold text-emerald-300">
+                                -{priceObj.discountPercent}%
+                              </span>
+                            )}
+                            {hasTax && (
+                              <span className="text-slate-400">
+                                incl. {priceObj.taxPercent}% VAT
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     ) : (
                       <div>
                         <p className="text-xs font-semibold text-slate-300">

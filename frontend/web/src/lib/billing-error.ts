@@ -5,6 +5,8 @@ const BILLING_MESSAGES: Array<[RegExp, string]> = [
   [/SUBSCRIPTION_NOT_FOUND/i, "Subscription details are not available for this workspace yet. Refresh the page and try again."],
   [/PLAN_NOT_FOUND/i, "This plan is no longer available. Refresh the plan list and choose another plan."],
   [/PLAN_PRICE_NOT_CONFIGURED|NO ACTIVE PRICE/i, "This plan does not have a price for the selected billing period yet. Choose another billing period or contact support."],
+  [/PRICE_CHANGED/i, "Plan pricing was just updated. Please review the updated total before paying."],
+  [/OPEN_ORDER_PRICE_MISMATCH/i, "An unpaid order is still open at the previous price. Resume that order in Payment history to pay the locked amount, or cancel it first to checkout at the new price."],
   [/PLAN_ALREADY_ACTIVE/i, "This workspace is already using that plan and billing period."],
   [/PAYMENT_RECOVERY_REQUIRED|CURRENT UNPAID SUBSCRIPTION/i, "Finish or cancel the current unpaid order before changing plans."],
   [/PAID_NEXT_PERIOD_ALREADY_SCHEDULED|NEXT BILLING PERIOD IS ALREADY PAID/i, "A plan is already scheduled for the next billing period. Review the scheduled change before buying another plan."],
@@ -28,6 +30,16 @@ const BILLING_MESSAGES: Array<[RegExp, string]> = [
 
 function rawApiMessage(error: ApiError): string {
   return `${error.code} ${error.message}`;
+}
+
+export function isPriceChangedError(error: unknown): boolean {
+  if (error instanceof ApiError) {
+    return /PRICE_CHANGED/i.test(rawApiMessage(error));
+  }
+  if (error instanceof Error) {
+    return /PRICE_CHANGED/i.test(error.message);
+  }
+  return false;
 }
 
 /** Maps backend/provider details to an instruction a workspace owner can act on. */

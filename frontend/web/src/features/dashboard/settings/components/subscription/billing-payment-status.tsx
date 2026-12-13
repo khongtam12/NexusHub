@@ -96,15 +96,15 @@ export function BillingPaymentStatus({
   })();
 
   return (
-    <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center overflow-y-auto bg-black/80 p-4 backdrop-blur-md`}>
+    <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/80 p-4 backdrop-blur-md`}>
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="payment-status-title"
-        className="flex w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#1f212e]/80 bg-[#12131a] text-white shadow-[0_24px_64px_rgba(0,0,0,0.7)]"
+        className={`flex max-h-[92vh] w-full ${waiting && payment?.qrUrl ? "max-w-2xl" : "max-w-lg"} flex-col overflow-hidden rounded-2xl border border-[#1f212e]/80 bg-[#12131a] text-white shadow-[0_24px_64px_rgba(0,0,0,0.7)]`}
       >
         {/* Modal Header */}
-        <header className="flex items-start justify-between gap-4 border-b border-[#1f212e]/80 px-6 py-4">
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-[#1f212e]/80 px-5 py-3.5">
           <div className="flex items-start gap-3.5">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#161822] text-white">
               {paid ? (
@@ -156,80 +156,113 @@ export function BillingPaymentStatus({
         </header>
 
         {/* Modal Body */}
-        <div className="space-y-4 px-6 py-5">
-          {waiting && payment?.qrUrl && (
-            <div className="flex flex-col items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#161822] p-4 sm:flex-row">
-              <div className="space-y-1 text-center sm:text-left">
-                <p className="text-xs font-semibold text-white">
-                  Scan QR with your banking app
-                </p>
-                <p className="text-[11px] leading-4 text-slate-400">
-                  Amount and transfer content ({payment.paymentContent || order.orderNumber}) are pre-filled automatically.
-                </p>
+        <div className="space-y-3 overflow-y-auto px-5 py-4">
+          <div className={waiting && payment?.qrUrl ? "grid gap-4 sm:grid-cols-[200px_1fr] sm:items-stretch" : ""}>
+            {waiting && payment?.qrUrl && (
+              <div className="flex flex-col items-center justify-center gap-2.5 rounded-xl border border-white/10 bg-[#161822] p-3.5 text-center">
+                <div className="shrink-0 overflow-hidden rounded-xl border border-white/15 bg-white p-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={payment.qrUrl}
+                    alt="Bank transfer QR code"
+                    className="h-36 w-36 object-contain"
+                  />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-white">
+                    Scan with banking app
+                  </p>
+                  <p className="text-[10px] leading-4 text-slate-400">
+                    Amount &amp; content pre-filled
+                  </p>
+                </div>
               </div>
-              <div className="shrink-0 overflow-hidden rounded-xl border border-white/15 bg-white p-2.5">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={payment.qrUrl}
-                  alt="Bank transfer QR code"
-                  className="h-36 w-36 object-contain"
-                />
-              </div>
-            </div>
-          )}
+            )}
 
-          <dl className="divide-y divide-white/8 overflow-hidden rounded-xl border border-white/10 bg-[#161822] px-4 text-xs">
-            <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="text-slate-400">Order</dt>
-              <dd className="flex items-center gap-2 font-semibold text-white">
-                <span className="font-mono text-xs">{order.orderNumber}</span>
-                <button
-                  type="button"
-                  onClick={() => void copyText(order.orderNumber, "order")}
-                  title="Copy order number"
-                  className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/10 bg-[#12131a] text-white transition hover:bg-white/10 cursor-pointer"
-                >
-                  {copiedField === "order" ? (
-                    <Check className="h-3 w-3 text-white" />
-                  ) : (
-                    <Copy className="h-3 w-3 text-white" />
+            <dl className="divide-y divide-white/8 overflow-hidden rounded-xl border border-white/10 bg-[#161822] px-4 text-xs">
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-slate-400">Order</dt>
+                <dd className="flex items-center gap-2 font-semibold text-white">
+                  <span className="font-mono text-xs">{order.orderNumber}</span>
+                  <button
+                    type="button"
+                    onClick={() => void copyText(order.orderNumber, "order")}
+                    title="Copy order number"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-white/10 bg-[#12131a] text-white transition hover:bg-white/10 cursor-pointer"
+                  >
+                    {copiedField === "order" ? (
+                      <Check className="h-3 w-3 text-white" />
+                    ) : (
+                      <Copy className="h-3 w-3 text-white" />
+                    )}
+                  </button>
+                </dd>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-slate-400">Plan</dt>
+                <dd className="font-semibold text-white">
+                  {order.targetPlanName}
+                  <span className="ml-1.5 rounded border border-white/10 bg-[#12131a] px-2 py-0.5 text-[10px] font-medium text-slate-300">
+                    {order.billingCycle === "ANNUAL" ? "Annual" : "Monthly"}
+                  </span>
+                </dd>
+              </div>
+
+              {((order.discountMinor ?? 0) > 0 || (order.taxMinor ?? 0) > 0) && (
+                <>
+                  <div className="flex items-center justify-between gap-4 py-2">
+                    <dt className="text-slate-400">Subtotal</dt>
+                    <dd className="font-medium text-slate-200">
+                      {money(order.subtotalMinor ?? order.totalMinor, order.currency)}
+                    </dd>
+                  </div>
+                  {(order.discountMinor ?? 0) > 0 && (
+                    <div className="flex items-center justify-between gap-4 py-2">
+                      <dt className="text-slate-400">Discount</dt>
+                      <dd className="font-medium text-emerald-400">
+                        -{money(order.discountMinor ?? 0, order.currency)}
+                      </dd>
+                    </div>
                   )}
-                </button>
-              </dd>
-            </div>
+                  {(order.taxMinor ?? 0) > 0 && (
+                    <div className="flex items-center justify-between gap-4 py-2">
+                      <dt className="text-slate-400">Tax / VAT</dt>
+                      <dd className="font-medium text-slate-200">
+                        +{money(order.taxMinor ?? 0, order.currency)}
+                      </dd>
+                    </div>
+                  )}
+                </>
+              )}
 
-            <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="text-slate-400">Plan</dt>
-              <dd className="font-semibold text-white">
-                {order.targetPlanName}
-                <span className="ml-1.5 rounded border border-white/10 bg-[#12131a] px-2 py-0.5 text-[10px] font-medium text-slate-300">
-                  {order.billingCycle === "ANNUAL" ? "Annual" : "Monthly"}
-                </span>
-              </dd>
-            </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-slate-400">
+                  {(order.discountMinor ?? 0) > 0 || (order.taxMinor ?? 0) > 0
+                    ? "Total"
+                    : "Amount"}
+                </dt>
+                <dd className="text-sm font-bold text-white">
+                  {money(order.totalMinor, order.currency)}
+                </dd>
+              </div>
 
-            <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="text-slate-400">Amount</dt>
-              <dd className="text-sm font-bold text-white">
-                {money(order.totalMinor, order.currency)}
-              </dd>
-            </div>
-
-            <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="text-slate-400">Status</dt>
-              <dd>{statusBadge}</dd>
-            </div>
-          </dl>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-slate-400">Status</dt>
+                <dd>{statusBadge}</dd>
+              </div>
+            </dl>
+          </div>
 
           {!paid && !failed && (
-            <p className="text-[11px] leading-5 text-slate-400">
+            <p className="text-[11px] leading-4 text-slate-400">
               Payment is confirmed automatically by the signed APIpay webhook. Closing this window does not cancel the order.
             </p>
           )}
         </div>
 
         {/* Modal Footer */}
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1f212e]/80 bg-[#161822]/40 px-6 py-4">
+        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#1f212e]/80 bg-[#161822]/40 px-5 py-3">
           <div>
             {waiting && onCancelOrder && (
               <button
