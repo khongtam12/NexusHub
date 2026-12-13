@@ -1,12 +1,14 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AlertTriangle, Loader2, ShieldAlert } from "lucide-react";
+import { Check, Copy, Loader2, Mail } from "lucide-react";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { PERMISSIONS } from "@/constants/permission-keys";
+import { buildSupportMailto, SUPPORT_EMAIL } from "@/constants/support";
 
 const ALWAYS_ALLOWED_PREFIXES = ["/dashboard/profile"];
 
@@ -62,6 +64,8 @@ export function SubscriptionAccessGate({ children }: { children: ReactNode }) {
     loading,
   } = useSubscriptionEntitlements();
   const { can, isLoading: permissionsLoading } = usePermissions();
+  const activeWorkspaceId = useActiveWorkspace();
+  const [copiedId, setCopiedId] = useState(false);
   const canManageBilling = can(PERMISSIONS.settings.billing);
 
   if (loading || permissionsLoading) {
@@ -84,29 +88,90 @@ export function SubscriptionAccessGate({ children }: { children: ReactNode }) {
   }
 
   const planLabel = overview?.planName ?? entitlements?.planCode ?? "current";
+  const workspaceId = overview?.tenantId ?? activeWorkspaceId ?? null;
+  const supportHref = buildSupportMailto({
+    subject: workspaceId
+      ? `Suspended Workspace Support (${workspaceId})`
+      : "Suspended Workspace Support",
+    tenantId: workspaceId,
+    planName: planLabel,
+    status: "SUSPENDED",
+  });
+
+  const handleCopyWorkspaceId = async () => {
+    if (!workspaceId || typeof navigator === "undefined" || !navigator.clipboard) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(workspaceId);
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 1800);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
 
   if (isSuspendedLocked) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-2xl border border-red-500/30 bg-[#12131a] p-6 text-center shadow-2xl">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-red-500/35 bg-red-500/15 text-red-400">
-            <ShieldAlert className="h-6 w-6" />
+        <div className="w-full max-w-[440px] rounded-xl border border-white/[0.08] bg-[#111318] p-6 text-left">
+          <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-rose-400">
+            <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+            Suspended
           </div>
-          <h2 className="mt-4 text-base font-semibold text-white">
-            Workspace subscription is suspended
+          <h2 className="mt-2.5 text-base font-semibold tracking-tight text-white">
+            This workspace is suspended
           </h2>
-          <p className="mt-2 text-xs leading-5 text-slate-300">
+          <p className="mt-1.5 text-[13px] leading-5 text-slate-400">
             {canManageBilling
-              ? "Workspace operations and self-service plan changes are temporarily locked. Please contact support to restore access."
-              : "This workspace is temporarily unavailable because its subscription is suspended. Please contact a workspace owner or admin."}
+              ? `Access and billing changes are currently paused. Email ${SUPPORT_EMAIL} with your Workspace ID so our team can review and restore it.`
+              : "Workspace access is temporarily paused. Please reach out to your workspace owner or admin."}
           </p>
+
+          {canManageBilling && workspaceId && (
+            <div className="mt-4 flex items-center justify-between gap-2 border-y border-white/[0.06] py-2.5">
+              <div className="min-w-0">
+                <span className="block text-[11px] text-slate-500">
+                  Workspace ID
+                </span>
+                <code className="block truncate font-mono text-xs text-slate-200">
+                  {workspaceId}
+                </code>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyWorkspaceId()}
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 text-xs font-medium text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
+              >
+                {copiedId ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
           {canManageBilling && (
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            <div className="mt-5 flex flex-wrap items-center gap-2.5">
+              <a
+                href={supportHref}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-4 text-xs font-semibold text-slate-950 transition hover:bg-slate-200"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                Contact support
+              </a>
               <Link
                 href="/dashboard/settings?tab=subscription"
-                className="inline-flex h-9 items-center rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-medium text-white transition hover:bg-white/10"
+                className="inline-flex h-9 items-center rounded-lg border border-white/[0.1] px-3.5 text-xs font-medium text-slate-300 transition hover:bg-white/[0.05] hover:text-white"
               >
-                View billing status
+                View billing
               </Link>
             </div>
           )}
@@ -117,31 +182,32 @@ export function SubscriptionAccessGate({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex flex-1 items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-2xl border border-rose-500/30 bg-[#12131a] p-6 text-center shadow-2xl">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-500/35 bg-rose-500/15 text-rose-400">
-          <AlertTriangle className="h-6 w-6" />
+      <div className="w-full max-w-[440px] rounded-xl border border-white/[0.08] bg-[#111318] p-6 text-left">
+        <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wider text-amber-400">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+          Subscription expired
         </div>
-        <h2 className="mt-4 text-base font-semibold text-white">
-          Your {planLabel} subscription has expired
+        <h2 className="mt-2.5 text-base font-semibold tracking-tight text-white">
+          Your {planLabel} plan has expired
         </h2>
-        <p className="mt-2 text-xs leading-5 text-slate-300">
+        <p className="mt-1.5 text-[13px] leading-5 text-slate-400">
           {canManageBilling
-            ? "Workspace operations and AI replies are paused. Renew your plan to resume full access, or clean up Knowledge storage if you want to switch to a lower plan."
-            : "Workspace operations and AI replies are paused. Please contact a workspace owner or admin to renew the subscription."}
+            ? "Inbox operations and AI replies are paused until you renew. If you plan to switch to a lower tier, you can clean up Knowledge storage first."
+            : "Inbox operations and AI replies are paused. Please contact a workspace owner or admin to renew the plan."}
         </p>
         {canManageBilling && (
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-            <Link
-              href="/dashboard/knowledge/sources"
-              className="inline-flex h-9 items-center rounded-xl border border-white/15 bg-white/5 px-4 text-xs font-medium text-white transition hover:bg-white/10"
-            >
-              Clean up Knowledge
-            </Link>
+          <div className="mt-5 flex flex-wrap items-center gap-2.5">
             <Link
               href="/dashboard/settings?tab=subscription"
-              className="inline-flex h-9 items-center rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white transition hover:bg-indigo-500"
+              className="inline-flex h-9 items-center rounded-lg bg-white px-4 text-xs font-semibold text-slate-950 transition hover:bg-slate-200"
             >
               Renew plan
+            </Link>
+            <Link
+              href="/dashboard/knowledge/sources"
+              className="inline-flex h-9 items-center rounded-lg border border-white/[0.1] px-3.5 text-xs font-medium text-slate-300 transition hover:bg-white/[0.05] hover:text-white"
+            >
+              Clean up Knowledge
             </Link>
           </div>
         )}

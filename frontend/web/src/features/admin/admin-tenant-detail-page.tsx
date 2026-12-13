@@ -36,6 +36,7 @@ import { useAdminRole } from "@/hooks/use-admin-role";
 import { ReasonConfirmModal } from "@/components/admin/reason-confirm-modal";
 import { UpdateTenantQuotaModal } from "@/components/admin/update-tenant-quota-modal";
 import { TenantConnectionHealthCard } from "./tenant-connection-health-card";
+import { TenantSubscriptionCard } from "./tenant-subscription-card";
 
 const STATUS_META: Record<TenantStatus, { label: string; dot: string; badge: string }> = {
   ACTIVE: {
@@ -524,6 +525,9 @@ export function AdminTenantDetailPage() {
               </div>
             </div>
           </section>
+
+          {/* Subscription & Quotas (read-only) */}
+          <TenantSubscriptionCard tenantId={tenant.id} />
 
           {/* Connection Health */}
           <TenantConnectionHealthCard

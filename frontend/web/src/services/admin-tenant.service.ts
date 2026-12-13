@@ -81,6 +81,57 @@ export interface AdminMailboxDiagnostics {
   updatedAt: string | null;
 }
 
+export interface AdminSubscriptionQuotaItem {
+  quotaKey: string;
+  label: string;
+  unit: string;
+  used: number | null;
+  limit: number | null;
+  unlimited: boolean;
+  available: boolean;
+  exceeded: boolean;
+}
+
+export interface AdminTenantSubscriptionOverview {
+  subscriptionId: string;
+  tenantId: string;
+  planCode: string;
+  planName: string;
+  planVersion: number;
+  storedStatus: string;
+  effectiveStatus: string;
+  billingCycle: "MONTHLY" | "ANNUAL" | null;
+  trialStartedAt: string | null;
+  trialEndsAt: string | null;
+  trialConsumedAt: string | null;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  scheduledPlanCode: string | null;
+}
+
+export interface AdminTenantSubscriptionChange {
+  id: string;
+  targetPlanCode: string;
+  targetPlanVersion: number;
+  targetBillingCycle: "MONTHLY" | "ANNUAL";
+  changeType: string;
+  status: string;
+  effectiveAt: string;
+  requestedByUserId: string | null;
+  requestedAt: string;
+}
+
+export interface AdminTenantSubscriptionResponse {
+  configured: boolean;
+  tenantId: string;
+  effectiveStatus: string;
+  accessMode: "FULL" | "EXPIRED_RECOVERY" | "SUSPENDED_LOCKED" | "NOT_CONFIGURED";
+  overview: AdminTenantSubscriptionOverview | null;
+  scheduledChange: AdminTenantSubscriptionChange | null;
+  quotas: AdminSubscriptionQuotaItem[];
+}
+
 export interface AdminTenantDiagnosticsResponse {
   channels: AdminChannelDiagnostics[];
   channelsUnavailable: boolean;
@@ -186,6 +237,13 @@ class AdminTenantService {
   async getDiagnostics(tenantId: string): Promise<AdminTenantDiagnosticsResponse> {
     const response = await apiClient.get<AdminApiResponse<AdminTenantDiagnosticsResponse>>(
       `/admin/tenants/${tenantId}/diagnostics`
+    );
+    return response.data.data;
+  }
+
+  async getSubscription(tenantId: string): Promise<AdminTenantSubscriptionResponse> {
+    const response = await apiClient.get<AdminApiResponse<AdminTenantSubscriptionResponse>>(
+      `/admin/tenants/${tenantId}/subscription`
     );
     return response.data.data;
   }

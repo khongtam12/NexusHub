@@ -7,6 +7,7 @@ import iuh.fit.workspaceservice.dto.response.AdminTenantDetailResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantDiagnosticsResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantStatsResponse;
+import iuh.fit.workspaceservice.dto.response.AdminTenantSubscriptionResponse;
 import iuh.fit.workspaceservice.dto.response.ApiResponse;
 import iuh.fit.workspaceservice.dto.response.PageResponse;
 import iuh.fit.workspaceservice.model.TenantStatus;
@@ -14,6 +15,7 @@ import iuh.fit.workspaceservice.security.AdminActor;
 import iuh.fit.workspaceservice.security.TenantAdminAuthenticationFilter;
 import iuh.fit.workspaceservice.service.AdminTenantDiagnosticsService;
 import iuh.fit.workspaceservice.service.AdminTenantService;
+import iuh.fit.workspaceservice.service.billing.AdminSubscriptionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -38,6 +40,7 @@ public class AdminTenantController {
 
     private final AdminTenantService adminTenantService;
     private final AdminTenantDiagnosticsService adminTenantDiagnosticsService;
+    private final AdminSubscriptionService adminSubscriptionService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<AdminTenantResponse>>> search(
@@ -68,6 +71,11 @@ public class AdminTenantController {
     @GetMapping("/{tenantId}/diagnostics")
     public ResponseEntity<ApiResponse<AdminTenantDiagnosticsResponse>> diagnostics(@PathVariable String tenantId) {
         return ResponseEntity.ok(ApiResponse.success(adminTenantDiagnosticsService.diagnostics(tenantId)));
+    }
+
+    @GetMapping("/{tenantId}/subscription")
+    public ResponseEntity<ApiResponse<AdminTenantSubscriptionResponse>> subscription(@PathVariable String tenantId) {
+        return ResponseEntity.ok(ApiResponse.success(adminSubscriptionService.getSubscription(tenantId)));
     }
 
     @PatchMapping("/{tenantId}/status")
