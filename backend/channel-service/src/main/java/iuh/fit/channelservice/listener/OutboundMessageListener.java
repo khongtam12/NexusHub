@@ -18,6 +18,8 @@ import iuh.fit.channelservice.model.ChannelConversationBinding;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.exception.ChannelApiException;
+import iuh.fit.channelservice.exception.MediaTransferException;
+import iuh.fit.channelservice.exception.ZaloBotApiException;
 import iuh.fit.channelservice.outbound.CampaignDeliveryReporter;
 import iuh.fit.channelservice.outbound.CampaignFailureCode;
 import iuh.fit.channelservice.outbound.ChatChannelSender;
@@ -324,6 +326,13 @@ public class OutboundMessageListener {
 
         String platformMessageId = null;
         String replyToPlatformMessageId = resolveReplyToPlatformMessageId(event, channel, sender);
+        if (hasAttachments && (channel.getChannelType() == ChannelType.TELEGRAM
+                || channel.getChannelType() == ChannelType.ZALO_BOT)
+                && event.getAttachments().stream().anyMatch(a -> a != null && a.getKnowledgeMediaRef() != null)) {
+            deliverKnowledgeMedia(event, messageId, channel, sender, recipientId, shouldSendText,
+                    replyToPlatformMessageId);
+            return;
+        }
         if (shouldSendText && hasAttachments && sender.supportsCaption(event.getContent(), event.getAttachments())) {
             platformMessageId = sender.sendAttachmentsWithCaption(channel, recipientId, event.getAttachments(),
                     event.getContent(), deliveryTracker.sentParts(messageId),
@@ -349,6 +358,71 @@ public class OutboundMessageListener {
         rememberPlatformMessageId(messageId, channel, sender, platformMessageId);
         deliveryTracker.markSent(messageId, channel, recipientId);
         statusNotifier.delivered(messageId);
+    }
+
+    private void deliverKnowledgeMedia(MessageCreatedEvent event, String messageId, TenantChannel channel,
+            ChatChannelSender sender, String recipientId, boolean hasText, String replyTo) {
+        if (channel.getTenantId() == null || !channel.getTenantId().equals(event.getTenantId())) {
+            skip(event, messageId, CampaignFailureCode.DELIVERY_FAILED, "Invalid Knowledge media delivery scope.");
+            return;
+        }
+        var progress = deliveryTracker.mediaProgress(messageId).orElse(null);
+        if (progress == null) {
+            skip(event, messageId, CampaignFailureCode.DELIVERY_FAILED,
+                    "Legacy Knowledge delivery progress is ambiguous; send a new reply instead of replaying it.");
+            return;
+        }
+
+        List<MessageAttachmentEvent> attachments = event.getAttachments();
+        String text = event.getContent();
+        String platformRef = null;
+        if (hasText && progress.textParts() == 0 && sender.supportsCaption(text, attachments)
+                && attachments.size() == 1) {
+            // An acknowledged single attachment already includes the whole caption.
+            if (progress.attachments() == 0) {
+                try {
+                    platformRef = sender.sendAttachmentsWithCaption(channel, recipientId, attachments, text, 0,
+                            count -> deliveryTracker.markAttachmentSent(messageId, count));
+                } catch (MediaTransferException ex) {
+                    sendKnowledgeTextFallback(messageId, channel, sender, recipientId, text, replyTo, ex);
+                    throw ex;
+                } catch (ZaloBotApiException ex) {
+                    Integer code = ex.getZaloErrorCode();
+                    if (code == null || code == 408) {
+                        // The upload might have succeeded. Do not send a separate copy of the caption.
+                        skip(event, messageId, CampaignFailureCode.DELIVERY_FAILED,
+                                "Zalo did not confirm delivery of the captioned Knowledge attachment.");
+                        return;
+                    }
+                    if (code == 424 || code == 431 || code == 432 || code == 433) {
+                        sendKnowledgeTextFallback(messageId, channel, sender, recipientId, text, replyTo, ex);
+                    }
+                    throw ex;
+                }
+            }
+        } else {
+            if (hasText) {
+                platformRef = sender.sendText(channel, recipientId, text, progress.textParts(),
+                        count -> deliveryTracker.markTextPartSent(messageId, count), replyTo);
+                rememberPlatformMessageId(messageId, channel, sender, platformRef);
+            }
+            String attachmentRef = sender.sendAttachments(channel, recipientId, attachments, progress.attachments(),
+                    count -> deliveryTracker.markAttachmentSent(messageId, count));
+            // Text reference was already persisted before the photo upload. Do not replace it on retry.
+            platformRef = !hasText ? attachmentRef : null;
+        }
+        rememberPlatformMessageId(messageId, channel, sender, platformRef);
+        deliveryTracker.markSent(messageId, channel, recipientId);
+        statusNotifier.delivered(messageId);
+    }
+
+    private void sendKnowledgeTextFallback(String messageId, TenantChannel channel, ChatChannelSender sender,
+            String recipientId, String text, String replyTo, RuntimeException mediaError) {
+        String ref = sender.sendText(channel, recipientId, text, 0,
+                count -> deliveryTracker.markTextPartSent(messageId, count), replyTo);
+        rememberPlatformMessageId(messageId, channel, sender, ref);
+        log.warn("Knowledge attachment failed; sent text separately messageId={} channel={} cause={}",
+                messageId, sender.displayName(), mediaError.getClass().getSimpleName());
     }
 
     static String unsupportedAgentAttachments(String platform, List<MessageAttachmentEvent> attachments) {

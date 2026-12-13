@@ -55,4 +55,11 @@ public class ChannelOutboundDelivery {
 
     @Column(name = "sent_parts", nullable = false, columnDefinition = "integer default 0")
     private int sentParts;
+
+    // Null on legacy rows: their combined cursor cannot be safely split.
+    @Column(name = "sent_text_parts")
+    private Integer sentTextParts;
+
+    @Column(name = "sent_attachment_parts")
+    private Integer sentAttachmentParts;
 }

@@ -91,6 +91,29 @@ public class ChannelDeliveryTracker {
         }
     }
 
+    public record MediaProgress(int textParts, int attachments) {}
+
+    /** Empty means legacy progress has no safe interpretation; repository errors are not treated as zero. */
+    public Optional<MediaProgress> mediaProgress(String messageId) {
+        return outboundRepository.findById(messageId)
+                .filter(row -> row.getSentTextParts() != null && row.getSentAttachmentParts() != null)
+                .map(row -> new MediaProgress(row.getSentTextParts(), row.getSentAttachmentParts()));
+    }
+
+    public void markTextPartSent(String messageId, int parts) {
+        requireCheckpoint(outboundRepository.updateSentTextParts(messageId, parts));
+    }
+
+    public void markAttachmentSent(String messageId, int parts) {
+        requireCheckpoint(outboundRepository.updateSentAttachmentParts(messageId, parts));
+    }
+
+    private static void requireCheckpoint(int updated) {
+        if (updated != 1) {
+            throw new IllegalStateException("Outbound delivery checkpoint is unavailable");
+        }
+    }
+
     public void markSent(String messageId, TenantChannel channel, String recipientExternalId) {
         update(messageId, delivery -> {
             delivery.setStatus(ChannelDeliveryStatus.SENT);

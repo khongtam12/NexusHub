@@ -6,6 +6,9 @@ import iuh.fit.channelservice.config.ChannelMediaRoutes;
 import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 import iuh.fit.channelservice.dto.event.MessageCreatedEvent;
 import iuh.fit.channelservice.dto.response.WidgetMediaResponse;
+import iuh.fit.channelservice.dto.chat.MediaContent;
+import iuh.fit.channelservice.exception.KnowledgeMediaDownloadException;
+import feign.FeignException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -60,6 +63,7 @@ public class ChannelKnowledgeMediaService {
             String url = publicBaseUrl + ChannelMediaRoutes.PUBLIC_MEDIA_PATH + "/" + messageId + "/" + assetId
                     + "?tenantId=" + event.getTenantId() + "&expires=" + expires + "&signature=" + signature;
             result.add(MessageAttachmentEvent.builder().id(assetId)
+                    .knowledgeMediaRef(new MessageAttachmentEvent.KnowledgeMediaRef(messageId, assetId))
                     .fileName(orElse(media.get("label"), "knowledge-media"))
                     .mimeType(orElse(media.get("contentType"), MediaType.APPLICATION_OCTET_STREAM_VALUE))
                     .fileUrl(url).disposition("attachment").inline(false).build());
@@ -73,12 +77,38 @@ public class ChannelKnowledgeMediaService {
                         Optional.ofNullable(signature).orElse("").getBytes(StandardCharsets.US_ASCII))) {
             throw new IllegalArgumentException("Media link is invalid or expired");
         }
+        return readMessageAsset(tenantId, messageId, assetId);
+    }
+
+    public MediaContent downloadForOutbound(String tenantId, MessageAttachmentEvent.KnowledgeMediaRef ref, long maxBytes) {
+        try {
+            WidgetMediaResponse media = readMessageAsset(tenantId, ref.messageId(), ref.assetId());
+            if (media.bytes().length > maxBytes) {
+                throw new KnowledgeMediaDownloadException("Knowledge attachment exceeds outbound size limit", 400);
+            }
+            return new MediaContent(media.bytes(), media.contentType());
+        } catch (IllegalArgumentException ex) {
+            throw new KnowledgeMediaDownloadException("Knowledge attachment does not belong to the message or is unavailable", 404);
+        } catch (FeignException ex) {
+            int status = ex.status();
+            int deliveryCode = status == 400 || status == 401 || status == 403 || status == 404 ? status : 503;
+            throw new KnowledgeMediaDownloadException("Could not read Knowledge attachment (HTTP " + status + ")", deliveryCode);
+        }
+    }
+
+    private WidgetMediaResponse readMessageAsset(String tenantId, String messageId, String assetId) {
+        if (tenantId == null || tenantId.isBlank() || messageId == null || messageId.isBlank()
+                || assetId == null || assetId.isBlank()) {
+            throw new IllegalArgumentException("Incomplete media scope");
+        }
         Map<String, Object> message = unwrap(messageClient.getMessageById(messageId));
         if (!tenantId.equals(first(message, "tenant_id", "tenantId")) || !containsAsset(message.get("payload"), assetId)) {
             throw new IllegalArgumentException("Media does not belong to this message");
         }
         ResponseEntity<byte[]> response = knowledgeClient.downloadMedia(tenantId, assetId);
-        if (response.getBody() == null) throw new IllegalArgumentException("Media is no longer available");
+        if (response == null || response.getBody() == null || response.getBody().length == 0) {
+            throw new IllegalArgumentException("Media is no longer available");
+        }
         MediaType type = response.getHeaders().getContentType();
         return new WidgetMediaResponse(response.getBody(), type != null ? type.toString() : MediaType.APPLICATION_OCTET_STREAM_VALUE);
     }
