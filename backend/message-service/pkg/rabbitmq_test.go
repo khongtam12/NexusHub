@@ -36,3 +36,10 @@ func TestDrainReturned_kenhDaDong(t *testing.T) {
 		t.Fatal("kenh da dong khong co tin nao bi tra ve")
 	}
 }
+
+func TestPublisherConnectDoesNotExposeMalformedURI(t *testing.T) {
+	publisher := &MessagePublisher{url: "amqp://app:fake-password%zz@rabbitmq/vhost?token=fake-token"}
+	if err := publisher.connect(); err == nil || err.Error() != "invalid RabbitMQ connection URI" {
+		t.Fatalf("expected sanitized connection error, got %v", err)
+	}
+}

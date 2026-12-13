@@ -10,6 +10,7 @@ import (
 
 	amqp "github.com/rabbitmq/amqp091-go"
 	"iuh.fit/message-service/internal/dto"
+	"iuh.fit/message-service/pkg/rabbitmq"
 )
 
 const (
@@ -42,7 +43,7 @@ func NewMessagePublisher(url string) *MessagePublisher {
 }
 
 func (p *MessagePublisher) connect() error {
-	conn, err := amqp.Dial(p.url)
+	conn, err := rabbitmq.Dial(p.url)
 	if err != nil {
 		return err
 	}
