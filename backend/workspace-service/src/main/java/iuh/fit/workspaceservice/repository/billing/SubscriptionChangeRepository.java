@@ -21,6 +21,7 @@ public interface SubscriptionChangeRepository extends JpaRepository<Subscription
               from SubscriptionChange change
              where change.status = :status
                and change.effectiveAt <= :now
+               and change.tenantSubscription.status <> iuh.fit.workspaceservice.model.billing.SubscriptionStatus.SUSPENDED
              order by change.effectiveAt asc, change.id asc
             """)
     List<String> findDueIds(@Param("status") SubscriptionChangeStatus status,

@@ -98,6 +98,9 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   DELETE_TENANT: "Delete tenant",
   RESTORE_TENANT: "Restore tenant",
   UPDATE_TENANT_QUOTA: "Update quota & mode",
+  SUSPEND_SUBSCRIPTION: "Suspend subscription",
+  LIFT_SUBSCRIPTION_SUSPENSION: "Lift subscription suspension",
+  RESOLVE_BILLING_ORDER_REVIEW: "Resolve billing order review",
 };
 
 const LOCK_TOGGLEABLE_STATUSES: TenantStatus[] = ["ACTIVE", "SUSPENDED"];
@@ -526,8 +529,12 @@ export function AdminTenantDetailPage() {
             </div>
           </section>
 
-          {/* Subscription & Quotas (read-only) */}
-          <TenantSubscriptionCard tenantId={tenant.id} />
+          {/* Subscription & Quotas */}
+          <TenantSubscriptionCard
+            tenantId={tenant.id}
+            isSuperAdmin={isSuperAdmin}
+            onUpdated={() => void loadDetail()}
+          />
 
           {/* Connection Health */}
           <TenantConnectionHealthCard

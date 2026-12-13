@@ -12,8 +12,11 @@ import iuh.fit.workspaceservice.model.billing.SubscriptionPlan;
 import iuh.fit.workspaceservice.model.billing.SubscriptionStatus;
 import iuh.fit.workspaceservice.model.billing.TenantSubscription;
 import iuh.fit.workspaceservice.repository.TenantRepository;
+import iuh.fit.workspaceservice.repository.billing.BillingOrderRepository;
+import iuh.fit.workspaceservice.repository.billing.PaymentTransactionRepository;
 import iuh.fit.workspaceservice.repository.billing.SubscriptionChangeRepository;
 import iuh.fit.workspaceservice.repository.billing.TenantSubscriptionRepository;
+import iuh.fit.workspaceservice.security.AdminAuditRecorder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -45,9 +48,17 @@ class AdminSubscriptionServiceReadTest {
     @Mock
     private SubscriptionChangeRepository changeRepository;
     @Mock
+    private BillingOrderRepository billingOrderRepository;
+    @Mock
+    private PaymentTransactionRepository paymentTransactionRepository;
+    @Mock
     private EntitlementService entitlementService;
     @Mock
     private PlanDowngradeQuotaValidator quotaValidator;
+    @Mock
+    private SubscriptionService subscriptionService;
+    @Mock
+    private AdminAuditRecorder adminAuditRecorder;
 
     private AdminSubscriptionService service;
 
@@ -57,8 +68,13 @@ class AdminSubscriptionServiceReadTest {
                 tenantRepository,
                 subscriptionRepository,
                 changeRepository,
+                billingOrderRepository,
+                paymentTransactionRepository,
                 entitlementService,
-                quotaValidator);
+                quotaValidator,
+                subscriptionService,
+                adminAuditRecorder,
+                null);
     }
 
     @Test

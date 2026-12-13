@@ -2,7 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Skeleton } from "antd";
-import { AlertTriangle, CalendarClock, CreditCard, RefreshCw } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarClock,
+  CreditCard,
+  Lock,
+  RefreshCw,
+  Unlock,
+} from "lucide-react";
+import { toast } from "@/components/ui/toast";
+import { ReasonConfirmModal } from "@/components/admin/reason-confirm-modal";
 import { ApiError } from "@/services/api";
 import {
   adminTenantService,
@@ -11,6 +20,8 @@ import {
 
 interface TenantSubscriptionCardProps {
   tenantId: string;
+  isSuperAdmin: boolean;
+  onUpdated?: () => void;
 }
 
 const SUBSCRIPTION_STATUS_STYLE: Record<string, string> = {
@@ -50,11 +61,17 @@ function formatTimestamp(value: string | null | undefined): string {
   return date.toLocaleString("vi-VN");
 }
 
-export function TenantSubscriptionCard({ tenantId }: TenantSubscriptionCardProps) {
+export function TenantSubscriptionCard({
+  tenantId,
+  isSuperAdmin,
+  onUpdated,
+}: TenantSubscriptionCardProps) {
   const [data, setData] = useState<AdminTenantSubscriptionResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [actionModal, setActionModal] = useState<"suspend" | "lift" | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,6 +127,35 @@ export function TenantSubscriptionCard({ tenantId }: TenantSubscriptionCardProps
   const unavailableCount =
     data?.quotas.filter((item) => !item.available).length ?? 0;
 
+  const isSuspended = data?.overview?.storedStatus === "SUSPENDED";
+
+  const handleConfirmAction = async (reason: string) => {
+    if (!actionModal) return;
+    setSubmitting(true);
+    try {
+      const updated =
+        actionModal === "suspend"
+          ? await adminTenantService.suspendSubscription(tenantId, reason)
+          : await adminTenantService.liftSubscriptionSuspension(tenantId, reason);
+      setData(updated);
+      setActionModal(null);
+      toast.success(
+        actionModal === "suspend"
+          ? "Workspace subscription suspended"
+          : `Suspension lifted (status: ${updated.effectiveStatus})`,
+      );
+      onUpdated?.();
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Couldn't update subscription status right now.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-5 py-4">
@@ -133,15 +179,38 @@ export function TenantSubscriptionCard({ tenantId }: TenantSubscriptionCardProps
             </>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => void handleRefresh()}
-          disabled={loading || refreshing}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-xs text-[#D1D7E0] transition hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isSuperAdmin && data?.configured && !loading && (
+            isSuspended ? (
+              <button
+                type="button"
+                onClick={() => setActionModal("lift")}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+              >
+                <Unlock className="h-3.5 w-3.5" />
+                Lift suspension
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActionModal("suspend")}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-300 transition hover:bg-rose-500/20"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                Suspend subscription
+              </button>
+            )
+          )}
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            disabled={loading || refreshing}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-xs text-[#D1D7E0] transition hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-col gap-4 p-5">
@@ -177,9 +246,25 @@ export function TenantSubscriptionCard({ tenantId }: TenantSubscriptionCardProps
                 <span className="text-[#6B7280]">Stored status</span>
                 <span className="font-medium text-[#D1D7E0]">
                   {data.overview.storedStatus}
-                  {data.overview.storedStatus !== data.effectiveStatus
-                    ? ` (effective: ${data.effectiveStatus})`
-                    : ""}
+                  {data.overview.suspendedFromStatus
+                    ? ` (from ${data.overview.suspendedFromStatus})`
+                    : data.overview.storedStatus !== data.effectiveStatus
+                      ? ` (effective: ${data.effectiveStatus})`
+                      : ""}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#6B7280]">
+                  {data.overview.storedStatus === "TRIAL"
+                    ? "Trial started"
+                    : "Current period start"}
+                </span>
+                <span className="font-medium text-[#D1D7E0]">
+                  {formatTimestamp(
+                    data.overview.storedStatus === "TRIAL"
+                      ? data.overview.trialStartedAt
+                      : data.overview.currentPeriodStart,
+                  )}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -280,6 +365,45 @@ export function TenantSubscriptionCard({ tenantId }: TenantSubscriptionCardProps
           </>
         )}
       </div>
+
+      <ReasonConfirmModal
+        open={actionModal === "suspend"}
+        title="Suspend workspace subscription"
+        description={
+          <div className="space-y-1.5 text-xs text-[#9BA3B2]">
+            <p>
+              Suspending locks workspace operations and self-service billing. The billing or trial clock continues running while suspended.
+            </p>
+            <p>
+              Any scheduled plan change or incoming payment is held until suspension is lifted.
+            </p>
+          </div>
+        }
+        confirmText="Suspend subscription"
+        danger
+        loading={submitting}
+        onCancel={() => setActionModal(null)}
+        onConfirm={(reason) => void handleConfirmAction(reason)}
+      />
+
+      <ReasonConfirmModal
+        open={actionModal === "lift"}
+        title="Lift subscription suspension"
+        description={
+          <div className="space-y-1.5 text-xs text-[#9BA3B2]">
+            <p>
+              Restores the prior status based on the current clock (if the trial or billing period ended while suspended, status becomes EXPIRED for owner recovery).
+            </p>
+            <p>
+              Any due scheduled change or deferred paid order will be reconciled once. Previously cancelled SLA targets and paused outbound campaigns do not auto-resume.
+            </p>
+          </div>
+        }
+        confirmText="Lift suspension"
+        loading={submitting}
+        onCancel={() => setActionModal(null)}
+        onConfirm={(reason) => void handleConfirmAction(reason)}
+      />
     </section>
   );
 }

@@ -100,6 +100,7 @@ export interface AdminTenantSubscriptionOverview {
   planVersion: number;
   storedStatus: string;
   effectiveStatus: string;
+  suspendedFromStatus: string | null;
   billingCycle: "MONTHLY" | "ANNUAL" | null;
   trialStartedAt: string | null;
   trialEndsAt: string | null;
@@ -244,6 +245,28 @@ class AdminTenantService {
   async getSubscription(tenantId: string): Promise<AdminTenantSubscriptionResponse> {
     const response = await apiClient.get<AdminApiResponse<AdminTenantSubscriptionResponse>>(
       `/admin/tenants/${tenantId}/subscription`
+    );
+    return response.data.data;
+  }
+
+  async suspendSubscription(
+    tenantId: string,
+    reason: string
+  ): Promise<AdminTenantSubscriptionResponse> {
+    const response = await apiClient.post<AdminApiResponse<AdminTenantSubscriptionResponse>>(
+      `/admin/tenants/${tenantId}/subscription/suspend`,
+      { reason }
+    );
+    return response.data.data;
+  }
+
+  async liftSubscriptionSuspension(
+    tenantId: string,
+    reason: string
+  ): Promise<AdminTenantSubscriptionResponse> {
+    const response = await apiClient.post<AdminApiResponse<AdminTenantSubscriptionResponse>>(
+      `/admin/tenants/${tenantId}/subscription/lift-suspension`,
+      { reason }
     );
     return response.data.data;
   }

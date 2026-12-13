@@ -22,6 +22,7 @@ public record AdminTenantSubscriptionResponse(
             int planVersion,
             String storedStatus,
             String effectiveStatus,
+            String suspendedFromStatus,
             BillingCycle billingCycle,
             LocalDateTime trialStartedAt,
             LocalDateTime trialEndsAt,

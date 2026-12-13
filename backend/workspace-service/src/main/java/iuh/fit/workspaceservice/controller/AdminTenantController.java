@@ -1,5 +1,7 @@
 package iuh.fit.workspaceservice.controller;
 
+import iuh.fit.workspaceservice.dto.request.AdminResolveReviewOrderRequest;
+import iuh.fit.workspaceservice.dto.request.AdminSubscriptionReasonRequest;
 import iuh.fit.workspaceservice.dto.request.ChangeTenantStatusRequest;
 import iuh.fit.workspaceservice.dto.request.RestoreTenantRequest;
 import iuh.fit.workspaceservice.dto.request.UpdateTenantQuotaRequest;
@@ -76,6 +78,34 @@ public class AdminTenantController {
     @GetMapping("/{tenantId}/subscription")
     public ResponseEntity<ApiResponse<AdminTenantSubscriptionResponse>> subscription(@PathVariable String tenantId) {
         return ResponseEntity.ok(ApiResponse.success(adminSubscriptionService.getSubscription(tenantId)));
+    }
+
+    @PostMapping("/{tenantId}/subscription/suspend")
+    public ResponseEntity<ApiResponse<AdminTenantSubscriptionResponse>> suspendSubscription(
+            @PathVariable String tenantId,
+            @RequestBody AdminSubscriptionReasonRequest request,
+            @RequestAttribute(TenantAdminAuthenticationFilter.ADMIN_ACTOR_ATTRIBUTE) AdminActor actor) {
+        return ResponseEntity.ok(ApiResponse.success(
+                adminSubscriptionService.suspendSubscription(tenantId, request == null ? null : request.reason(), actor)));
+    }
+
+    @PostMapping("/{tenantId}/subscription/lift-suspension")
+    public ResponseEntity<ApiResponse<AdminTenantSubscriptionResponse>> liftSubscriptionSuspension(
+            @PathVariable String tenantId,
+            @RequestBody AdminSubscriptionReasonRequest request,
+            @RequestAttribute(TenantAdminAuthenticationFilter.ADMIN_ACTOR_ATTRIBUTE) AdminActor actor) {
+        return ResponseEntity.ok(ApiResponse.success(
+                adminSubscriptionService.liftSuspension(tenantId, request == null ? null : request.reason(), actor)));
+    }
+
+    @PostMapping("/{tenantId}/billing/orders/{orderId}/resolve-review")
+    public ResponseEntity<ApiResponse<AdminTenantSubscriptionResponse>> resolveReviewOrder(
+            @PathVariable String tenantId,
+            @PathVariable String orderId,
+            @RequestBody AdminResolveReviewOrderRequest request,
+            @RequestAttribute(TenantAdminAuthenticationFilter.ADMIN_ACTOR_ATTRIBUTE) AdminActor actor) {
+        return ResponseEntity.ok(ApiResponse.success(
+                adminSubscriptionService.resolveReviewOrder(tenantId, orderId, request, actor)));
     }
 
     @PatchMapping("/{tenantId}/status")
