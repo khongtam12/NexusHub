@@ -6,6 +6,7 @@ import iuh.fit.workspaceservice.service.billing.apipay.ApiPayWebhookService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -25,8 +26,8 @@ public class ApiPayFulfillmentRecoveryScheduler {
     @Scheduled(fixedDelayString = "${billing.payment.fulfillment-recovery.fixed-delay-ms:60000}")
     public void recoverProcessingOrders() {
         LocalDateTime staleBefore = LocalDateTime.now(ZoneOffset.UTC).minusSeconds(staleSeconds);
-        orderRepository.findTop100ByStatusAndUpdatedAtBeforeOrderByUpdatedAtAsc(
-                        BillingOrderStatus.PROCESSING, staleBefore)
+        orderRepository.findStaleRecoverableOrders(
+                        BillingOrderStatus.PROCESSING, staleBefore, PageRequest.of(0, 100))
                 .forEach(order -> {
                     try {
                         webhookService.retryFulfillment(order.getId());

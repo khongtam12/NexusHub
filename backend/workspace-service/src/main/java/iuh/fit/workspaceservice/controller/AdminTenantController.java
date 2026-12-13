@@ -1,5 +1,7 @@
 package iuh.fit.workspaceservice.controller;
 
+import iuh.fit.workspaceservice.dto.request.AdminResolveReviewOrderRequest;
+import iuh.fit.workspaceservice.dto.request.AdminSubscriptionReasonRequest;
 import iuh.fit.workspaceservice.dto.request.ChangeTenantStatusRequest;
 import iuh.fit.workspaceservice.dto.request.RestoreTenantRequest;
 import iuh.fit.workspaceservice.dto.request.UpdateTenantQuotaRequest;
@@ -7,6 +9,7 @@ import iuh.fit.workspaceservice.dto.response.AdminTenantDetailResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantDiagnosticsResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantStatsResponse;
+import iuh.fit.workspaceservice.dto.response.AdminTenantSubscriptionResponse;
 import iuh.fit.workspaceservice.dto.response.ApiResponse;
 import iuh.fit.workspaceservice.dto.response.PageResponse;
 import iuh.fit.workspaceservice.model.TenantStatus;
@@ -14,6 +17,7 @@ import iuh.fit.workspaceservice.security.AdminActor;
 import iuh.fit.workspaceservice.security.TenantAdminAuthenticationFilter;
 import iuh.fit.workspaceservice.service.AdminTenantDiagnosticsService;
 import iuh.fit.workspaceservice.service.AdminTenantService;
+import iuh.fit.workspaceservice.service.billing.AdminSubscriptionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -38,6 +42,7 @@ public class AdminTenantController {
 
     private final AdminTenantService adminTenantService;
     private final AdminTenantDiagnosticsService adminTenantDiagnosticsService;
+    private final AdminSubscriptionService adminSubscriptionService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<AdminTenantResponse>>> search(
@@ -68,6 +73,39 @@ public class AdminTenantController {
     @GetMapping("/{tenantId}/diagnostics")
     public ResponseEntity<ApiResponse<AdminTenantDiagnosticsResponse>> diagnostics(@PathVariable String tenantId) {
         return ResponseEntity.ok(ApiResponse.success(adminTenantDiagnosticsService.diagnostics(tenantId)));
+    }
+
+    @GetMapping("/{tenantId}/subscription")
+    public ResponseEntity<ApiResponse<AdminTenantSubscriptionResponse>> subscription(@PathVariable String tenantId) {
+        return ResponseEntity.ok(ApiResponse.success(adminSubscriptionService.getSubscription(tenantId)));
+    }
+
+    @PostMapping("/{tenantId}/subscription/suspend")
+    public ResponseEntity<ApiResponse<AdminTenantSubscriptionResponse>> suspendSubscription(
+            @PathVariable String tenantId,
+            @RequestBody AdminSubscriptionReasonRequest request,
+            @RequestAttribute(TenantAdminAuthenticationFilter.ADMIN_ACTOR_ATTRIBUTE) AdminActor actor) {
+        return ResponseEntity.ok(ApiResponse.success(
+                adminSubscriptionService.suspendSubscription(tenantId, request == null ? null : request.reason(), actor)));
+    }
+
+    @PostMapping("/{tenantId}/subscription/lift-suspension")
+    public ResponseEntity<ApiResponse<AdminTenantSubscriptionResponse>> liftSubscriptionSuspension(
+            @PathVariable String tenantId,
+            @RequestBody AdminSubscriptionReasonRequest request,
+            @RequestAttribute(TenantAdminAuthenticationFilter.ADMIN_ACTOR_ATTRIBUTE) AdminActor actor) {
+        return ResponseEntity.ok(ApiResponse.success(
+                adminSubscriptionService.liftSuspension(tenantId, request == null ? null : request.reason(), actor)));
+    }
+
+    @PostMapping("/{tenantId}/billing/orders/{orderId}/resolve-review")
+    public ResponseEntity<ApiResponse<AdminTenantSubscriptionResponse>> resolveReviewOrder(
+            @PathVariable String tenantId,
+            @PathVariable String orderId,
+            @RequestBody AdminResolveReviewOrderRequest request,
+            @RequestAttribute(TenantAdminAuthenticationFilter.ADMIN_ACTOR_ATTRIBUTE) AdminActor actor) {
+        return ResponseEntity.ok(ApiResponse.success(
+                adminSubscriptionService.resolveReviewOrder(tenantId, orderId, request, actor)));
     }
 
     @PatchMapping("/{tenantId}/status")

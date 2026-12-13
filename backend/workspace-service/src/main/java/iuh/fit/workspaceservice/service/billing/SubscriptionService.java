@@ -191,10 +191,31 @@ public class SubscriptionService {
         return executeCheckout(tenantId, requestedByUserId, request, true);
     }
 
+    public enum FulfillmentOutcome {
+        APPLIED,
+        DEFERRED_SUSPENDED
+    }
+
+    @Transactional
+    public FulfillmentOutcome tryFulfillPaidOrderChange(
+            String tenantId, String requestedByUserId, SubscriptionChangePreviewRequest request) {
+        Optional<TenantSubscription> locked = subscriptionRepository.findByTenantIdForUpdate(tenantId);
+        if (locked.isPresent() && locked.get().getStatus() == SubscriptionStatus.SUSPENDED) {
+            return FulfillmentOutcome.DEFERRED_SUSPENDED;
+        }
+        executeCheckout(tenantId, requestedByUserId, request, false);
+        return FulfillmentOutcome.APPLIED;
+    }
+
     @Transactional
     public SubscriptionOverviewResponse fulfillPaidOrderChange(
             String tenantId, String requestedByUserId, SubscriptionChangePreviewRequest request) {
-        return executeCheckout(tenantId, requestedByUserId, request, false);
+        FulfillmentOutcome outcome = tryFulfillPaidOrderChange(tenantId, requestedByUserId, request);
+        if (outcome == FulfillmentOutcome.DEFERRED_SUSPENDED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "SUBSCRIPTION_SUSPENDED: Payment received while subscription is suspended; fulfillment deferred until suspension is lifted");
+        }
+        return toOverview(ensureSubscription(tenantId));
     }
 
     private SubscriptionOverviewResponse executeCheckout(
@@ -280,10 +301,11 @@ public class SubscriptionService {
         if (preview == null || preview.eligible()) {
             return;
         }
-        String details = preview.violations() == null ? "" : preview.violations().stream()
-                .map(v -> v.label() + ": " + v.currentUsage() + "/" + v.targetLimit() + " " + v.unit()
-                        + " (reduce by " + v.excess() + " " + v.unit() + ")")
-                .collect(java.util.stream.Collectors.joining("; "));
+        String details = preview.violations() == null ? ""
+                : preview.violations().stream()
+                        .map(v -> v.label() + ": " + v.currentUsage() + "/" + v.targetLimit() + " " + v.unit()
+                                + " (reduce by " + v.excess() + " " + v.unit() + ")")
+                        .collect(java.util.stream.Collectors.joining("; "));
         throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "PLAN_QUOTA_EXCEEDED: Current workspace usage exceeds " + preview.targetPlanCode()
                         + " plan limits" + (details.isBlank() ? "" : " — " + details));
@@ -321,7 +343,7 @@ public class SubscriptionService {
                 action, cycle, checkoutRequired, effectiveImmediately, combinedWarnings, false, violations);
     }
 
-    private void publishEntitlementChanged(String tenantId) {
+    void publishEntitlementChanged(String tenantId) {
         Runnable publish = () -> doPublishEntitlementChanged(tenantId);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -384,11 +406,6 @@ public class SubscriptionService {
                 .map(this::toChangeResponse);
     }
 
-    /**
-     * Applies one prepaid next-period change. The pessimistic row lock and status
-     * re-check make the operation idempotent when multiple workspace-service
-     * instances discover the same due row.
-     */
     @Transactional
     public boolean applyScheduledChange(String changeId, LocalDateTime now) {
         SubscriptionChange change = changeRepository.findByIdForUpdate(changeId).orElse(null);
@@ -399,6 +416,17 @@ public class SubscriptionService {
         }
 
         TenantSubscription subscription = change.getTenantSubscription();
+        if (subscription == null) {
+            return false;
+        }
+        String tenantId = subscription.getTenant() != null ? subscription.getTenant().getId() : null;
+        if (tenantId != null) {
+            subscription = subscriptionRepository.findByTenantIdForUpdate(tenantId).orElse(subscription);
+        }
+        if (subscription.getStatus() == SubscriptionStatus.SUSPENDED) {
+            return false;
+        }
+
         LocalDateTime periodStart = change.getEffectiveAt();
         BillingCycle cycle = change.getTargetBillingCycle();
         LocalDateTime periodEnd = cycle == BillingCycle.ANNUAL
