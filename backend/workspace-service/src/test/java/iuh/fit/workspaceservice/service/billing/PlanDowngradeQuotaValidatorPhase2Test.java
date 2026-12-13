@@ -170,7 +170,7 @@ class PlanDowngradeQuotaValidatorPhase2Test {
     @Test
     void assertPreviewEligibleRejectsIneligiblePreviewWith409() {
         SubscriptionService subService = new SubscriptionService(
-                null, null, null, null, null, null, null, null, validator);
+                null, null, null, null, null, null, null, null, validator, null);
         SubscriptionChangePreviewResponse ineligible = new SubscriptionChangePreviewResponse(
                 "ADVANCED", "ESSENTIAL", "DOWNGRADE", BillingCycle.MONTHLY, true, false,
                 List.of("Knowledge storage exceeds limit"),

@@ -18,6 +18,21 @@ export interface PlanPrice {
   billingCycle: BillingCycle;
   currency: string;
   amountMinor: number;
+  discountPercent?: number;
+  taxPercent?: number;
+  discountMinor?: number;
+  taxMinor?: number;
+  totalMinor?: number;
+}
+
+export interface PreviewPricing {
+  currency: string;
+  subtotalMinor: number;
+  discountPercent: number;
+  discountMinor: number;
+  taxPercent: number;
+  taxMinor: number;
+  totalMinor: number;
 }
 
 export interface PlanQuota {
@@ -83,6 +98,7 @@ export interface SubscriptionChangePreview {
   warnings: string[];
   eligible?: boolean;
   violations?: QuotaViolation[];
+  pricing?: PreviewPricing | null;
 }
 
 export interface ScheduledSubscriptionChange {
@@ -150,6 +166,9 @@ export interface BillingOrder {
   targetPlanCode: string;
   targetPlanName: string;
   billingCycle: BillingCycle;
+  subtotalMinor?: number;
+  discountMinor?: number;
+  taxMinor?: number;
   totalMinor: number;
   currency: string;
   requestedByUserId: string;
@@ -241,6 +260,7 @@ class SubscriptionService {
     renewEarly = false,
     applyImmediately = true,
     idempotencyKey = crypto.randomUUID(),
+    expectedTotalMinor?: number | null,
   ): Promise<BillingOrder> {
     const response = await apiClient.post<ApiResponse<BillingOrder>>(
       `/tenant/${tenantId}/billing/orders`,
@@ -251,6 +271,7 @@ class SubscriptionService {
         idempotencyKey,
         renewEarly,
         applyImmediately,
+        ...(expectedTotalMinor != null ? { expectedTotalMinor } : {}),
       },
     );
     return response.data.data;

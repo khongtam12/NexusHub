@@ -13,6 +13,7 @@ import iuh.fit.workspaceservice.model.Tenant;
 import iuh.fit.workspaceservice.model.billing.*;
 import iuh.fit.workspaceservice.repository.BrandRepository;
 import iuh.fit.workspaceservice.repository.TenantRepository;
+import iuh.fit.workspaceservice.repository.billing.PlanPriceRepository;
 import iuh.fit.workspaceservice.repository.billing.PlanVersionRepository;
 import iuh.fit.workspaceservice.repository.billing.SubscriptionChangeRepository;
 import iuh.fit.workspaceservice.repository.billing.TenantSubscriptionRepository;
@@ -49,6 +50,7 @@ public class SubscriptionService {
     private final SubscriptionChangeRepository changeRepository;
     private final RabbitTemplate rabbitTemplate;
     private final PlanDowngradeQuotaValidator quotaValidator;
+    private final PlanPriceRepository planPriceRepository;
 
     @Transactional
     public TenantSubscription startDefaultTrial(Tenant tenant) {
@@ -89,6 +91,43 @@ public class SubscriptionService {
         TenantSubscription subscription = ensureSubscription(tenantId);
         PlanVersion current = subscription.getCurrentPlanVersion();
         PlanVersion target = publishedVersion(request.targetPlanCode());
+        SubscriptionChangePreviewResponse preview = evaluatePreviewChange(
+                tenantId, subscription, current, target, request, checkQuotas);
+        if (!preview.checkoutRequired()) {
+            return preview;
+        }
+        return preview.withPricing(resolvePreviewPricing(target, preview.billingCycle()));
+    }
+
+    private SubscriptionChangePreviewResponse.Pricing resolvePreviewPricing(
+            PlanVersion target, BillingCycle cycle) {
+        if (planPriceRepository == null || target == null || cycle == null) {
+            return null;
+        }
+        return planPriceRepository
+                .findByPlanVersionIdAndBillingCycleAndCurrencyIgnoreCaseAndActiveTrue(
+                        target.getId(), cycle, "VND")
+                .map(price -> {
+                    PlanPriceCalculator.PriceBreakdown breakdown = PlanPriceCalculator.calculate(price);
+                    return new SubscriptionChangePreviewResponse.Pricing(
+                            price.getCurrency(),
+                            breakdown.subtotalMinor(),
+                            breakdown.discountPercent(),
+                            breakdown.discountMinor(),
+                            breakdown.taxPercent(),
+                            breakdown.taxMinor(),
+                            breakdown.totalMinor());
+                })
+                .orElse(null);
+    }
+
+    private SubscriptionChangePreviewResponse evaluatePreviewChange(
+            String tenantId,
+            TenantSubscription subscription,
+            PlanVersion current,
+            PlanVersion target,
+            SubscriptionChangePreviewRequest request,
+            boolean checkQuotas) {
         boolean samePlan = current.getPlan().getCode().equalsIgnoreCase(target.getPlan().getCode());
 
         BillingCycle cycle = request.billingCycle() != null
