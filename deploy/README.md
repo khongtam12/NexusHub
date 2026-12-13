@@ -148,6 +148,31 @@ Docker logs and EC2 CPU credits. Alerts are delayed, not a hard spending cap.
 Do not run destructive image/volume cleanup automatically without a retention
 policy and verified backups.
 
+## Production container log rotation
+
+The production Compose overlay caps Docker's `json-file` logs at `50m` per
+file and keeps at most three files per container. This does not change
+application log levels or limit separate files written inside mounted volumes.
+
+Recover disk space before starting the rollout if EC2 is already full. Sync the
+Compose files from the exact release commit as usual. The deployment recreates
+the backend containers as needed; it does not recreate PostgreSQL, Redis,
+RabbitMQ, OpenSearch or Qdrant. Plan a separate maintenance window to recreate
+those containers with their existing volumes. A plain restart does not apply
+the new logging options. Keep any log history needed for investigation before
+recreating containers.
+
+Verify the running containers without printing their environment:
+
+```sh
+sudo docker inspect \
+  --format '{{.Name}} {{.HostConfig.LogConfig.Type}} {{json .HostConfig.LogConfig.Config}}' \
+  nexushub-contact-service nexushub-knowledge-service
+```
+
+Each recreated container should report `json-file`, `max-size=50m` and
+`max-file=3` in its logging options.
+
 ## Gateway rate limits: opt-in rollout
 
 Deploy the updated `api-gateway` image and Compose files before enabling
