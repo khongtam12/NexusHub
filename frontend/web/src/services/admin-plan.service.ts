@@ -78,10 +78,69 @@ export interface UpdateAdminPlanRequest {
   reason: string;
 }
 
+export interface AdminRevenueMonthlyPoint {
+  month: string;
+  orderValueMinor: number;
+  subtotalMinor: number;
+  discountMinor: number;
+  taxMinor: number;
+  orderCount: number;
+}
+
+export interface AdminRevenuePlanBreakdown {
+  planCode: string;
+  planName: string;
+  orderValueMinor: number;
+  orderCount: number;
+  sharePercent: number;
+}
+
+export interface AdminRevenueCycleBreakdown {
+  billingCycle: BillingCycle;
+  orderValueMinor: number;
+  orderCount: number;
+}
+
+export interface AdminRevenueStatsResponse {
+  currency: string;
+  months: number;
+  timezone: string;
+  includeSandbox: boolean;
+  totalOrderValueMinor: number;
+  totalSubtotalMinor: number;
+  totalDiscountMinor: number;
+  totalTaxMinor: number;
+  paidOrderCount: number;
+  currentMonthToDateMinor: number;
+  previousMonthFullMinor: number;
+  monthOverMonthChangePct: number | null;
+  activePendingPaymentCount: number;
+  paidProcessingCount: number;
+  paidProcessingAmountMinor: number;
+  unfulfilledPaidReviewCount: number;
+  unfulfilledPaidReviewAmountMinor: number;
+  recordedRefundOrderCount: number;
+  monthlySeries: AdminRevenueMonthlyPoint[];
+  byPlan: AdminRevenuePlanBreakdown[];
+  byBillingCycle: AdminRevenueCycleBreakdown[];
+}
+
 export const adminPlanService = {
   async listPlans(): Promise<AdminPlanResponse[]> {
     const res = await apiClient.get<AdminApiResponse<AdminPlanResponse[]>>("/admin/plans");
     return res.data.data ?? [];
+  },
+
+  async getRevenueStats(
+    months = 6,
+    currency = "VND",
+    includeSandbox = false,
+  ): Promise<AdminRevenueStatsResponse> {
+    const res = await apiClient.get<AdminApiResponse<AdminRevenueStatsResponse>>(
+      "/admin/plans/revenue-stats",
+      { params: { months, currency, includeSandbox } },
+    );
+    return res.data.data;
   },
 
   async updatePlan(planId: string, payload: UpdateAdminPlanRequest): Promise<AdminPlanResponse> {
