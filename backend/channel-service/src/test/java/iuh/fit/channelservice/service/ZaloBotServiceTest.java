@@ -160,6 +160,13 @@ class ZaloBotServiceTest {
     }
 
     @Test
+    void shortTextAlsoReportsProgress() {
+        var progress = new ArrayList<Integer>();
+        service.sendOutboundText(channel(true), "u-1", "SOLID", 0, progress::add);
+        assertThat(progress).containsExactly(1);
+    }
+
+    @Test
     void imagesUseSendPhotoAndDocumentsUseSendFile() {
         when(mediaStorage.fetchForUpload("https://s3/a")).thenReturn(new MediaContent(new byte[10], "image/png"));
         when(mediaStorage.fetchForUpload("https://s3/b")).thenReturn(new MediaContent(new byte[10], "application/pdf"));

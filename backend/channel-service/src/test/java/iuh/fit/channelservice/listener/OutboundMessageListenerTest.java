@@ -10,6 +10,8 @@ import iuh.fit.channelservice.dto.response.ApiResponse;
 import iuh.fit.channelservice.dto.response.ContactChannelResponse;
 import iuh.fit.channelservice.dto.response.ConversationDetailResponse;
 import iuh.fit.channelservice.exception.TelegramApiException;
+import iuh.fit.channelservice.exception.KnowledgeMediaDownloadException;
+import iuh.fit.channelservice.exception.ZaloBotApiException;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.ChannelConversationBinding;
 import iuh.fit.channelservice.model.TenantChannel;
@@ -20,6 +22,7 @@ import iuh.fit.channelservice.outbound.ChatChannelSenders;
 import iuh.fit.channelservice.outbound.FacebookChatSender;
 import iuh.fit.channelservice.outbound.ReactionSyncService;
 import iuh.fit.channelservice.outbound.TelegramChatSender;
+import iuh.fit.channelservice.outbound.ZaloBotChatSender;
 import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
@@ -27,6 +30,7 @@ import iuh.fit.channelservice.service.ChannelKnowledgeMediaService;
 import iuh.fit.channelservice.service.FacebookService;
 import iuh.fit.channelservice.service.PrivateChatAttachmentService;
 import iuh.fit.channelservice.service.TelegramService;
+import iuh.fit.channelservice.service.ZaloBotService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -39,6 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.IntConsumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,6 +55,7 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -90,6 +96,8 @@ class OutboundMessageListenerTest {
     @Mock
     private TelegramService telegramService;
     @Mock
+    private ZaloBotService zaloService;
+    @Mock
     private ChannelDeliveryTracker deliveryTracker;
     @Mock
     private MessageStatusNotifier statusNotifier;
@@ -117,7 +125,7 @@ class OutboundMessageListenerTest {
         // kiểm tra đúng những gì thực sự được gửi ra Telegram.
         ChatChannelSenders senders = new ChatChannelSenders(List.of(
                 new TelegramChatSender(telegramService), new FacebookChatSender(facebookService),
-                new iuh.fit.channelservice.outbound.InstagramChatSender(instagramService)));
+                new iuh.fit.channelservice.outbound.InstagramChatSender(instagramService), new ZaloBotChatSender(zaloService)));
         return new OutboundMessageListener(objectMapper, conversationClient, contactClient,
                 tenantChannelRepository, bindingRepository, senders, deliveryTracker, statusNotifier, messageClient,
                 facebookService, new ReactionSyncService(messageClient), knowledgeMediaService,
@@ -222,6 +230,84 @@ class OutboundMessageListenerTest {
 
     private TenantChannel kenhDich() {
         return argThat(c -> c != null && CHANNEL_ID.equals(c.getId()));
+    }
+
+    private void stubKnowledgeAttachments(int number) {
+        when(knowledgeMediaService.outboundAttachments(any())).thenReturn(java.util.stream.IntStream.range(0, number)
+                .mapToObj(i -> MessageAttachmentEvent.builder()
+                        .knowledgeMediaRef(new MessageAttachmentEvent.KnowledgeMediaRef("m1", "asset-" + i))
+                        .mimeType("image/png").fileName("image.png").build()).toList());
+    }
+
+    @Test
+    void knowledgeMediaRetryResumesTextAndAttachmentsFromSeparateCheckpoints() {
+        stubTelegramConversation();
+        var listener = listener();
+        stubKnowledgeAttachments(2);
+        var textSent = new java.util.concurrent.atomic.AtomicInteger();
+        var imagesSent = new java.util.concurrent.atomic.AtomicInteger();
+        when(deliveryTracker.mediaProgress("m1")).thenAnswer(call -> Optional.of(
+                new ChannelDeliveryTracker.MediaProgress(textSent.get(), imagesSent.get())));
+        org.mockito.Mockito.doAnswer(call -> { textSent.set(call.getArgument(1)); return null; })
+                .when(deliveryTracker).markTextPartSent(eq("m1"), anyInt());
+        org.mockito.Mockito.doAnswer(call -> { imagesSent.set(call.getArgument(1)); return null; })
+                .when(deliveryTracker).markAttachmentSent(eq("m1"), anyInt());
+        when(telegramService.sendOutboundText(any(), eq("555"), eq("SOLID"), eq(0), any(), any()))
+                .thenAnswer(call -> { ((IntConsumer) call.getArgument(4)).accept(1); return "555:1"; });
+        when(telegramService.sendOutboundAttachments(any(), eq("555"), any(), eq(0), any()))
+                .thenAnswer(call -> {
+                    ((IntConsumer) call.getArgument(4)).accept(1);
+                    throw new KnowledgeMediaDownloadException("temporary media read failure", 503);
+                });
+        when(telegramService.sendOutboundAttachments(any(), eq("555"), any(), eq(1), any()))
+                .thenAnswer(call -> { ((IntConsumer) call.getArgument(4)).accept(2); return "555:3"; });
+
+        String message = event("BOT", false, "SOLID");
+        assertThatThrownBy(() -> listener.onMessage(message)).isInstanceOf(KnowledgeMediaDownloadException.class);
+        listener.onMessage(message);
+
+        verify(telegramService, times(1)).sendOutboundText(any(), eq("555"), eq("SOLID"), eq(0), any(), any());
+        verify(telegramService).sendOutboundText(any(), eq("555"), eq("SOLID"), eq(1), any(), any());
+        verify(telegramService).sendOutboundAttachments(any(), eq("555"), any(), eq(1), any());
+        verify(statusNotifier).delivered("m1");
+    }
+
+    private OutboundMessageListener zaloKnowledgeListener() {
+        stubConversation(conversation("ZALO_BOT", CHANNEL_ID));
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(TenantChannel.builder()
+                .id(CHANNEL_ID).tenantId(TENANT_ID).channelType(ChannelType.ZALO_BOT).isActive(true).build()));
+        when(contactClient.getContactChannels(CONTACT_ID, TENANT_ID)).thenReturn(List.of(
+                ContactChannelResponse.builder().channelType("ZALO_BOT").externalUserId("zalo-user").build()));
+        var listener = listener();
+        stubKnowledgeAttachments(1);
+        when(deliveryTracker.mediaProgress("m1"))
+                .thenReturn(Optional.of(new ChannelDeliveryTracker.MediaProgress(0, 0)));
+        return listener;
+    }
+
+    @Test
+    void zaloSendsTextSeparatelyWhenKnowledgeReadFailsBeforeUpload() {
+        var listener = zaloKnowledgeListener();
+        when(zaloService.sendOutboundAttachments(any(), anyString(), any(), eq("SOLID"), eq(0), any()))
+                .thenThrow(new KnowledgeMediaDownloadException("not available", 404));
+
+        listener.onMessage(event("BOT", false, "SOLID"));
+
+        verify(zaloService).sendOutboundText(any(), eq("zalo-user"), eq("SOLID"), eq(0), any());
+        verify(statusNotifier).failed("m1");
+        verify(statusNotifier, never()).delivered("m1");
+    }
+
+    @Test
+    void zaloDoesNotRepeatCaptionWhenUploadOutcomeIsUnknown() {
+        var listener = zaloKnowledgeListener();
+        when(zaloService.sendOutboundAttachments(any(), anyString(), any(), eq("SOLID"), eq(0), any()))
+                .thenThrow(new ZaloBotApiException("request timed out", (Integer) null));
+
+        listener.onMessage(event("BOT", false, "SOLID"));
+
+        verify(zaloService, never()).sendOutboundText(any(), anyString(), anyString(), anyInt(), any());
+        verify(statusNotifier).failed("m1");
     }
 
     @Test
