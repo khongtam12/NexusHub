@@ -36,6 +36,7 @@ import { useAdminRole } from "@/hooks/use-admin-role";
 import { ReasonConfirmModal } from "@/components/admin/reason-confirm-modal";
 import { UpdateTenantQuotaModal } from "@/components/admin/update-tenant-quota-modal";
 import { TenantConnectionHealthCard } from "./tenant-connection-health-card";
+import { TenantSubscriptionCard } from "./tenant-subscription-card";
 
 const STATUS_META: Record<TenantStatus, { label: string; dot: string; badge: string }> = {
   ACTIVE: {
@@ -97,6 +98,9 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   DELETE_TENANT: "Delete tenant",
   RESTORE_TENANT: "Restore tenant",
   UPDATE_TENANT_QUOTA: "Update quota & mode",
+  SUSPEND_SUBSCRIPTION: "Suspend subscription",
+  LIFT_SUBSCRIPTION_SUSPENSION: "Lift subscription suspension",
+  RESOLVE_BILLING_ORDER_REVIEW: "Resolve billing order review",
 };
 
 const LOCK_TOGGLEABLE_STATUSES: TenantStatus[] = ["ACTIVE", "SUSPENDED"];
@@ -524,6 +528,13 @@ export function AdminTenantDetailPage() {
               </div>
             </div>
           </section>
+
+          {/* Subscription & Quotas */}
+          <TenantSubscriptionCard
+            tenantId={tenant.id}
+            isSuperAdmin={isSuperAdmin}
+            onUpdated={() => void loadDetail()}
+          />
 
           {/* Connection Health */}
           <TenantConnectionHealthCard

@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AlertTriangle, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Mail, ShieldAlert } from "lucide-react";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
+import { buildSupportMailto } from "@/constants/support";
 import { isRouteBlockedBySubscription } from "./subscription-access-gate";
 
 export function SubscriptionStatusBanner() {
@@ -39,6 +40,14 @@ export function SubscriptionStatusBanner() {
   const planLabel = overview?.planName ?? entitlements?.planCode ?? "current";
 
   if (isSuspendedLocked) {
+    const supportHref = buildSupportMailto({
+      subject: overview?.tenantId
+        ? `Suspended Workspace Support (${overview.tenantId})`
+        : "Suspended Workspace Support",
+      tenantId: overview?.tenantId ?? null,
+      planName: planLabel,
+      status: "SUSPENDED",
+    });
     return (
       <div
         role="alert"
@@ -58,6 +67,15 @@ export function SubscriptionStatusBanner() {
               </p>
             </div>
           </div>
+          {canManageBilling && (
+            <a
+              href={supportHref}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/20 px-3 text-[11px] font-semibold text-red-100 transition hover:bg-red-500/30"
+            >
+              <Mail className="h-3.5 w-3.5" />
+              Contact support
+            </a>
+          )}
         </div>
       </div>
     );

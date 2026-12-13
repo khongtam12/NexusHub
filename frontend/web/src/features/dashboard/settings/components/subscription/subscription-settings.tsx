@@ -6,15 +6,18 @@ import {
   ArrowUpRight,
   Check,
   Clock3,
+  Copy,
   CreditCard,
   Eye,
   Loader2,
+  Mail,
   RefreshCw,
   ShieldCheck,
   X,
 } from "lucide-react";
 import { SettingsIcon } from "../ui/settings-icon";
 import { toast } from "@/components/ui/toast";
+import { buildSupportMailto, SUPPORT_EMAIL } from "@/constants/support";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
 import { getBillingErrorMessage } from "@/lib/billing-error";
@@ -632,12 +635,51 @@ export function SubscriptionSettings() {
           <>
             {currentStatus === "SUSPENDED" && (
               <section className="rounded-2xl border border-red-500/35 bg-red-500/10 px-5 py-4 text-xs text-red-100">
-                <p className="font-semibold text-red-200">
-                  Subscription suspended — contact support
-                </p>
-                <p className="mt-1 leading-5 text-red-100/85">
-                  This workspace&apos;s subscription is currently suspended. Self-service plan changes and workspace operations are locked until support restores the account.
-                </p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-red-200">
+                      Subscription suspended — contact support
+                    </p>
+                    <p className="mt-1 leading-5 text-red-100/85">
+                      This workspace&apos;s subscription is currently suspended. Self-service plan changes and workspace operations are locked until support restores the account.
+                    </p>
+                    {overview.tenantId && (
+                      <div className="mt-2.5 inline-flex items-center gap-2 rounded-lg border border-red-400/25 bg-black/25 px-2.5 py-1">
+                        <span className="text-[10px] uppercase tracking-wider text-red-200/70">
+                          Workspace ID
+                        </span>
+                        <code className="font-mono text-[11px] text-red-100">
+                          {overview.tenantId}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (typeof navigator !== "undefined" && navigator.clipboard) {
+                              void navigator.clipboard.writeText(overview.tenantId);
+                              toast.success("Workspace ID copied");
+                            }
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white transition hover:bg-white/20"
+                        >
+                          <Copy className="h-3 w-3" />
+                          Copy
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <a
+                    href={buildSupportMailto({
+                      subject: `Suspended Workspace Support (${overview.tenantId})`,
+                      tenantId: overview.tenantId,
+                      planName: overview.planName,
+                      status: "SUSPENDED",
+                    })}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/20 px-3 text-[11px] font-semibold text-red-100 transition hover:bg-red-500/30"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    Contact support
+                  </a>
+                </div>
               </section>
             )}
             {currentStatus === "EXPIRED" && (
@@ -1216,6 +1258,24 @@ export function SubscriptionSettings() {
             </div>
           </section>
         )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3 text-xs text-slate-400">
+          <span>Need help with billing, invoices, or workspace access?</span>
+          <a
+            href={buildSupportMailto({
+              subject: overview?.tenantId
+                ? `Billing Support (${overview.tenantId})`
+                : "Billing Support",
+              tenantId: overview?.tenantId ?? tenantId ?? null,
+              planName: overview?.planName ?? null,
+              status: currentStatus ?? null,
+            })}
+            className="inline-flex items-center gap-1.5 font-medium text-slate-200 transition hover:text-white hover:underline"
+          >
+            <Mail className="h-3.5 w-3.5" />
+            {SUPPORT_EMAIL}
+          </a>
+        </div>
       </div>
 
       {preview && selectedPlan && (
