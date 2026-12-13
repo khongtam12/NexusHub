@@ -2,6 +2,7 @@ package iuh.fit.workspaceservice.dto.request;
 
 import iuh.fit.workspaceservice.model.billing.BillingCycle;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 public record UpdateAdminPlanRequest(
@@ -17,6 +18,8 @@ public record UpdateAdminPlanRequest(
             BillingCycle billingCycle,
             String currency,
             Long amountMinor,
+            BigDecimal discountPercent,
+            BigDecimal taxPercent,
             Boolean active
     ) {}
 

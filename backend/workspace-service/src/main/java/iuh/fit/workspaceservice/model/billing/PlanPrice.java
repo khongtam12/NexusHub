@@ -3,6 +3,8 @@ package iuh.fit.workspaceservice.model.billing;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.math.BigDecimal;
+
 @Getter
 @Setter
 @Builder
@@ -31,6 +33,14 @@ public class PlanPrice {
 
     @Column(name = "amount_minor", nullable = false)
     private Long amountMinor;
+
+    @Builder.Default
+    @Column(name = "discount_percent", nullable = false, precision = 5, scale = 2)
+    private BigDecimal discountPercent = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(name = "tax_percent", nullable = false, precision = 5, scale = 2)
+    private BigDecimal taxPercent = BigDecimal.ZERO;
 
     @Builder.Default
     @Column(nullable = false)

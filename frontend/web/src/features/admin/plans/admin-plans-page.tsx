@@ -25,6 +25,8 @@ interface EditablePrice {
   billingCycle: BillingCycle;
   currency: string;
   amountMinor: number | null;
+  discountPercent: number | null;
+  taxPercent: number | null;
   active: boolean;
 }
 
@@ -54,6 +56,25 @@ const QUOTA_LABELS: Record<string, { label: string; unit: string }> = {
 
 function formatVnd(amount: number): string {
   return new Intl.NumberFormat("vi-VN").format(amount) + " ₫";
+}
+
+function roundHalfUpPercent(amount: number, percent: number): number {
+  const bps = Math.round(percent * 100);
+  return Number((BigInt(amount) * BigInt(bps) + BigInt(5000)) / BigInt(10000));
+}
+
+function previewPriceBreakdown(
+  amountMinor: number | null,
+  discountPercent: number | null,
+  taxPercent: number | null,
+) {
+  const subtotal = Math.max(0, Math.round(amountMinor ?? 0));
+  const d = Math.min(99.99, Math.max(0, Number(discountPercent ?? 0)));
+  const t = Math.min(100, Math.max(0, Number(taxPercent ?? 0)));
+  const discount = roundHalfUpPercent(subtotal, d);
+  const taxable = subtotal - discount;
+  const tax = roundHalfUpPercent(taxable, t);
+  return { subtotal, discount, tax, total: taxable + tax };
 }
 
 function formatQuotaValue(
@@ -151,12 +172,16 @@ export function AdminPlansPage() {
         billingCycle: "MONTHLY",
         currency: "VND",
         amountMinor: monthly?.amountMinor ?? 0,
+        discountPercent: Number(monthly?.discountPercent ?? 0),
+        taxPercent: Number(monthly?.taxPercent ?? 0),
         active: monthly ? monthly.active : true,
       },
       {
         billingCycle: "ANNUAL",
         currency: "VND",
         amountMinor: yearly?.amountMinor ?? 0,
+        discountPercent: Number(yearly?.discountPercent ?? 0),
+        taxPercent: Number(yearly?.taxPercent ?? 0),
         active: yearly ? yearly.active : false,
       },
     ]);
@@ -206,6 +231,8 @@ export function AdminPlansPage() {
         billingCycle: p.billingCycle,
         currency: p.currency,
         amountMinor: Math.max(0, Math.round(p.amountMinor ?? 0)),
+        discountPercent: Math.round(Math.min(99.99, Math.max(0, Number(p.discountPercent ?? 0))) * 100) / 100,
+        taxPercent: Math.round(Math.min(100, Math.max(0, Number(p.taxPercent ?? 0))) * 100) / 100,
         active: p.active,
       })),
       quotas: quotas.map((q) => ({
@@ -317,15 +344,43 @@ export function AdminPlansPage() {
                   <div className="flex items-baseline justify-between gap-2">
                     <div>
                       <span className="text-xl font-semibold tracking-tight text-[#F5F6F8] tabular-nums">
-                        {monthly ? formatVnd(monthly.amountMinor) : "—"}
+                        {monthly ? formatVnd(monthly.totalMinor ?? monthly.amountMinor) : "—"}
                       </span>
                       <span className="ml-1 text-xs text-[#7D8594]">/ month</span>
+                      {monthly && (Number(monthly.discountPercent) > 0 || Number(monthly.taxPercent) > 0) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                          {Number(monthly.discountPercent) > 0 && (
+                            <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-medium text-emerald-300">
+                              -{Number(monthly.discountPercent)}%
+                            </span>
+                          )}
+                          {Number(monthly.taxPercent) > 0 && (
+                            <span className="rounded border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 font-medium text-sky-300">
+                              +{Number(monthly.taxPercent)}% VAT
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div className="text-right text-xs text-[#8B93A1] tabular-nums">
                       Yearly:{" "}
                       <span className="font-medium text-[#D1D7E0]">
-                        {yearly ? formatVnd(yearly.amountMinor) : "Not enabled"}
+                        {yearly ? formatVnd(yearly.totalMinor ?? yearly.amountMinor) : "Not enabled"}
                       </span>
+                      {yearly && (Number(yearly.discountPercent) > 0 || Number(yearly.taxPercent) > 0) && (
+                        <div className="mt-1 flex flex-wrap justify-end gap-1.5 text-[10px]">
+                          {Number(yearly.discountPercent) > 0 && (
+                            <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-1.5 py-0.5 font-medium text-emerald-300">
+                              -{Number(yearly.discountPercent)}%
+                            </span>
+                          )}
+                          {Number(yearly.taxPercent) > 0 && (
+                            <span className="rounded border border-sky-500/25 bg-sky-500/10 px-1.5 py-0.5 font-medium text-sky-300">
+                              +{Number(yearly.taxPercent)}% VAT
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                   <div className="mt-2 flex items-center justify-between text-xs text-[#8B93A1]">
@@ -495,62 +550,135 @@ export function AdminPlansPage() {
 
           {/* 2. Pricing */}
           <section className="space-y-3 py-5">
-            <div className="text-xs font-semibold text-[#F5F6F8]">Plan price (VND)</div>
-            <div className="space-y-2.5">
-              {prices.map((price, idx) => (
-                <div
-                  key={price.billingCycle}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/[0.07] bg-white/[0.02] px-3.5 py-2.5"
-                >
-                  <div className="flex items-center gap-3">
-                    <Switch
-                      size="small"
-                      checked={price.active}
-                      onChange={(checked) =>
-                        setPrices((prev) =>
-                          prev.map((item, i) => (i === idx ? { ...item, active: checked } : item)),
-                        )
-                      }
-                    />
-                    <div>
-                      <div className="text-xs font-medium text-[#E2E7F0]">
-                        {price.billingCycle === "MONTHLY" ? "Monthly" : "Yearly"}
+            <div>
+              <div className="text-xs font-semibold text-[#F5F6F8]">Plan price (VND, tax-exclusive)</div>
+              <div className="mt-0.5 text-[11px] text-[#7D8594]">
+                Total = (Base price − Discount) + VAT. Existing paid orders keep their original snapshot.
+              </div>
+            </div>
+            <div className="space-y-3">
+              {prices.map((price, idx) => {
+                const preview = previewPriceBreakdown(
+                  price.amountMinor,
+                  price.discountPercent,
+                  price.taxPercent,
+                );
+                const invalidZeroTotal = price.active && preview.total <= 0;
+                return (
+                  <div
+                    key={price.billingCycle}
+                    className="space-y-3 rounded-lg border border-white/[0.07] bg-white/[0.02] px-3.5 py-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <Switch
+                          size="small"
+                          checked={price.active}
+                          onChange={(checked) =>
+                            setPrices((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, active: checked } : item)),
+                            )
+                          }
+                        />
+                        <div>
+                          <div className="text-xs font-medium text-[#E2E7F0]">
+                            {price.billingCycle === "MONTHLY" ? "Monthly" : "Yearly"}
+                          </div>
+                          <div className="text-[11px] text-[#7D8594]">
+                            {price.active ? "Active" : "Not enabled"}
+                          </div>
+                        </div>
                       </div>
-                      <div className="text-[11px] text-[#7D8594]">
-                        {price.active ? "Active" : "Not enabled"}
+                      <div className="flex items-center gap-2">
+                        <InputNumber<number>
+                          min={0}
+                          step={10000}
+                          disabled={!price.active}
+                          value={price.amountMinor}
+                          formatter={(val) =>
+                            val === undefined || val === null
+                              ? ""
+                              : `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+                          }
+                          parser={(val) => {
+                            const cleaned = (val ?? "").replace(/[^\d]/g, "");
+                            return cleaned ? Number(cleaned) : (null as unknown as number);
+                          }}
+                          style={{ width: 165 }}
+                          onChange={(val) =>
+                            setPrices((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? { ...item, amountMinor: val === null || val === undefined ? null : Number(val) }
+                                  : item,
+                              ),
+                            )
+                          }
+                        />
+                        <span className="text-xs text-[#7D8594]">₫</span>
                       </div>
                     </div>
+
+                    <div className="grid grid-cols-1 gap-3 border-t border-white/[0.06] pt-2.5 sm:grid-cols-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] text-[#9BA3B2]">Discount (%)</label>
+                        <InputNumber<number>
+                          min={0}
+                          max={99.99}
+                          step={1}
+                          precision={2}
+                          disabled={!price.active}
+                          value={price.discountPercent}
+                          style={{ width: 110 }}
+                          onChange={(val) =>
+                            setPrices((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? { ...item, discountPercent: val === null || val === undefined ? 0 : Number(val) }
+                                  : item,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] text-[#9BA3B2]">Tax / VAT (%)</label>
+                        <InputNumber<number>
+                          min={0}
+                          max={100}
+                          step={1}
+                          precision={2}
+                          disabled={!price.active}
+                          value={price.taxPercent}
+                          style={{ width: 110 }}
+                          onChange={(val) =>
+                            setPrices((prev) =>
+                              prev.map((item, i) =>
+                                i === idx
+                                  ? { ...item, taxPercent: val === null || val === undefined ? 0 : Number(val) }
+                                  : item,
+                              ),
+                            )
+                          }
+                        />
+                      </div>
+                    </div>
+
+                    {price.active && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-white/[0.05] bg-black/20 px-3 py-2 text-[11px] text-[#9BA3B2] tabular-nums">
+                        <span>
+                          Base {formatVnd(preview.subtotal)}
+                          {preview.discount > 0 ? ` − ${formatVnd(preview.discount)}` : ""}
+                          {preview.tax > 0 ? ` + ${formatVnd(preview.tax)} VAT` : ""}
+                        </span>
+                        <span className={invalidZeroTotal ? "font-semibold text-rose-400" : "font-semibold text-[#F5F6F8]"}>
+                          Total: {formatVnd(preview.total)}
+                        </span>
+                      </div>
+                    )}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <InputNumber<number>
-                      min={0}
-                      step={10000}
-                      disabled={!price.active}
-                      value={price.amountMinor}
-                      formatter={(val) =>
-                        val === undefined || val === null
-                          ? ""
-                          : `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
-                      }
-                      parser={(val) => {
-                        const cleaned = (val ?? "").replace(/[^\d]/g, "");
-                        return cleaned ? Number(cleaned) : (null as unknown as number);
-                      }}
-                      style={{ width: 165 }}
-                      onChange={(val) =>
-                        setPrices((prev) =>
-                          prev.map((item, i) =>
-                            i === idx
-                              ? { ...item, amountMinor: val === null || val === undefined ? null : Number(val) }
-                              : item,
-                          ),
-                        )
-                      }
-                    />
-                    <span className="text-xs text-[#7D8594]">₫</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
 
