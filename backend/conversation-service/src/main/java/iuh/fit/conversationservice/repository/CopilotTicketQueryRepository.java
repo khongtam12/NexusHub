@@ -36,7 +36,7 @@ public class CopilotTicketQueryRepository {
 
     public AssignedTickets findMyAssignedTickets(String tenantId, String memberId, String userId) {
         return jdbc.query("""
-            SELECT t.number, t.title, t.status, t.priority, count(*) OVER () AS total
+            SELECT t.number, t.title, t.status, t.priority, t.conversation_id, c.channel_type, count(*) OVER () AS total
             FROM tickets t
             JOIN conversations c ON c.id = t.conversation_id AND c.tenant_id = t.tenant_id
             WHERE c.tenant_id = ?
@@ -53,7 +53,9 @@ public class CopilotTicketQueryRepository {
                         rs.getLong("number"),
                         rs.getString("title"),
                         rs.getString("status"),
-                        rs.getString("priority")
+                        rs.getString("priority"),
+                        rs.getString("conversation_id"),
+                        rs.getString("channel_type")
                 ));
             }
             return new AssignedTickets(total, items);

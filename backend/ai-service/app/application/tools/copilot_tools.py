@@ -29,6 +29,16 @@ _STATUSES: dict[str, str] = {
 }
 
 
+_CHANNELS: dict[str, str] = {
+    "WEB_WIDGET": "Web Widget",
+    "FB_MESSENGER": "Messenger",
+    "INSTAGRAM": "Instagram",
+    "TELEGRAM": "Telegram",
+    "ZALO_BOT": "Zalo",
+    "EMAIL": "Email",
+}
+
+
 async def _list_my_assigned_tickets(ctx: ToolContext) -> ToolExecutionResult:
     tool_name = "list_my_assigned_tickets"
     try:
@@ -77,11 +87,14 @@ async def _list_my_assigned_tickets(ctx: ToolContext) -> ToolExecutionResult:
             data={"totalCount": 0, "items": []},
         )
 
-    rows = [
-        f"#{t['number']} · {t['title']} · {_STATUSES.get(t['status'], t['status'])} · "
-        f"Ưu tiên: {_PRIORITIES.get(t['priority'], t['priority'])}"
-        for t in items
-    ]
+    rows = []
+    for t in items:
+        channel_raw = t.get("channelType")
+        channel_part = f" · {_CHANNELS.get(str(channel_raw).upper(), channel_raw)}" if isinstance(channel_raw, str) and channel_raw else ""
+        rows.append(
+            f"#{t['number']} · {t['title']}{channel_part} · {_STATUSES.get(t['status'], t['status'])} · "
+            f"Ưu tiên: {_PRIORITIES.get(t['priority'], t['priority'])}"
+        )
     header = f"Bạn đang phụ trách {total_count} phiếu chưa hoàn tất. {len(rows)} phiếu cập nhật gần nhất:"
     return ToolExecutionResult(
         tool=tool_name,
@@ -156,6 +169,8 @@ def build_copilot_tool_registry() -> ToolRegistry:
             routing_examples=(
                 "Tôi đang phụ trách những phiếu nào?",
                 "Hiện tôi đang phụ trách những phiếu nào?",
+                "Tìm cuộc trò chuyện có ticket tôi đảm nhận",
+                "Hiện tôi có ticket nào?",
             ),
             handler=_list_my_assigned_tickets,
             requires_conversation=False,

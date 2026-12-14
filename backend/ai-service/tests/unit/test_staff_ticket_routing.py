@@ -1,9 +1,12 @@
 from unittest.mock import AsyncMock
+from types import SimpleNamespace
 from uuid import uuid4
 import asyncio
+import json
 
 import httpx
 import pytest
+from fastapi import HTTPException
 
 from app.api.contracts.knowledge_ai import CopilotSuggestRequest
 from app.api.routers import knowledge_ai
@@ -198,3 +201,75 @@ async def test_router_unavailable_or_timeout_returns_clear_message(monkeypatch, 
     )
     assert result.tool is None and not result.confident
     assert "phản hồi chậm" in (result.suggestion or "")
+
+
+@pytest.mark.parametrize(("query", "intent"), [
+    ("Khách này đang cần gì?", "summarize_conversation"),
+    ("Tôi nên hỏi thêm khách thông tin gì?", "missing_info_check"),
+    ("Viết giúp tôi bản nháp phản hồi khách này", "draft_reply"),
+])
+async def test_natural_language_routes_to_context_without_client_mode(monkeypatch, query, intent):
+    route = AsyncMock(return_value=json.dumps({"intent": intent}))
+    monkeypatch.setattr(copilot_router, "get_pipeline_dependencies",
+                        lambda: SimpleNamespace(llm=SimpleNamespace(route_call=route)))
+    context = AsyncMock(return_value={"tool": intent, "confident": True, "suggestion": "Kết quả"})
+    knowledge = AsyncMock()
+    monkeypatch.setattr(knowledge_ai.copilot_context, "run", context)
+    monkeypatch.setattr(knowledge_ai.copilot, "suggest", knowledge)
+    tenant, conversation = uuid4(), uuid4()
+
+    result = await knowledge_ai.copilot_suggest_endpoint(
+        CopilotSuggestRequest(query=query, inbox=True, conversation_id=conversation),
+        x_tenant_id=str(tenant), x_user_id="agent-1",
+    )
+
+    assert result.tool == intent
+    prompt, schema = route.await_args.args
+    assert json.loads(prompt)["question"] == query
+    assert {"knowledge", "unsupported", *copilot_router.CONVERSATION_INTENTS} <= set(schema["properties"]["intent"]["enum"])
+    context.assert_awaited_once_with(intent, tenant, "agent-1", conversation)
+    knowledge.assert_not_awaited()
+
+
+async def test_client_supplied_mode_cannot_override_router(monkeypatch):
+    choose = AsyncMock(return_value=copilot_router.Intent.UNSUPPORTED)
+    context = AsyncMock()
+    monkeypatch.setattr(copilot_router, "choose", choose)
+    monkeypatch.setattr(knowledge_ai.copilot_context, "run", context)
+
+    result = await knowledge_ai.copilot_suggest_endpoint(
+        CopilotSuggestRequest.model_validate({"query": "Gửi tin ngay", "inbox": True,
+                                             "conversation_id": uuid4(), "mode": "draft_reply"}),
+        x_tenant_id=str(uuid4()), x_user_id="agent-1",
+    )
+
+    choose.assert_awaited_once_with("Gửi tin ngay")
+    assert not result.confident
+    context.assert_not_awaited()
+
+
+async def test_context_intent_without_open_conversation_does_not_load_data(monkeypatch):
+    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Intent.SUMMARIZE))
+    context = AsyncMock()
+    monkeypatch.setattr(knowledge_ai.copilot_context, "run", context)
+    result = await knowledge_ai.copilot_suggest_endpoint(
+        CopilotSuggestRequest(query="Tóm tắt đoạn chat giúp tôi", inbox=True),
+        x_tenant_id=str(uuid4()), x_user_id="agent-1",
+    )
+    assert not result.confident and "mở hội thoại" in (result.suggestion or "")
+    context.assert_not_awaited()
+
+
+async def test_routed_context_denial_never_falls_back_to_knowledge(monkeypatch):
+    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Intent.MISSING_INFO))
+    monkeypatch.setattr(knowledge_ai.copilot_context, "run",
+                        AsyncMock(side_effect=knowledge_ai.copilot_context.ConversationDenied))
+    knowledge = AsyncMock()
+    monkeypatch.setattr(knowledge_ai.copilot, "suggest", knowledge)
+    with pytest.raises(HTTPException) as exc:
+        await knowledge_ai.copilot_suggest_endpoint(
+            CopilotSuggestRequest(query="Còn thiếu gì?", inbox=True, conversation_id=uuid4()),
+            x_tenant_id=str(uuid4()), x_user_id="agent-1",
+        )
+    assert exc.value.status_code == 403
+    knowledge.assert_not_awaited()

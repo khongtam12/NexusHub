@@ -56,6 +56,8 @@ interface InboxDetailsSidebarProps {
   onMouseDownResize?: (e: React.MouseEvent) => void;
   onChangeTeamInbox?: (inboxId: string) => void | Promise<unknown>;
   onSelectConversation?: (conversation: ConversationListItem) => void;
+  onInsertCopilotDraft?: (text: string) => void;
+  onSelectCopilotMessage?: (id: string) => void;
 }
 
 export function InboxDetailsSidebar({
@@ -70,6 +72,8 @@ export function InboxDetailsSidebar({
   onMouseDownResize,
   onChangeTeamInbox,
   onSelectConversation,
+  onInsertCopilotDraft,
+  onSelectCopilotMessage,
 }: InboxDetailsSidebarProps) {
   const { can, canAccessRoute, copilotEnabled } = usePermissions();
   const canReassignOwnership = can(PERMISSIONS.inbox.reassignOwnership);
@@ -894,8 +898,22 @@ export function InboxDetailsSidebar({
       ) : (
         /* Copilot Tab Content */
         <InboxCopilotTab
-          key={`${tenantId}:${selectedConversation?.id}`}
+          key={JSON.stringify([tenantId, currentUserId, selectedConversation?.id])}
           conversationId={selectedConversation?.id}
+          onInsertDraft={selectedConversation && can(PERMISSIONS.inbox.replyConversations) &&
+            (selectedConversation.channelType?.toUpperCase() !== "EMAIL" || selectedConversation.emailChannelCanSend !== false)
+            ? onInsertCopilotDraft : undefined}
+          onSelectMessage={onSelectCopilotMessage}
+          onOpenConversation={
+            onSelectConversation
+              ? (id, channelType) =>
+                  onSelectConversation({
+                    ...(selectedConversation || ({} as NonNullable<typeof selectedConversation>)),
+                    id,
+                    channelType: channelType || selectedConversation?.channelType || "WEB_WIDGET",
+                  })
+              : undefined
+          }
           assigneeName={(id) =>
             teammates.find((t) => t.id === id || t.userId === id)?.name
           }
