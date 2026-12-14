@@ -17,6 +17,7 @@ import { useMacroRunner } from "@/features/dashboard/macros/hooks/use-macro-runn
 import type { EmailReplyTarget } from "../../utils/email-reply-target";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
+import type { CopilotDraftInsertion } from "@/services/knowledge-copilot.service";
 
 interface ChatStreamProps {
   onStatusChanged: (id: string, status: string) => void;
@@ -57,6 +58,8 @@ interface ChatStreamProps {
   emailReplyTarget?: EmailReplyTarget | null;
   onReplyEmailMessage?: (message: Message) => void;
   onCancelEmailReply?: () => void;
+  copilotEmailDraft?: CopilotDraftInsertion;
+  onConsumeCopilotDraft?: (id: string) => void;
   /** Handler có sẵn của inbox, dùng để chạy action "assign" / "chuyển team inbox" của macro. */
   onAssignAgent?: (agentId: string | null, options?: { silent?: boolean }) => Promise<boolean> | boolean | void;
   onChangeTeamInbox?: (inboxId: string) => Promise<boolean> | boolean | void;
@@ -190,6 +193,8 @@ export function ChatStream({
   emailReplyTarget,
   onReplyEmailMessage,
   onCancelEmailReply,
+  copilotEmailDraft,
+  onConsumeCopilotDraft,
   onAssignAgent,
   onChangeTeamInbox,
   isDetailsOpen = true,
@@ -353,6 +358,7 @@ export function ChatStream({
         />
       ) : (
         <ConversationComposerRouter
+          key={JSON.stringify([tenantId, currentUserId, selectedConvId])}
           isEmail={isEmailConversation}
           conversationId={selectedConvId}
           customerEmail={
@@ -369,6 +375,8 @@ export function ChatStream({
           }
           emailReplyTarget={emailReplyTarget}
           onCancelEmailReply={onCancelEmailReply}
+          copilotDraft={copilotEmailDraft}
+          onConsumeCopilotDraft={onConsumeCopilotDraft}
           onEmailSent={onEmailSent}
           macro={macroProps}
         >

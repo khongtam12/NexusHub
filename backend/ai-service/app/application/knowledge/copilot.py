@@ -16,6 +16,7 @@ from app.domain.pipeline import guardrail_mid
 from app.domain.evaluation.models import VerifierVerdict
 from app.domain.channels import KnowledgeAudience
 from app.domain.analytics import CitationRecord
+from app.domain.context import ConversationMessage
 from app.infrastructure.persistence import analytics_store
 from app.domain.pipeline.contracts import (
     DraftGenerationInput,
@@ -39,29 +40,38 @@ class CopilotCitation(BaseModel):
     document_id: UUID
 
 
+class CopilotMediaItem(BaseModel):
+    asset_id: str
+    url: str
+    content_type: str
+    label: str | None = None
+    page_number: int | None = None
+
+
 class CopilotSuggestion(BaseModel):
     confident: bool
     suggestion: str | None = None
     citations: list[CopilotCitation] = Field(default_factory=list)
+    media: list[CopilotMediaItem] = Field(default_factory=list)
 
 
 def _unconfident() -> CopilotSuggestion:
     return CopilotSuggestion(confident=False)
 
 
-async def suggest(query: str, tenant_id: UUID) -> CopilotSuggestion:
+async def suggest(
+    query: str, tenant_id: UUID, *, customer_draft: bool = False,
+    recent_messages: list[ConversationMessage] | None = None,
+) -> CopilotSuggestion:
     retrieval_output = await retrieval.run(
         RetrievalInput(
             query=query,
             tenant_id=tenant_id,
-            visibility_allowed=KnowledgeScope.STAFF_COPILOT.visibility,
+            visibility_allowed=(KnowledgeScope.CUSTOMER_FIN if customer_draft else KnowledgeScope.STAFF_COPILOT).visibility,
             owner_id=None,
             now_ts=datetime.now(timezone.utc).isoformat(),
             max_reformulate=0,
-
-
-
-            audience=KnowledgeAudience.COPILOT,
+            audience=KnowledgeAudience.FIN if customer_draft else KnowledgeAudience.COPILOT,
         )
     )
     if not retrieval_output.chunks:
@@ -93,6 +103,7 @@ async def suggest(query: str, tenant_id: UUID) -> CopilotSuggestion:
         query=query,
         safe_chunks=safe_chunks,
         bot_persona=None,
+        recent_messages=recent_messages or [],
         knowledge_generation_id=retrieval_output.knowledge_generation_id,
     ))
     if not gen_output.draft_sentences:
@@ -156,8 +167,32 @@ async def suggest(query: str, tenant_id: UUID) -> CopilotSuggestion:
         for cid in s.cited_chunk_ids
         if cid in chunks_by_id
     ]
-    await _record_citations(query, tenant_id, supported, chunks_by_id)
-    return CopilotSuggestion(confident=True, suggestion=text, citations=citations)
+    cited_chunk_ids = {c.chunk_id for c in citations}
+    seen_assets: set[str] = set()
+    media: list[CopilotMediaItem] = []
+    for chunk in retrieval_output.chunks:
+        if chunk.chunk_id not in cited_chunk_ids:
+            continue
+        for ref in chunk.media_references:
+            if not ref.asset_id or not ref.url or ref.asset_id in seen_assets:
+                continue
+            seen_assets.add(ref.asset_id)
+            media.append(
+                CopilotMediaItem(
+                    asset_id=ref.asset_id,
+                    url=ref.url,
+                    content_type=ref.content_type,
+                    label=ref.label,
+                    page_number=ref.page_number,
+                )
+            )
+            if len(media) >= 6:
+                break
+        if len(media) >= 6:
+            break
+    if not customer_draft:
+        await _record_citations(query, tenant_id, supported, chunks_by_id)
+    return CopilotSuggestion(confident=True, suggestion=text, citations=citations, media=media)
 
 
 async def _record_citations(query: str, tenant_id: UUID, supported, chunks_by_id) -> None:

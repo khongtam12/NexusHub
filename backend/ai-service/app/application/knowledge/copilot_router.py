@@ -41,7 +41,27 @@ class Intent(str, Enum):
     INFO = "knowledge"
     DETAILS = "get_current_conversation_ticket_details"
     MINE = "list_my_assigned_tickets"
+    SUMMARIZE = "summarize_conversation"
+    MISSING_INFO = "missing_info_check"
+    DRAFT_REPLY = "draft_reply"
     UNSUPPORTED = "unsupported"
+
+
+CONVERSATION_INTENTS = {
+    Intent.SUMMARIZE: (
+        "Summarize the currently open conversation for staff: customer request, known facts and suggested next step. "
+        "Examples: 'Khách này đang cần gì?', 'Tóm tắt đoạn chat giúp tôi'."
+    ),
+    Intent.MISSING_INFO: (
+        "Identify information needed to resolve the current customer's request, not a general policy question. "
+        "Examples: 'Còn thiếu gì để xử lý yêu cầu này?', 'Tôi cần hỏi thêm khách thông tin gì?'."
+    ),
+    Intent.DRAFT_REPLY: (
+        "Write a draft reply for the current customer to be reviewed by staff. Never send a message. "
+        "Examples: 'Soạn giúp tôi câu trả lời cho khách', 'Viết nháp phản hồi khách này'. "
+        "An explicit request to send or publish is an unsupported write, not a draft."
+    ),
+}
 
 
 def _match_obvious_my_assigned_tickets(query: str) -> Intent | None:
@@ -64,10 +84,17 @@ async def choose(query: str) -> Intent | str:
         logger.info("copilot_router outcome=%s source=fast_path latency_ms=%.1f", fast_intent.value, (perf_counter() - start) * 1000)
         return fast_intent
 
-    allowed = set(copilot_tool_registry.allowed_intents(audience=ToolAudience.COPILOT))
     schema = copilot_tool_registry.build_router_schema(audience=ToolAudience.COPILOT)
+    options = schema["properties"]["intent"]["enum"]
+    options.extend(intent.value for intent in CONVERSATION_INTENTS)
+    allowed = set(options)
+    context_instructions = "\n".join(f"- {intent.value}: {description}" for intent, description in CONVERSATION_INTENTS.items())
     prompt = json.dumps({
-        "instruction": copilot_tool_registry.build_router_instruction(audience=ToolAudience.COPILOT),
+        "instruction": copilot_tool_registry.build_router_instruction(audience=ToolAudience.COPILOT)
+        + "\nThese read-only intents are also supported, but only for the currently open conversation:\n"
+        + context_instructions
+        + "\nIf a question is ambiguous, targets another conversation or combines a read with a write, choose unsupported. "
+        "A general question about policy remains knowledge unless the agent asks to draft a reply for the current customer.",
         "question": redact_pii(query)[0],
     }, ensure_ascii=False)
     outcome = "error"

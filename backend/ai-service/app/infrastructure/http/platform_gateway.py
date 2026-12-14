@@ -87,6 +87,23 @@ async def list_recent_messages(conversation_id: str, limit: int = 30) -> list[di
     return (body.get("data") or {}).get("data") or []
 
 
+async def get_copilot_conversation_context(tenant_id: str, user_id: str, conversation_id: str) -> httpx.Response:
+    return await client.get(
+        f"{settings.conversation_service_base_url}/internal/copilot/conversations/{quote(conversation_id, safe='')}/context",
+        headers={"X-Tenant-Id": tenant_id, "X-User-Id": user_id},
+        timeout=_TIMEOUT,
+    )
+
+
+async def list_copilot_recent_messages(tenant_id: str, user_id: str, conversation_id: str) -> httpx.Response:
+    return await client.get(
+        f"{settings.message_service_base_url}{MESSAGES_BY_CONVERSATION.format(conversation_id=quote(conversation_id, safe=''))}",
+        headers={"X-Tenant-Id": tenant_id, "X-User-Id": user_id},
+        params={"limit": 30},
+        timeout=_TIMEOUT,
+    )
+
+
 async def list_messages_page(
     conversation_id: str, limit: int, before_id: str | None = None
 ) -> tuple[list[dict], bool]:

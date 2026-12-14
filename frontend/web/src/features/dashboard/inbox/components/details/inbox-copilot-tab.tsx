@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import ReactMarkdown from "react-markdown";
 import {
   RobotOutlined,
@@ -12,7 +12,7 @@ import {
   FileTextOutlined,
   QuestionCircleOutlined,
 } from "@ant-design/icons";
-import { knowledgeCopilotService, type CopilotCitation } from "@/services/knowledge-copilot.service";
+import { knowledgeCopilotService, type CopilotCitation, type CopilotSuggestion } from "@/services/knowledge-copilot.service";
 import { toast } from "@/components/ui/toast";
 import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
 import { useKnowledgeQuotaStatus } from "@/hooks/use-knowledge-quota-status";
@@ -25,16 +25,15 @@ interface CopilotMessage {
   confident?: boolean;
   staffRead?: boolean;
   citations?: CopilotCitation[];
+  media?: KnowledgeMediaItem[];
+  tool?: CopilotSuggestion["tool"];
+  toolData?: CopilotSuggestion["tool_data"];
+  sources?: CopilotSuggestion["conversation_sources"];
+  unavailableSources?: string[];
   timestamp: Date;
 }
 
-const QUICK_PROMPTS = [
-  "What is this ticket's priority and who is assigned?",
-  "Which open tickets are assigned to me?",
-  "How to handle a customer refund request?",
-  "What is our warranty and return policy?",
-  "Draft a polite apology for a service delay",
-];
+const SOURCE_NAMES: Record<string, string> = { crm: "CRM", ticket: "Phiếu hỗ trợ", knowledge: "Tài liệu công khai" };
 
 function parseKnowledgeMedia(text: string): { cleanText: string; media: KnowledgeMediaItem[] } {
   if (!text) return { cleanText: "", media: [] };
@@ -88,13 +87,38 @@ function CopilotMessageBubble({
   timezone,
   copiedId,
   onCopy,
+  onInsertDraft,
+  onSelectMessage,
+  onOpenConversation,
 }: {
   msg: CopilotMessage;
   timezone: string;
   copiedId: string | null;
   onCopy: (text: string, id: string) => void;
+  onInsertDraft?: (text: string) => void;
+  onSelectMessage?: (id: string) => void;
+  onOpenConversation?: (conversationId: string, channelType?: string) => void;
 }) {
-  const { cleanText, media } = useMemo(() => parseKnowledgeMedia(msg.text), [msg.text]);
+  const isDraft = msg.tool === "draft_reply";
+  const { cleanText, media: parsedMedia } = useMemo(() => (msg.staffRead && !isDraft) ? { cleanText: msg.text, media: [] } : parseKnowledgeMedia(msg.text), [msg.text, msg.staffRead, isDraft]);
+  const media = useMemo(() => {
+    const combined: KnowledgeMediaItem[] = [];
+    const seen = new Set<string>();
+    for (const item of [...(msg.media || []), ...parsedMedia]) {
+      const key = item.assetId || item.url;
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      combined.push(item);
+    }
+    return combined;
+  }, [msg.media, parsedMedia]);
+  const ticketLinks = useMemo(() => {
+    if (msg.tool !== "list_my_assigned_tickets" || !Array.isArray(msg.toolData?.items)) return [];
+    return (msg.toolData.items as Array<Record<string, unknown>>).filter(
+      (item): item is { number: number | string; conversationId: string; channelType?: string } =>
+        typeof item?.conversationId === "string" && item.conversationId.length > 0 && item?.number !== undefined,
+    );
+  }, [msg.tool, msg.toolData]);
 
   return (
     <div className={`flex flex-col ${msg.sender === "agent" ? "items-end" : "items-start"} space-y-1`}>
@@ -120,7 +144,7 @@ function CopilotMessageBubble({
         }`}
       >
         {msg.staffRead ? (
-          <p className="text-xs whitespace-pre-wrap break-words">{msg.text}</p>
+          <p className="text-xs whitespace-pre-wrap break-words">{cleanText || msg.text}</p>
         ) : msg.sender === "copilot" ? (
           <div className="text-xs leading-relaxed break-words font-normal">
             <ReactMarkdown
@@ -153,20 +177,20 @@ function CopilotMessageBubble({
             >
               {cleanText || msg.text}
             </ReactMarkdown>
-
-            {/* Reusing KnowledgeMediaGallery from customer chat */}
-            {media.length > 0 && (
-              <div className="mt-2.5 pt-2 border-t border-white/[0.08]">
-                <KnowledgeMediaGallery
-                  media={media}
-                  sentAt={msg.timestamp.toISOString()}
-                  maxItems={6}
-                />
-              </div>
-            )}
           </div>
         ) : (
           <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+        )}
+
+        {/* Reusing KnowledgeMediaGallery from customer chat */}
+        {msg.sender === "copilot" && media.length > 0 && (
+          <div className="mt-2.5 pt-2 border-t border-white/[0.08]">
+            <KnowledgeMediaGallery
+              media={media}
+              sentAt={msg.timestamp.toISOString()}
+              maxItems={6}
+            />
+          </div>
         )}
 
         {/* Citations if available */}
@@ -187,9 +211,41 @@ function CopilotMessageBubble({
           </div>
         )}
 
-        {/* Copilot Action buttons */}
-        {msg.sender === "copilot" && !msg.staffRead && msg.confident !== false && (
-          <div className="mt-2 pt-1.5 border-t border-white/[0.06] flex items-center justify-end">
+        {ticketLinks.length > 0 && onOpenConversation && (
+          <div className="mt-2 flex flex-wrap gap-1.5 border-t border-white/10 pt-2">
+            {ticketLinks.map((item) => (
+              <button
+                type="button"
+                key={`${item.number}:${item.conversationId}`}
+                onClick={() => onOpenConversation(item.conversationId, typeof item.channelType === "string" ? item.channelType : undefined)}
+                className="inline-flex items-center gap-1 rounded border border-sky-500/30 bg-sky-500/10 px-2 py-1 text-[10px] text-sky-200 hover:bg-sky-500/20 transition cursor-pointer"
+              >
+                <span>Mở hội thoại #{String(item.number)}</span>
+                <span>→</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {msg.sources?.length ? (
+          <div className="mt-2 flex flex-wrap gap-1 border-t border-white/10 pt-2 text-[10px] text-slate-400">
+            <span>Nguồn:</span>
+            {msg.sources.map((source) => source.kind === "message" && onSelectMessage ? (
+              <button type="button" key={`${source.kind}:${source.id}`} onClick={() => onSelectMessage(source.id)}
+                className="px-1 text-sky-300 underline underline-offset-2">{source.label}</button>
+            ) : <span key={`${source.kind}:${source.id}`} className="px-1">{source.label}</span>)}
+          </div>
+        ) : null}
+        {msg.unavailableSources?.length ? (
+          <p className="mt-2 text-[10px] leading-relaxed text-amber-200">Không sử dụng được: {msg.unavailableSources.map((source) => SOURCE_NAMES[source] || source).join(", ")}.</p>
+        ) : null}
+        {msg.sender === "copilot" && (!msg.staffRead || isDraft) && msg.confident !== false && (
+          <div className="mt-2 flex flex-wrap items-center justify-end gap-2 border-t border-white/[0.06] pt-1.5">
+            {isDraft && onInsertDraft && (
+              <button type="button" onClick={() => onInsertDraft(cleanText || msg.text)}
+                className="rounded border border-sky-500/30 px-2 py-1 text-[10px] text-sky-200 hover:bg-sky-500/15">
+                Chèn vào ô soạn
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onCopy(cleanText || msg.text, msg.id)}
@@ -215,8 +271,11 @@ function CopilotMessageBubble({
   );
 }
 
-export function InboxCopilotTab({ conversationId, assigneeName }: {
+export function InboxCopilotTab({ conversationId, assigneeName, onInsertDraft, onSelectMessage, onOpenConversation }: {
   conversationId?: string; assigneeName: (id: string) => string | undefined;
+  onInsertDraft?: (text: string) => void;
+  onSelectMessage?: (id: string) => void;
+  onOpenConversation?: (conversationId: string, channelType?: string) => void;
 }) {
   const timezone = useWorkspaceTimezone();
   const { isOverQuota: knowledgeOverQuota } = useKnowledgeQuotaStatus();
@@ -225,6 +284,12 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const pendingRef = useRef<AbortController | null>(null);
+
+  useLayoutEffect(() => () => {
+    pendingRef.current?.abort();
+    pendingRef.current = null;
+  }, [conversationId]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -234,9 +299,12 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
     scrollToBottom();
   }, [messages, isLoading]);
 
-  const handleSend = async (questionText?: string) => {
-    const textToSend = (questionText || query).trim();
-    if (!textToSend || isLoading || knowledgeOverQuota) return;
+  const handleSend = async () => {
+    const textToSend = query.trim();
+    if (!textToSend || pendingRef.current || knowledgeOverQuota) return;
+    const request = new AbortController();
+    pendingRef.current = request;
+    const stillCurrent = () => pendingRef.current === request && !request.signal.aborted;
 
     const agentMessageId = `agent-${Date.now()}`;
     const newAgentMessage: CopilotMessage = {
@@ -251,7 +319,8 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
     setIsLoading(true);
 
     try {
-      const response = await knowledgeCopilotService.suggest(textToSend, conversationId, assigneeName);
+      const response = await knowledgeCopilotService.suggest(textToSend, conversationId, assigneeName, { signal: request.signal });
+      if (!stillCurrent()) return;
       const copilotMessageId = `copilot-${Date.now()}`;
 
       if (response && response.suggestion) {
@@ -263,7 +332,18 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
             text: response.suggestion || "",
             confident: response.confident,
             staffRead: Boolean(response.tool),
+            tool: response.tool,
+            toolData: response.tool_data,
+            sources: response.conversation_sources,
+            unavailableSources: response.unavailable_sources,
             citations: response.citations || [],
+            media: (response.media || []).map((item) => ({
+              assetId: item.asset_id,
+              url: item.url,
+              contentType: item.content_type,
+              label: item.label || undefined,
+              pageNumber: item.page_number,
+            })),
             timestamp: new Date(),
           },
         ]);
@@ -281,22 +361,27 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
           },
         ]);
       }
-    } catch (err: any) {
-      console.error("Copilot suggestion failed:", err);
-      toast.error("Failed to connect to AI Copilot service");
+    } catch (err: unknown) {
+      if (!stillCurrent()) return;
+      const status = (err as { response?: { status?: number } })?.response?.status;
       setMessages((prev) => [
         ...prev,
         {
           id: `copilot-error-${Date.now()}`,
           sender: "copilot",
-          text: "Sorry, I encountered an issue connecting to the knowledge AI engine. Please verify the AI service status and try again.",
+          text: status === 403 || status === 404
+            ? "Bạn không có quyền xem hội thoại này hoặc hội thoại không còn khả dụng."
+            : "Copilot chưa thể đọc ngữ cảnh lúc này. Hãy thử lại.",
           confident: false,
           citations: [],
           timestamp: new Date(),
         },
       ]);
     } finally {
-      setIsLoading(false);
+      if (stillCurrent()) {
+        pendingRef.current = null;
+        setIsLoading(false);
+      }
     }
   };
 
@@ -310,6 +395,9 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
   };
 
   const handleClearHistory = () => {
+    pendingRef.current?.abort();
+    pendingRef.current = null;
+    setIsLoading(false);
     setMessages([]);
   };
 
@@ -338,7 +426,7 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
             )}
           </div>
           <p className="text-slate-400 text-[10.5px] leading-relaxed">
-            Connected to workspace Knowledge Base (Public & Internal). Ask questions or request draft reply suggestions.
+            Đọc hội thoại đang mở. Bạn xem lại bản nháp và tự quyết định khi nào gửi.
           </p>
         </div>
       </div>
@@ -351,27 +439,12 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
               <QuestionCircleOutlined className="text-lg" />
             </div>
             <div className="space-y-1 max-w-[220px]">
-              <p className="font-medium text-slate-300 text-xs">How can Copilot assist you?</p>
+              <p className="font-medium text-slate-300 text-xs">Bạn muốn Copilot giúp gì?</p>
               <p className="text-[10.5px] text-slate-500">
-                Get answers from verified documentation or generate tailored responses for this customer.
+                Hãy đặt câu hỏi như khi nhờ một đồng nghiệp, ví dụ: “Khách này đang cần gì?”
               </p>
             </div>
 
-            {/* Quick Starters */}
-            <div className="w-full pt-2 space-y-1.5 text-left">
-              <div className="text-[10px] uppercase font-semibold text-slate-500 tracking-wider">Suggested queries</div>
-              {QUICK_PROMPTS.map((prompt, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  disabled={knowledgeOverQuota}
-                  onClick={() => handleSend(prompt)}
-                  className="w-full text-left p-2 rounded-lg bg-white/[0.03] hover:bg-white/[0.07] border border-white/5 transition text-[11px] text-slate-300 hover:text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  💡 {prompt}
-                </button>
-              ))}
-            </div>
           </div>
         ) : (
           messages.map((msg) => (
@@ -381,6 +454,9 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
               timezone={timezone}
               copiedId={copiedId}
               onCopy={handleCopy}
+              onInsertDraft={onInsertDraft}
+              onSelectMessage={onSelectMessage}
+              onOpenConversation={onOpenConversation}
             />
           ))
         )}
@@ -388,7 +464,7 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
         {isLoading && (
           <div className="flex items-center gap-2 p-2.5 rounded-xl bg-[#181924] border border-white/10 text-slate-400 text-xs w-fit">
             <LoadingOutlined className="text-sky-400" />
-            <span className="animate-pulse">Copilot is retrieving verified knowledge...</span>
+            <span className="animate-pulse">Copilot đang xử lý yêu cầu…</span>
           </div>
         )}
 
@@ -411,12 +487,13 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
         >
           <input
             type="text"
+            aria-label="Hỏi Copilot"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
               knowledgeOverQuota
                 ? "Copilot paused — free up knowledge storage..."
-                : "Ask Copilot from knowledge base..."
+                : "Nhập câu hỏi cho Copilot…"
             }
             disabled={isLoading || knowledgeOverQuota}
             className="w-full rounded-lg bg-white/[0.04] border border-white/10 px-3 py-2 pr-9 text-xs text-slate-100 placeholder-slate-500 outline-none focus:border-sky-500/50 transition disabled:opacity-50 disabled:cursor-not-allowed"

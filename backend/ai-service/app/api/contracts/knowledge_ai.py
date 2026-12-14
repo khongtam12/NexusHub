@@ -20,12 +20,29 @@ class CopilotCitationResponse(BaseModel):
     document_id: UUID
 
 
+class CopilotMediaResponse(BaseModel):
+    asset_id: str
+    url: str
+    content_type: str
+    label: str | None = None
+    page_number: int | None = None
+
+
+class CopilotConversationSource(BaseModel):
+    kind: Literal["message", "ticket", "crm"]
+    id: str
+    label: str
+
+
 class CopilotSuggestResponse(BaseModel):
     tool: str | None = None
     confident: bool
     suggestion: str | None = None
     citations: list[CopilotCitationResponse] = Field(default_factory=list)
+    media: list[CopilotMediaResponse] = Field(default_factory=list)
     tool_data: dict[str, Any] | None = None
+    unavailable_sources: list[str] = Field(default_factory=list)
+    conversation_sources: list[CopilotConversationSource] = Field(default_factory=list)
 
 
 class RetrievalDebugRequest(BaseModel):
