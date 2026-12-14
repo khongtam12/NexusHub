@@ -19,7 +19,13 @@ public class CopilotTicketController {
     public record Details(long number, String status, String priority, String assigneeId) {
     }
 
-    public record AssignedTicket(long number, String title, String status, String priority) {
+    public record AssignedTicket(
+            long number,
+            String title,
+            String status,
+            String priority,
+            String conversationId,
+            String channelType) {
     }
 
     public record AssignedTickets(long totalCount, List<AssignedTicket> items) {

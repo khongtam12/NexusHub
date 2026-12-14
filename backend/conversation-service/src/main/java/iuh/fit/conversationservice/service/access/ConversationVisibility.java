@@ -74,6 +74,11 @@ public class ConversationVisibility {
         requireVisible(viewer(tenant, user), id);
     }
 
+    public Conversation requireVisibleConversation(Viewer viewer, String id) {
+        return conversations.findOne(viewer.visible().and((c, q, cb) -> cb.equal(c.get("id"), id)))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
     /**
      * Member allowed to reply in a conversation, used by message-service before it issues a private upload
      * grant. Every channel qualifies (plan D3): channel-service decides at delivery time whether a channel
