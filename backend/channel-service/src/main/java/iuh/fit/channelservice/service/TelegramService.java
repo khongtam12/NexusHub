@@ -188,7 +188,7 @@ public class TelegramService {
             if (firstPlatformRef == null && sent != null) {
                 firstPlatformRef = TelegramInboundAdapter.platformRef(chatId, sent.getMessageId());
             }
-            if (onPartSent != null && parts.size() > 1) {
+            if (onPartSent != null) {
                 onPartSent.accept(i + 1);
             }
         }
@@ -210,10 +210,14 @@ public class TelegramService {
             }
             // Private v2 files are read by key through storage-service; legacy files keep their URL.
             MediaContent content = mediaStorage.fetchAttachment(channel.getTenantId(), attachment);
-            String mimeType = normalizedMimeType(attachment.getMimeType(), content.contentType());
-            String fileName = attachment.getFileName() != null && !attachment.getFileName().isBlank()
-                    ? attachment.getFileName() : "file";
+            String mimeType = attachment.getKnowledgeMediaRef() != null
+                    ? ChannelMediaStorage.resolveContentType(content.contentType(), attachment.getMimeType())
+                    : normalizedMimeType(attachment.getMimeType(), content.contentType());
+            String fileName = ChannelMediaStorage.outboundFileName(attachment, mimeType);
             TelegramMessage sent = sendAttachment(botToken, chatId, content.bytes(), fileName, mimeType);
+            if (sent == null && attachment.getKnowledgeMediaRef() != null) {
+                throw new TelegramApiException("Telegram did not confirm the Knowledge upload", (Integer) null);
+            }
             if (firstPlatformRef == null && sent != null) {
                 firstPlatformRef = TelegramInboundAdapter.platformRef(chatId, sent.getMessageId());
             }

@@ -60,6 +60,7 @@ public class BrandService {
     @Transactional
     public BrandResponse updateBrand(String tenantId, String userId, String brandId, BrandRequest request) {
         requireEditor(tenantId, userId);
+        requireActiveSubscription(tenantId, "BRAND_UPDATE");
         Brand brand = requireBrand(tenantId, brandId);
         String name = normalizeName(request);
         if (brandRepository.existsByTenant_IdAndNameIgnoreCaseAndIdNot(tenantId, name, brandId)) {
@@ -73,6 +74,7 @@ public class BrandService {
     @Transactional
     public BrandResponse setDefaultBrand(String tenantId, String userId, String brandId) {
         requireEditor(tenantId, userId);
+        requireActiveSubscription(tenantId, "BRAND_SET_DEFAULT");
         Brand brand = requireBrand(tenantId, brandId);
         if (brand.getArchivedAt() != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "An archived brand cannot be the default");
@@ -85,6 +87,7 @@ public class BrandService {
     @Transactional
     public BrandResponse archiveBrand(String tenantId, String userId, String brandId) {
         requireEditor(tenantId, userId);
+        requireCleanupOrActiveAccess(tenantId);
         Brand brand = requireBrand(tenantId, brandId);
         if (brand.isDefaultBrand()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The default brand cannot be archived");
@@ -128,6 +131,23 @@ public class BrandService {
         workspaceAccessGuard.requireSettingsPermission(tenantId, userId, "settings:general");
     }
 
+    private void requireActiveSubscription(String tenantId, String actionKey) {
+        requireGuard().requireActiveSubscription(tenantId, actionKey);
+    }
+
+    private void requireCleanupOrActiveAccess(String tenantId) {
+        requireGuard().requireCleanupOrActiveAccess(tenantId);
+    }
+
+    private PlanEntitlementGuard requireGuard() {
+        PlanEntitlementGuard guard = planEntitlementGuardProvider.getIfAvailable();
+        if (guard == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "PLAN_ENTITLEMENT_UNAVAILABLE: Subscription enforcement is unavailable");
+        }
+        return guard;
+    }
+
     private String normalizeName(BrandRequest request) {
         String name = request.name() != null ? request.name().trim() : "";
         if (name.isEmpty() || name.length() > MAX_NAME_LENGTH) {
@@ -150,11 +170,7 @@ public class BrandService {
 
     private void requireBrandCapacity(String tenantId) {
         long activeBrands = brandRepository.countByTenant_IdAndArchivedAtIsNull(tenantId);
-        PlanEntitlementGuard guard = planEntitlementGuardProvider.getIfAvailable();
-        if (guard == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "PLAN_ENTITLEMENT_UNAVAILABLE: Subscription enforcement is unavailable");
-        }
+        PlanEntitlementGuard guard = requireGuard();
         // The quota controls the absolute number of brands. MULTIBRAND is a
         // separate capability: a plan can have one default brand without
         // allowing the workspace to create another one.

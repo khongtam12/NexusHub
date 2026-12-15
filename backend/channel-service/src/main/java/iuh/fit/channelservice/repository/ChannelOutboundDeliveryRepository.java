@@ -21,8 +21,9 @@ public interface ChannelOutboundDeliveryRepository extends JpaRepository<Channel
     @Transactional
     @Query(value = """
             INSERT INTO channel_outbound_deliveries
-                (message_id, conversation_id, status, attempts, created_at, claimed_at, sent_parts)
-            VALUES (:messageId, :conversationId, 'PENDING', 1, now(), now(), 0)
+                (message_id, conversation_id, status, attempts, created_at, claimed_at, sent_parts,
+                 sent_text_parts, sent_attachment_parts)
+            VALUES (:messageId, :conversationId, 'PENDING', 1, now(), now(), 0, 0, 0)
             ON CONFLICT (message_id) DO UPDATE
             SET status = 'PENDING',
                 attempts = channel_outbound_deliveries.attempts + 1,
@@ -41,6 +42,24 @@ public interface ChannelOutboundDeliveryRepository extends JpaRepository<Channel
     @Query(value = "UPDATE channel_outbound_deliveries SET sent_parts = :sentParts WHERE message_id = :messageId",
             nativeQuery = true)
     int updateSentParts(@Param("messageId") String messageId, @Param("sentParts") int sentParts);
+
+    @Modifying
+    @Transactional
+    @Query("""
+            UPDATE ChannelOutboundDelivery d SET d.sentTextParts =
+                CASE WHEN d.sentTextParts < :parts THEN :parts ELSE d.sentTextParts END
+            WHERE d.messageId = :messageId AND d.sentTextParts IS NOT NULL
+            """)
+    int updateSentTextParts(@Param("messageId") String messageId, @Param("parts") int parts);
+
+    @Modifying
+    @Transactional
+    @Query("""
+            UPDATE ChannelOutboundDelivery d SET d.sentAttachmentParts =
+                CASE WHEN d.sentAttachmentParts < :parts THEN :parts ELSE d.sentAttachmentParts END
+            WHERE d.messageId = :messageId AND d.sentAttachmentParts IS NOT NULL
+            """)
+    int updateSentAttachmentParts(@Param("messageId") String messageId, @Param("parts") int parts);
 
     @Modifying
     @Transactional

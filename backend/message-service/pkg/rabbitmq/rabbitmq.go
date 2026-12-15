@@ -1,12 +1,15 @@
 package rabbitmq
 
 import (
+	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/url"
 	"os"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -43,7 +46,7 @@ func Connect() {
 	var conn *amqp.Connection
 	var err error
 	for attempt := 1; attempt <= attempts; attempt++ {
-		conn, err = amqp.Dial(url)
+		conn, err = Dial(url)
 		if err == nil {
 			break
 		}
@@ -67,7 +70,7 @@ func Connect() {
 		Channel: ch,
 	}
 
-	log.Printf("[RabbitMQ] Connected to %s", redactURL(url))
+	log.Print("[RabbitMQ] Connected to broker")
 }
 
 // OpenChannel mở một AMQP channel riêng cho từng consumer và tự động dial lại
@@ -88,7 +91,7 @@ func OpenChannel() (*amqp.Channel, error) {
 				url = "amqp://guest:guest@localhost:5672/"
 			}
 		}
-		conn, err := amqp.Dial(url)
+		conn, err := Dial(url)
 		if err != nil {
 			return nil, fmt.Errorf("dial rabbitmq: %w", err)
 		}
@@ -96,7 +99,7 @@ func OpenChannel() (*amqp.Channel, error) {
 		if sharedCh, err := conn.Channel(); err == nil {
 			Client.Channel = sharedCh
 		}
-		log.Printf("[RabbitMQ] Reconnected to %s", redactURL(url))
+		log.Print("[RabbitMQ] Reconnected to broker")
 	}
 
 	ch, err := Client.Conn.Channel()
@@ -106,12 +109,38 @@ func OpenChannel() (*amqp.Channel, error) {
 	return ch, nil
 }
 
-func redactURL(raw string) string {
-	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Host == "" {
-		return "<redacted>"
+// Dial keeps raw driver errors out of callers' logs. URI parsing errors can
+// contain the full URI, and broker error descriptions can contain user data.
+func Dial(uri string) (*amqp.Connection, error) {
+	conn, err := amqp.Dial(uri)
+	if err != nil {
+		return nil, safeDialError(err)
 	}
-	return parsed.Redacted()
+	return conn, nil
+}
+
+func safeDialError(err error) error {
+	var uriErr *url.Error
+	var brokerErr *amqp.Error
+	var dnsErr *net.DNSError
+	var networkErr net.Error
+	switch {
+	case errors.As(err, &uriErr):
+		return errors.New("invalid RabbitMQ connection URI")
+	case errors.As(err, &brokerErr):
+		if brokerErr.Code == amqp.AccessRefused {
+			return fmt.Errorf("RabbitMQ authentication or access refused (AMQP %d)", brokerErr.Code)
+		}
+		return fmt.Errorf("RabbitMQ handshake failed (AMQP %d)", brokerErr.Code)
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return errors.New("RabbitMQ connection refused")
+	case errors.As(err, &dnsErr):
+		return errors.New("RabbitMQ DNS lookup failed")
+	case errors.As(err, &networkErr) && networkErr.Timeout():
+		return errors.New("RabbitMQ connection timed out")
+	default:
+		return errors.New("RabbitMQ connection failed; check broker availability, TLS and connection configuration")
+	}
 }
 
 func envInt(key string, fallback int) int {

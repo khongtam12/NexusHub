@@ -12,6 +12,7 @@ import { useEditorMacroSlash } from "@/features/dashboard/macros/hooks/use-edito
 import { useComposerMacroSession } from "@/features/dashboard/macros/hooks/use-composer-macro-session";
 import { MacroActionChips } from "@/features/dashboard/macros/components/macro-action-chips";
 import type { ComposerMacroProps } from "@/features/dashboard/macros/types";
+import type { CopilotDraftInsertion } from "@/services/knowledge-copilot.service";
 
 
 type EmailComposerProps = {
@@ -26,6 +27,8 @@ type EmailComposerProps = {
     onSent?: () => void;
     /** Macro dùng được trong conversation (gõ "/" để chèn). */
     macro?: ComposerMacroProps;
+    copilotDraft?: CopilotDraftInsertion;
+    onConsumeCopilotDraft?: (id: string) => void;
 };
 
 
@@ -111,6 +114,8 @@ export function EmailComposer({
     onCancelReply,
     onSent,
     macro,
+    copilotDraft,
+    onConsumeCopilotDraft,
 }: EmailComposerProps) {
     const macroSession = useComposerMacroSession(macro);
     const macroSlash = useEditorMacroSlash(macro, macroSession.onMacroUsed);
@@ -137,8 +142,29 @@ export function EmailComposer({
     const [sending, setSending] = useState(false);
     // const [uploading, setUploading] = useState(false);
     const [editorResetKey, setEditorResetKey] = useState(0);
+    const [editorSeed, setEditorSeed] = useState("");
     const [isExpanded, setIsExpanded] = useState(false);
     const composerOpen = isExpanded || Boolean(replyTarget);
+    const consumedDraft = useRef<string | null>(null);
+
+    useEffect(() => {
+        if (!copilotDraft || consumedDraft.current === copilotDraft.id || sending) return;
+        consumedDraft.current = copilotDraft.id;
+        onConsumeCopilotDraft?.(copilotDraft.id);
+        if (getPlainTextFromHtml(htmlBody) || htmlBody.includes("<img")) {
+            toast.error("Ô soạn email đang có nội dung. Hãy sao chép để giữ bản nháp hiện tại.");
+            return;
+        }
+        const lines = copilotDraft.text.split(/\r?\n/).map((line) => {
+            const paragraph = document.createElement("p");
+            paragraph.textContent = line;
+            return paragraph.outerHTML;
+        }).join("");
+        setHtmlBody(lines);
+        setEditorSeed(lines);
+        setEditorResetKey((key) => key + 1);
+        setIsExpanded(true);
+    }, [copilotDraft, htmlBody, onConsumeCopilotDraft, sending]);
 
     useEffect(() => {
         setTo(extractEmailAddress(replyTarget?.from || customerEmail || ""));
@@ -223,6 +249,7 @@ export function EmailComposer({
             });
 
             setHtmlBody("");
+            setEditorSeed("");
             setSubject("");
             setCc("");
             setBcc("");
@@ -356,6 +383,7 @@ export function EmailComposer({
                         <EmailRichEditor
                             onChange={setHtmlBody}
                             onImageFile={addPendingImage}
+                            initialContent={editorSeed}
                             resetKey={editorResetKey}
                             placeholder="Write your email... (type / for macros, paste images with Ctrl+V)"
                             extraExtensions={macroSlash.extensions}

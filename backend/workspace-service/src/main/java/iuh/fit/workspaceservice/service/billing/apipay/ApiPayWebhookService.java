@@ -31,8 +31,8 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 @Slf4j
 public class ApiPayWebhookService {
-    private static final Pattern ORDER_NUMBER_PATTERN =
-            Pattern.compile("(?i)(?<![A-Z0-9])ORD-?(\\d{8})-?([A-Z0-9]{8,12})(?![A-Z0-9])");
+    private static final Pattern ORDER_NUMBER_PATTERN = Pattern
+            .compile("(?i)(?<![A-Z0-9])ORD-?(\\d{8})-?([A-Z0-9]{8,12})(?![A-Z0-9])");
 
     private final ObjectMapper objectMapper;
     private final BillingOrderRepository orderRepository;
@@ -59,7 +59,8 @@ public class ApiPayWebhookService {
         String eventId = transactionId == null ? "payload:" + payloadHash : transactionId;
 
         if (webhookEventRepository.findByProviderAndProviderEventId(PaymentProviderType.APIPAY, eventId)
-                .isPresent()) return;
+                .isPresent())
+            return;
 
         PaymentWebhookEvent event = PaymentWebhookEvent.builder()
                 .provider(PaymentProviderType.APIPAY)
@@ -137,7 +138,7 @@ public class ApiPayWebhookService {
         if (payment.getBankPublicId() == null
                 || (!event.isSandbox() && receivedBankPublicId == null)
                 || (receivedBankPublicId != null
-                    && !payment.getBankPublicId().equals(receivedBankPublicId))) {
+                        && !payment.getBankPublicId().equals(receivedBankPublicId))) {
             finish(event, PaymentWebhookStatus.REJECTED, "Receiving bank account does not match");
             return;
         }
@@ -187,16 +188,28 @@ public class ApiPayWebhookService {
 
     public void fulfill(BillingOrder order) {
         try {
-            subscriptionService.simulateCheckout(
+            SubscriptionService.FulfillmentOutcome outcome = subscriptionService.tryFulfillPaidOrderChange(
                     order.getTenant().getId(), order.getRequestedByUserId(),
                     new SubscriptionChangePreviewRequest(
                             order.getPlanCodeSnapshot(), order.getBillingCycle(),
                             order.isRenewEarly(), order.isApplyImmediately()));
-            order.setStatus(BillingOrderStatus.PAID);
-            order.setFulfilledAt(LocalDateTime.now(ZoneOffset.UTC));
-            order.setFulfillmentError(null);
-            order.setPublicErrorCode(null);
-            order.setInternalDiagnostic(null);
+            if (outcome == SubscriptionService.FulfillmentOutcome.DEFERRED_SUSPENDED) {
+                order.setStatus(BillingOrderStatus.PROCESSING);
+                order.setFulfilledAt(null);
+                order.setPublicErrorCode("SUBSCRIPTION_SUSPENDED");
+                order.setFulfillmentError(
+                        "Payment was received while workspace subscription is suspended. Plan will be applied once suspension is lifted.");
+                order.setInternalDiagnostic(null);
+                log.info(
+                        "APIpay payment recorded while subscription suspended; deferring fulfillment orderId={} tenantId={}",
+                        order.getId(), order.getTenant().getId());
+            } else {
+                order.setStatus(BillingOrderStatus.PAID);
+                order.setFulfilledAt(LocalDateTime.now(ZoneOffset.UTC));
+                order.setFulfillmentError(null);
+                order.setPublicErrorCode(null);
+                order.setInternalDiagnostic(null);
+            }
         } catch (RuntimeException exception) {
             order.setStatus(BillingOrderStatus.PROCESSING);
             order.setPublicErrorCode("SUBSCRIPTION_FULFILLMENT_FAILED");
@@ -211,7 +224,8 @@ public class ApiPayWebhookService {
     @Transactional
     public void retryFulfillment(String orderId) {
         BillingOrder order = orderRepository.findByIdForUpdate(orderId).orElse(null);
-        if (order == null || order.getStatus() != BillingOrderStatus.PROCESSING) return;
+        if (order == null || order.getStatus() != BillingOrderStatus.PROCESSING)
+            return;
         PaymentTransaction payment = transactionRepository
                 .findFirstByBillingOrderIdOrderByAttemptNumberDesc(orderId).orElse(null);
         if (payment == null || payment.getStatus() != PaymentTransactionStatus.SUCCEEDED) {
@@ -258,7 +272,8 @@ public class ApiPayWebhookService {
 
     private long parseAmount(String value) {
         try {
-            if (value == null || !value.matches("\\d+")) throw new NumberFormatException();
+            if (value == null || !value.matches("\\d+"))
+                throw new NumberFormatException();
             return Long.parseLong(value);
         } catch (NumberFormatException exception) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "APIPAY_WEBHOOK_INVALID_AMOUNT");
@@ -290,7 +305,8 @@ public class ApiPayWebhookService {
     }
 
     private String limit(String value) {
-        if (value == null) return null;
+        if (value == null)
+            return null;
         return value.length() <= 1000 ? value : value.substring(0, 1000);
     }
 

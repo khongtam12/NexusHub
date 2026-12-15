@@ -193,13 +193,13 @@ async def handoff(
             turn_id, tenant_id, TurnPatch(status=TurnStatus.CANCELLED, ended_at=now())
         )
         return
-    if deployment.customer_visible and current_mode == DeploymentMode.LIVE:
-        current = await platform_gateway.get_conversation(conversation_id, str(tenant_id))
-        current_status = (current.get("data") or {}).get("status")
-        if current_status in {"PENDING_AGENT", "AGENT_HANDLED"}:
+    live_handoff = deployment.customer_visible and current_mode == DeploymentMode.LIVE
+    if live_handoff:
+        # Only the request that acquires human ownership writes the handoff note/notice.
+        if not await platform_gateway.request_ai_handoff(conversation_id, str(tenant_id), reason):
             logger.info(
-                "duplicate handoff suppressed conversation_id=%s status=%s",
-                conversation_id, current_status,
+                "duplicate or superseded handoff suppressed conversation_id=%s",
+                conversation_id,
             )
             await conversation_state_store.update_turn(
                 turn_id, tenant_id,
@@ -233,11 +233,7 @@ async def handoff(
             ended_at=now(),
         ),
     )
-    if deployment.customer_visible and current_mode == DeploymentMode.LIVE:
-        # Change ownership first so another AI turn cannot race the public notice.
-        await platform_gateway.update_conversation_status(
-            conversation_id, {"toStatus": "PENDING_AGENT", "trigger": "LOW_AI_CONFIDENCE", "reason": reason}
-        )
+    if live_handoff:
         if settings.customer_message_enabled:
             localized_handoff_msg = await localize_system_message(
                 customer_text=turn_raw_text,

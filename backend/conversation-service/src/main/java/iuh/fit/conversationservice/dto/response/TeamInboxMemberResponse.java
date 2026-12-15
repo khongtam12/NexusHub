@@ -15,6 +15,7 @@ import lombok.Setter;
 public class TeamInboxMemberResponse {
     private String memberId;
     private String roleInInbox;
+    private Integer roundRobinPosition;
     @JsonProperty("isPrimary")
     private boolean isPrimary;
     private String name;

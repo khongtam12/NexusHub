@@ -6,6 +6,7 @@ import { EmailReplyTarget } from "../../utils/email-reply-target";
 import type { ComposerMacroProps } from "@/features/dashboard/macros/types";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
+import type { CopilotDraftInsertion } from "@/services/knowledge-copilot.service";
 
 type ConversationComposerRouterProps = {
   isEmail: boolean;
@@ -23,6 +24,8 @@ type ConversationComposerRouterProps = {
   emailReplyTarget?: EmailReplyTarget | null;
   onCancelEmailReply?: () => void;
   macro?: ComposerMacroProps;
+  copilotDraft?: CopilotDraftInsertion;
+  onConsumeCopilotDraft?: (id: string) => void;
 };
 
 function EmailChannelLockedComposer({
@@ -78,6 +81,8 @@ export function ConversationComposerRouter({
   emailReplyTarget,
   onCancelEmailReply,
   macro,
+  copilotDraft,
+  onConsumeCopilotDraft,
 }: ConversationComposerRouterProps) {
   const { can } = usePermissions();
   const canReplyToCustomer = can(PERMISSIONS.inbox.replyConversations);
@@ -114,6 +119,8 @@ export function ConversationComposerRouter({
         onCancelReply={onCancelEmailReply}
         onSent={onEmailSent}
         macro={macro}
+        copilotDraft={copilotDraft}
+        onConsumeCopilotDraft={onConsumeCopilotDraft}
       />
     );
   }

@@ -17,8 +17,8 @@ import { useAgentAvailabilityStore } from "@/stores/agent-availability-store";
 import { useAgentAvailabilitySync } from "@/hooks/use-agent-availability-sync";
 import { workspaceService } from "@/services/workspace.service";
 import { useReportAccess } from "@/features/dashboard/reports/use-report-access";
-import { useSetupChecklist } from "@/features/dashboard/home/use-setup-checklist";
 import { SystemAnnouncementBell } from "@/components/common/system-announcement-bell";
+import { isRouteBlockedBySubscription } from "./subscription-access-gate";
 
 type SidebarIcon = "home" | "inbox" | "grid" | "book" | "chart" | "send" | "users" | "gear" | "user";
 
@@ -200,7 +200,7 @@ export function DashboardSidebar() {
       try {
         const data = await workspaceService.getWorkspacesByUserId(cachedUser.id);
         if (cancelled) return;
-        if (data && data.length > 0) {
+        if (Array.isArray(data) && data.length > 0) {
           const list = data.map((ws) => ({ id: ws.id!, name: ws.name, status: ws.status }));
           setWorkspaces(list);
           localStorage.setItem("workspaces", JSON.stringify(list));
@@ -216,8 +216,8 @@ export function DashboardSidebar() {
 
           setActiveWorkspaceId(preferredId);
           localStorage.setItem("activeWorkspaceId", preferredId);
-        } else {
-          // No workspaces found in DB - clear storage & redirect to create first workspace
+        } else if (Array.isArray(data) && data.length === 0) {
+          // Confirmed 0 workspaces from backend - clear storage & redirect to create first workspace
           setWorkspaces([]);
           localStorage.removeItem("workspaces");
           localStorage.removeItem("activeWorkspaceId");
@@ -225,6 +225,22 @@ export function DashboardSidebar() {
         }
       } catch (err) {
         console.error("Failed to load workspaces from backend:", err);
+        if (cancelled) return;
+        const storedWorkspaces = localStorage.getItem("workspaces");
+        const storedActiveId = localStorage.getItem("activeWorkspaceId");
+        if (storedWorkspaces) {
+          try {
+            const parsed = JSON.parse(storedWorkspaces);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              setWorkspaces(parsed);
+            }
+          } catch {
+            // Ignore malformed storage
+          }
+        }
+        if (storedActiveId) {
+          setActiveWorkspaceId(storedActiveId);
+        }
       }
     };
 
@@ -264,15 +280,37 @@ export function DashboardSidebar() {
 
   // Ẩn mục điều hướng mà role hiện tại không được vào; khi auth chưa khởi tạo chỉ hiện Home để không lóe tab bị chặn
   const authInitialized = useAuthStore((state) => state.initialized);
+  const authUser = useAuthStore((state) => state.user);
   const { can, canAccessRoute } = usePermissions();
   const canManageBilling = can(PERMISSIONS.settings.billing);
   const plan = useSubscriptionEntitlements();
-  const setup = useSetupChecklist();
   const canSee = (href: string) =>
     authInitialized ? canAccessRoute(href) : href === "/dashboard";
+  const isCleanupAdmin =
+    authUser?.tenantRole === "OWNER" ||
+    authUser?.tenantRole === "ADMIN" ||
+    authUser?.systemRole === "SUPER_ADMIN" ||
+    authUser?.systemRole === "SYSTEM_ADMIN";
   const isPlanLocked = (href: string) => {
+    if (!plan.loading && (plan.isExpiredRecovery || plan.isSuspendedLocked)) {
+      if (
+        href !== "/dashboard" &&
+        isRouteBlockedBySubscription({
+          pathname: href,
+          isExpiredRecovery: plan.isExpiredRecovery,
+          isSuspendedLocked: plan.isSuspendedLocked,
+          canManageBilling,
+        })
+      ) {
+        return true;
+      }
+    }
     const req = planFeatureForRoute(href);
-    return Boolean(req && !plan.loading && plan.entitlements && !plan.hasFeature(req));
+    if (!req || plan.loading || !plan.entitlements) return false;
+    if (plan.isExpiredRecovery && req === "KNOWLEDGE_BASE" && isCleanupAdmin) {
+      return false;
+    }
+    return !plan.hasFeature(req);
   };
 
   // Clean timeouts on unmount
@@ -375,19 +413,14 @@ export function DashboardSidebar() {
           <div className="mt-auto flex flex-col items-center gap-2">
             <SystemAnnouncementBell placement="rail" />
             {canSee("/dashboard/settings") && (
-              <Link
+              <SidebarRailIcon
                 href="/dashboard/settings"
+                icon="gear"
+                active={isRouteActive("/dashboard/settings")}
                 title="Settings"
-                aria-current={isRouteActive("/dashboard/settings") ? "page" : undefined}
-                className={[
-                  "flex h-10 w-10 items-center justify-center rounded-2xl transition",
-                  isRouteActive("/dashboard/settings")
-                    ? "bg-white/12 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
-                    : "text-slate-400 hover:bg-white/8 hover:text-white",
-                ].join(" ")}
-              >
-                <DashboardIcon name="gear" />
-              </Link>
+                planLocked={isPlanLocked("/dashboard/settings")}
+                canManageBilling={canManageBilling}
+              />
             )}
 
             {/* Profile button + popup */}
@@ -636,24 +669,6 @@ export function DashboardSidebar() {
               )}
             </div>
           </div>
-
-          {setup.visible && setup.ready && !setup.allDone && (
-          <button
-            type="button"
-            onClick={() => router.push("/dashboard")}
-            className="mt-3 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-left text-xs text-slate-200 transition hover:bg-white/10"
-          >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/8 text-xs text-white">
-              ○
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate font-semibold text-white">Get set up</span>
-              <span className="block text-[11px] text-slate-400">
-                {setup.completedCount} / {setup.total} complete
-              </span>
-            </span>
-          </button>
-          )}
 
           {/* Workspace Links group */}
           <div className="mt-3 flex-1 space-y-0.5 overflow-y-auto no-scrollbar">

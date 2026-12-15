@@ -9,6 +9,9 @@ export interface ToastMessage {
 }
 
 let toastListener: ((toast: ToastMessage) => void) | null = null;
+let lastToastKey = "";
+let lastToastAt = 0;
+const TOAST_DEDUP_MS = 1500;
 
 /**
  * Utility helper để gọi thông báo nhanh ở bất kỳ đâu trong ứng dụng:
@@ -22,11 +25,20 @@ export const toast = {
 };
 
 function emitToast(type: ToastMessage["type"], message: string) {
+  const normalized = message.trim();
+  if (!normalized) return;
+  const key = `${type}:${normalized}`;
+  const now = Date.now();
+  if (key === lastToastKey && now - lastToastAt < TOAST_DEDUP_MS) {
+    return;
+  }
+  lastToastKey = key;
+  lastToastAt = now;
   if (toastListener) {
     toastListener({
       id: Math.random().toString(36).substring(2, 9),
       type,
-      message,
+      message: normalized,
     });
   }
 }

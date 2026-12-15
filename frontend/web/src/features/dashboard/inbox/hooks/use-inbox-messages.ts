@@ -41,7 +41,15 @@ export function useInboxMessages({
     currentSendScope.current = sendScope;
     return () => { currentSendScope.current = ""; };
   }, [sendScope]);
-  const [replyText, setReplyText] = useState("");
+  const [replyDraft, setReplyDraft] = useState<{ scope: string; text: string } | null>(null);
+  const replyText = replyDraft?.scope === sendScope ? replyDraft.text : "";
+  const setReplyText = useCallback((value: React.SetStateAction<string>) => {
+    if (currentSendScope.current !== sendScope) return;
+    setReplyDraft((draft) => ({
+      scope: sendScope,
+      text: typeof value === "function" ? value(draft?.scope === sendScope ? draft.text : "") : value,
+    }));
+  }, [sendScope]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [imageDraft, setImageDraft] = useState<{
     scope: string; message: Message; serverId?: string; keys?: string[];
@@ -521,7 +529,7 @@ export function useInboxMessages({
     });
     return true;
   }, [replyText, selectedConvId, user, replyingToMessage, selectedConversation, setRealConversations,
-    currentAgentId, sendScope, setSelectedConvId, setSelectedConversation]);
+    currentAgentId, sendScope, setReplyText, setSelectedConvId, setSelectedConversation]);
 
   const handleToggleReaction = useCallback(async (messageId: string, emoji: string) => {
     const userId = user?.id || currentAgentId || user?.email || "agent-current";

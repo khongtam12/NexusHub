@@ -1,13 +1,20 @@
 package iuh.fit.conversationservice.service;
 
+import feign.FeignException;
+import iuh.fit.conversationservice.client.FinRoutingClient;
+import iuh.fit.conversationservice.model.AssignmentMethod;
 import iuh.fit.conversationservice.model.Conversation;
 import iuh.fit.conversationservice.model.ConversationStatus;
 import iuh.fit.conversationservice.model.TeamInbox;
 import iuh.fit.conversationservice.repository.ConversationRepository;
 import iuh.fit.conversationservice.repository.TeamInboxChannelMappingRepository;
 import iuh.fit.conversationservice.repository.TeamInboxRepository;
+import iuh.fit.conversationservice.strategy.AssignmentStrategy;
+import iuh.fit.conversationservice.strategy.AssignmentStrategyFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -21,7 +28,9 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -45,6 +54,10 @@ class ConversationChannelScopingTest {
 
     @Mock
     private ConversationRepository conversationRepository;
+    @Mock
+    private FinRoutingClient finRoutingClient;
+    @Mock
+    private AssignmentStrategyFactory assignmentStrategyFactory;
     @Mock
     private TeamInboxRepository teamInboxRepository;
     @Mock
@@ -139,6 +152,57 @@ class ConversationChannelScopingTest {
                 TELEGRAM_BOT_A);
 
         assertThat(id).isEqualTo("conversation-cu");
+        verifyNoInteractions(finRoutingClient, assignmentStrategyFactory);
+    }
+
+    @Test
+    void liveWidgetStartsWithFinEvenWhenInboxUsesBalanced() {
+        noConversationFound();
+        when(teamInboxRepository.findByTenantIdAndIsDefaultTrue(TENANT_ID))
+                .thenReturn(Optional.of(balancedInbox()));
+        when(finRoutingClient.initialRouting(TENANT_ID, "WEB_WIDGET", WIDGET_CHANNEL))
+                .thenReturn(new FinRoutingClient.InitialRouting(true));
+
+        conversationService.getOrCreateActiveConversation(CONTACT_ID, "WEB_WIDGET", TENANT_ID, WIDGET_CHANNEL);
+
+        ArgumentCaptor<Conversation> captor = ArgumentCaptor.forClass(Conversation.class);
+        verify(conversationRepository).save(captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo(ConversationStatus.BOT_HANDLED);
+        assertThat(captor.getValue().getAssignedAgentId()).isNull();
+        verifyNoInteractions(assignmentStrategyFactory);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void nonLiveOrUnavailableFinKeepsHumanAssignment(boolean routingUnavailable) {
+        noConversationFound();
+        TeamInbox inbox = balancedInbox();
+        when(teamInboxRepository.findByTenantIdAndIsDefaultTrue(TENANT_ID)).thenReturn(Optional.of(inbox));
+        var routingCall = when(finRoutingClient.initialRouting(TENANT_ID, "WEB_WIDGET", WIDGET_CHANNEL));
+        if (routingUnavailable) {
+            routingCall.thenThrow(mock(FeignException.class));
+        } else {
+            routingCall.thenReturn(new FinRoutingClient.InitialRouting(false));
+        }
+        AssignmentStrategy strategy = mock(AssignmentStrategy.class);
+        when(assignmentStrategyFactory.getStrategy(AssignmentMethod.BALANCED)).thenReturn(strategy);
+        when(strategy.selectAgent(any(), any())).thenAnswer(call -> {
+            Conversation pending = call.getArgument(1);
+            assertThat(pending.getStatus()).isEqualTo(ConversationStatus.PENDING_AGENT);
+            return Optional.of("member-1");
+        });
+
+        conversationService.getOrCreateActiveConversation(CONTACT_ID, "WEB_WIDGET", TENANT_ID, WIDGET_CHANNEL);
+
+        ArgumentCaptor<Conversation> captor = ArgumentCaptor.forClass(Conversation.class);
+        verify(strategy).selectAgent(org.mockito.ArgumentMatchers.eq(inbox), captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo(ConversationStatus.AGENT_HANDLED);
+        assertThat(captor.getValue().getAssignedAgentId()).isEqualTo("member-1");
+    }
+
+    private TeamInbox balancedInbox() {
+        return TeamInbox.builder().id("inbox-1").tenantId(TENANT_ID).name("Support")
+                .assignmentMethod(AssignmentMethod.BALANCED).build();
     }
 
     /**

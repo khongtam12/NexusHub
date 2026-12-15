@@ -316,19 +316,22 @@ public class TeamInboxService {
 
         Map<String, TeammateClientResponse> teammateMap = fetchTeammatesMap(tenantId);
 
-        return members.stream()
-                .map(m -> {
-                    TeammateClientResponse teammate = teammateMap.get(m.getMemberId());
-                    return TeamInboxMemberResponse.builder()
-                            .memberId(m.getMemberId())
-                            .roleInInbox(m.getRoleInInbox() != null ? m.getRoleInInbox().name() : "AGENT")
-                            .isPrimary(m.isPrimary())
-                            .name(teammate != null ? teammate.getName() : null)
-                            .email(teammate != null ? teammate.getEmail() : null)
-                            .avatarUrl(teammate != null ? teammate.getAvatarUrl() : null)
-                            .build();
-                })
-                .collect(Collectors.toList());
+        List<TeamInboxMemberResponse> responses = new ArrayList<>(members.size());
+        int rotationPosition = 0;
+        for (TeamInboxMember member : members.stream().sorted(TeamInboxMember.ROUND_ROBIN_ORDER).toList()) {
+            TeammateClientResponse teammate = teammateMap.get(member.getMemberId());
+            InboxRole role = member.getRoleInInbox();
+            responses.add(TeamInboxMemberResponse.builder()
+                    .memberId(member.getMemberId())
+                    .roleInInbox(role != null ? role.name() : "AGENT")
+                    .roundRobinPosition(role == InboxRole.AGENT ? ++rotationPosition : null)
+                    .isPrimary(member.isPrimary())
+                    .name(teammate != null ? teammate.getName() : null)
+                    .email(teammate != null ? teammate.getEmail() : null)
+                    .avatarUrl(teammate != null ? teammate.getAvatarUrl() : null)
+                    .build());
+        }
+        return responses;
     }
 
     @Transactional(readOnly = true)

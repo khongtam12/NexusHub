@@ -6,18 +6,21 @@ import {
   ArrowUpRight,
   Check,
   Clock3,
+  Copy,
   CreditCard,
   Eye,
   Loader2,
+  Mail,
   RefreshCw,
   ShieldCheck,
   X,
 } from "lucide-react";
 import { SettingsIcon } from "../ui/settings-icon";
 import { toast } from "@/components/ui/toast";
+import { buildSupportMailto, SUPPORT_EMAIL } from "@/constants/support";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
-import { getBillingErrorMessage } from "@/lib/billing-error";
+import { getBillingErrorMessage, isPriceChangedError } from "@/lib/billing-error";
 import {
   subscriptionService,
   type BillingCycle,
@@ -83,21 +86,40 @@ function readableDate(value: string | null): string {
   );
 }
 
+function formatMoneyMinor(amountMinor: number, currency: string): string {
+  const isZeroDecimal = ["VND", "JPY", "KRW"].includes(currency.toUpperCase());
+  const divisor = isZeroDecimal ? 1 : 100;
+  return new Intl.NumberFormat("vi-VN", {
+    style: "currency",
+    currency,
+    maximumFractionDigits: 0,
+  }).format(amountMinor / divisor);
+}
+
 function formatPrice(
   plan: SubscriptionPlan,
   cycle: BillingCycle,
 ): string | null {
   const price = plan.prices.find((item) => item.billingCycle === cycle);
   if (!price) return null;
-  const isZeroDecimal = ["VND", "JPY", "KRW"].includes(
-    price.currency.toUpperCase(),
-  );
-  const divisor = isZeroDecimal ? 1 : 100;
-  return new Intl.NumberFormat("vi-VN", {
-    style: "currency",
-    currency: price.currency,
-    maximumFractionDigits: 0,
-  }).format(price.amountMinor / divisor);
+  return formatMoneyMinor(price.totalMinor ?? price.amountMinor, price.currency);
+}
+
+function computeAnnualSavePercent(plans: SubscriptionPlan[]): number {
+  let maxSave = 0;
+  for (const plan of plans) {
+    const monthly = plan.prices.find((p) => p.billingCycle === "MONTHLY");
+    const annual = plan.prices.find(
+      (p) => p.billingCycle === "ANNUAL" && (!monthly || p.currency === monthly.currency),
+    );
+    if (!monthly || !annual) continue;
+    const monthlyTotal = monthly.totalMinor ?? monthly.amountMinor;
+    const annualTotal = annual.totalMinor ?? annual.amountMinor;
+    if (monthlyTotal <= 0 || annualTotal <= 0) continue;
+    const pct = Math.round((1 - annualTotal / (monthlyTotal * 12)) * 100);
+    if (pct > maxSave) maxSave = pct;
+  }
+  return maxSave;
 }
 
 function effectiveStatus(
@@ -384,12 +406,12 @@ export function SubscriptionSettings() {
       setCheckoutIdempotencyKey(crypto.randomUUID());
       setPreview(change);
     } catch (previewError) {
-      setError(
-        getBillingErrorMessage(
-          previewError,
-          "This plan change could not be reviewed.",
-        ),
+      const msg = getBillingErrorMessage(
+        previewError,
+        "This plan change could not be reviewed.",
       );
+      setError(msg);
+      toast.error(msg);
     } finally {
       setPreviewing(null);
     }
@@ -446,6 +468,13 @@ export function SubscriptionSettings() {
         await Promise.all([load(), refreshEntitlements()]);
         return;
       }
+      if (preview.pricing?.totalMinor == null) {
+        const msg =
+          "A verified price quote could not be loaded. Refresh the review and try again.";
+        setError(msg);
+        toast.error(msg);
+        return;
+      }
       const order = await subscriptionService.createOrder(
         tenantId,
         selectedPlan.code,
@@ -453,6 +482,7 @@ export function SubscriptionSettings() {
         previewRenewEarly,
         applyImmediately,
         checkoutIdempotencyKey,
+        preview.pricing.totalMinor,
       );
       if (order.latestPayment?.provider === "MOCK") {
         const paidOrder = await subscriptionService.confirmMockPayment(
@@ -479,6 +509,27 @@ export function SubscriptionSettings() {
       );
       await Promise.all([load(), refreshEntitlements()]);
     } catch (checkoutError) {
+      if (isPriceChangedError(checkoutError) && tenantId && selectedPlan && preview) {
+        const msg = getBillingErrorMessage(
+          checkoutError,
+          "Plan pricing was just updated. Please review the updated total before paying.",
+        );
+        toast.error(msg);
+        try {
+          const refreshedPreview = await subscriptionService.previewChange(
+            tenantId,
+            selectedPlan.code,
+            preview.billingCycle,
+            previewRenewEarly,
+            applyImmediately,
+          );
+          setPreview(refreshedPreview);
+          setCheckoutIdempotencyKey(crypto.randomUUID());
+        } catch {
+          // Keep error state visible if refresh fails
+        }
+        return;
+      }
       const msg = getBillingErrorMessage(
         checkoutError,
         "The payment order could not be created. Try again.",
@@ -629,10 +680,78 @@ export function SubscriptionSettings() {
         )}
 
         {overview && (
+          <>
+            {currentStatus === "SUSPENDED" && (
+              <section className="rounded-2xl border border-red-500/35 bg-red-500/10 px-5 py-4 text-xs text-red-100">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-red-200">
+                      Subscription suspended — contact support
+                    </p>
+                    <p className="mt-1 leading-5 text-red-100/85">
+                      This workspace&apos;s subscription is currently suspended. Self-service plan changes and workspace operations are locked until support restores the account.
+                    </p>
+                    {overview.tenantId && (
+                      <div className="mt-2.5 inline-flex items-center gap-2 rounded-lg border border-red-400/25 bg-black/25 px-2.5 py-1">
+                        <span className="text-[10px] uppercase tracking-wider text-red-200/70">
+                          Workspace ID
+                        </span>
+                        <code className="font-mono text-[11px] text-red-100">
+                          {overview.tenantId}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (typeof navigator !== "undefined" && navigator.clipboard) {
+                              void navigator.clipboard.writeText(overview.tenantId);
+                              toast.success("Workspace ID copied");
+                            }
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white transition hover:bg-white/20"
+                        >
+                          <Copy className="h-3 w-3" />
+                          Copy
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <a
+                    href={buildSupportMailto({
+                      subject: `Suspended Workspace Support (${overview.tenantId})`,
+                      tenantId: overview.tenantId,
+                      planName: overview.planName,
+                      status: "SUSPENDED",
+                    })}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-red-400/40 bg-red-500/20 px-3 text-[11px] font-semibold text-red-100 transition hover:bg-red-500/30"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    Contact support
+                  </a>
+                </div>
+              </section>
+            )}
+            {currentStatus === "EXPIRED" && (
+              <section className="rounded-2xl border border-rose-500/35 bg-rose-500/10 px-5 py-4 text-xs text-rose-100">
+                <p className="font-semibold text-rose-200">
+                  Subscription expired — operations paused
+                </p>
+                <p className="mt-1 leading-5 text-rose-100/85">
+                  Your billing period has ended. You can renew your current plan or select a lower plan below (after freeing any resources above the new plan&apos;s limits).
+                </p>
+              </section>
+            )}
           <section className="grid overflow-hidden rounded-2xl border border-[#1f212e]/80 bg-[#12131a] shadow-sm lg:grid-cols-[1.4fr_1fr]">
             <div className="flex flex-col justify-center p-6">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                    currentStatus === "EXPIRED" || currentStatus === "SUSPENDED"
+                      ? "border-red-500/35 bg-red-500/15 text-red-300"
+                      : currentStatus === "PAST_DUE" || currentStatus === "CANCELED"
+                        ? "border-amber-500/35 bg-amber-500/15 text-amber-300"
+                        : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                  }`}
+                >
                   {currentStatus}
                 </span>
               </div>
@@ -730,6 +849,7 @@ export function SubscriptionSettings() {
               </div>
             )}
           </section>
+          </>
         )}
 
         <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-5 shadow-sm">
@@ -764,9 +884,11 @@ export function SubscriptionSettings() {
                 }`}
               >
                 <span>Annual</span>
-                <span className="rounded bg-white/10 px-1 py-0.2 text-[10px] font-semibold text-white">
-                  -20%
-                </span>
+                {computeAnnualSavePercent(plans) > 0 && (
+                  <span className="rounded bg-white/10 px-1 py-0.2 text-[10px] font-semibold text-white">
+                    -{computeAnnualSavePercent(plans)}%
+                  </span>
+                )}
               </button>
             </div>
           </div>
@@ -777,7 +899,12 @@ export function SubscriptionSettings() {
               const isScheduledNext =
                 scheduledChange?.targetPlanCode === plan.code;
               const selectable = canInspectPlan(plan);
+              const priceObj = plan.prices.find(
+                (item) => item.billingCycle === billingCycle,
+              );
               const price = formatPrice(plan, billingCycle);
+              const hasDiscount = (priceObj?.discountMinor ?? 0) > 0;
+              const hasTax = (priceObj?.taxPercent ?? 0) > 0;
               const tierConfig = PLAN_TIER_CONFIGS[plan.code];
               const isPopular = tierConfig?.isPopular && !isCurrent;
               const curated =
@@ -832,13 +959,36 @@ export function SubscriptionSettings() {
                   </div>
 
                   <div className="mt-4 border-b border-white/8 pb-3">
-                    {price ? (
-                      <p className="text-2xl font-bold tracking-tight text-white">
-                        {price}
-                        <span className="ml-1 text-xs font-normal text-slate-400">
-                          /{billingCycle === "MONTHLY" ? "month" : "year"}
-                        </span>
-                      </p>
+                    {price && priceObj ? (
+                      <div>
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <p className="text-2xl font-bold tracking-tight text-white">
+                            {price}
+                            <span className="ml-1 text-xs font-normal text-slate-400">
+                              /{billingCycle === "MONTHLY" ? "month" : "year"}
+                            </span>
+                          </p>
+                          {hasDiscount && (
+                            <span className="text-xs text-slate-500 line-through">
+                              {formatMoneyMinor(priceObj.amountMinor, priceObj.currency)}
+                            </span>
+                          )}
+                        </div>
+                        {(hasDiscount || hasTax) && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                            {hasDiscount && (priceObj.discountPercent ?? 0) > 0 && (
+                              <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-semibold text-emerald-300">
+                                -{priceObj.discountPercent}%
+                              </span>
+                            )}
+                            {hasTax && (
+                              <span className="text-slate-400">
+                                incl. {priceObj.taxPercent}% VAT
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     ) : (
                       <div>
                         <p className="text-xs font-semibold text-slate-300">
@@ -1186,6 +1336,24 @@ export function SubscriptionSettings() {
             </div>
           </section>
         )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3 text-xs text-slate-400">
+          <span>Need help with billing, invoices, or workspace access?</span>
+          <a
+            href={buildSupportMailto({
+              subject: overview?.tenantId
+                ? `Billing Support (${overview.tenantId})`
+                : "Billing Support",
+              tenantId: overview?.tenantId ?? tenantId ?? null,
+              planName: overview?.planName ?? null,
+              status: currentStatus ?? null,
+            })}
+            className="inline-flex items-center gap-1.5 font-medium text-slate-200 transition hover:text-white hover:underline"
+          >
+            <Mail className="h-3.5 w-3.5" />
+            {SUPPORT_EMAIL}
+          </a>
+        </div>
       </div>
 
       {preview && selectedPlan && (

@@ -6,6 +6,8 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useBrowserNotification } from "@/hooks/use-browser-notification";
 import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
 import { formatInboxTimestamp } from "@/utils/workspace-time";
+import { toast } from "@/components/ui/toast";
+import type { CopilotDraftInsertion } from "@/services/knowledge-copilot.service";
 
 import { InboxSidebar } from "./components/inbox-sidebar";
 import { ConversationList } from "./components/conversation-list";
@@ -156,6 +158,24 @@ function InboxPageContent() {
     setSelectedConversation,
     setSelectedConvId,
   });
+
+  const composerScope = JSON.stringify([tenantId, user?.id, selectedConvId]);
+  const [emailCopilotDraft, setEmailCopilotDraft] = useState<(CopilotDraftInsertion & { scope: string }) | null>(null);
+  const consumeCopilotDraft = useCallback((id: string) => {
+    setEmailCopilotDraft((draft) => draft?.id === id ? null : draft);
+  }, []);
+  const insertCopilotDraft = (text: string) => {
+    if (!selectedConvId || activeConversation?.id !== selectedConvId) return;
+    if (activeConversation.channelType?.toUpperCase() === "EMAIL") {
+      setEmailCopilotDraft({ id: crypto.randomUUID(), text, scope: composerScope });
+      return;
+    }
+    if (replyText.trim()) {
+      toast.error("Ô soạn đang có nội dung. Hãy dùng nút sao chép nếu bạn muốn giữ bản nháp hiện tại.");
+      return;
+    }
+    setReplyText(text);
+  };
 
   const { viewers, typers, sendCommand, aiProcessingStep } = useInboxRealtime({
     userId: currentAgentId,
@@ -309,6 +329,8 @@ function InboxPageContent() {
           emailReplyTarget={emailReplyTarget}
           onReplyEmailMessage={onReplyEmailMessage}
           onCancelEmailReply={onCancelEmailReply}
+          copilotEmailDraft={emailCopilotDraft?.scope === composerScope ? emailCopilotDraft : undefined}
+          onConsumeCopilotDraft={consumeCopilotDraft}
         />
 
         {isDetailsOpen && (
@@ -318,6 +340,8 @@ function InboxPageContent() {
             selectedConversation={activeConversation}
             currentUserId={user?.id || currentAgentId}
             tenantId={tenantId}
+            onInsertCopilotDraft={insertCopilotDraft}
+            onSelectCopilotMessage={handleJumpToQuotedMessage}
             onAssignAgent={handleAssignAgent}
             onChangeTeamInbox={handleChangeTeamInbox}
             onSelectConversation={(conversation) =>

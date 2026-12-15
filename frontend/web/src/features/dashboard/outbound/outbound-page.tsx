@@ -26,7 +26,7 @@ import { useOutboundLookups } from "./use-outbound-lookups";
 
 const PAGE_SIZE = 20;
 const POLL_MS = 8000;
-const STATUSES: CampaignStatus[] = ["DRAFT", "SCHEDULED", "SENDING", "SENT", "CANCELLED", "FAILED"];
+const STATUSES: CampaignStatus[] = ["DRAFT", "SCHEDULED", "PAUSED", "SENDING", "SENT", "CANCELLED", "FAILED"];
 const CHANNELS: CampaignChannel[] = ["EMAIL", "TELEGRAM"];
 
 interface LoadedPage {
@@ -35,7 +35,7 @@ interface LoadedPage {
 }
 
 function isRunning(campaign: Campaign) {
-  return campaign.status === "SCHEDULED" || campaign.status === "SENDING";
+  return campaign.status === "SCHEDULED" || campaign.status === "PAUSED" || campaign.status === "SENDING";
 }
 
 export function OutboundPage() {

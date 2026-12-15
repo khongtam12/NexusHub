@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SUPPORT_EMAIL, buildSupportMailto } from "@/constants/support";
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
@@ -244,7 +245,15 @@ export function MarketingFooter() {
       <div className="border-t border-slate-100 bg-[#FAFAFB]">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <span>NexusHub Workspace Platform</span>
-          <span>Includes a 14-day Essential trial on every newly created workspace.</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>Includes a 14-day Essential trial on every newly created workspace.</span>
+            <a
+              href={buildSupportMailto({ subject: "NexusHub Support Inquiry" })}
+              className="font-medium text-slate-700 hover:text-slate-950 hover:underline"
+            >
+              Support: {SUPPORT_EMAIL}
+            </a>
+          </div>
         </div>
       </div>
     </footer>

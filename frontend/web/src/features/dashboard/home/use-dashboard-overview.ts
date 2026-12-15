@@ -231,7 +231,7 @@ export function useDashboardOverview() {
           ? knowledgeStatsService.contentCounts().catch(() => null)
           : Promise.resolve(null),
         canLoadFinAi
-          ? finAiDeploymentService.get().catch(() => null)
+          ? finAiDeploymentService.get({ suppressPlanUpgrade: true }).catch(() => null)
           : Promise.resolve(null),
         canLoadReports
           ? reportService.getOverview({ from: sevenDaysAgo, to: today, tz }, { background: true }).catch(() => null)

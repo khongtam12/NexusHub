@@ -38,6 +38,10 @@ public class TenantSubscription {
     private SubscriptionStatus status;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "suspended_from_status", length = 32)
+    private SubscriptionStatus suspendedFromStatus;
+
+    @Enumerated(EnumType.STRING)
     @Column(name = "billing_cycle", length = 16)
     private BillingCycle billingCycle;
 

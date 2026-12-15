@@ -33,8 +33,18 @@ public class PlanCatalogService {
 
     private PlanCatalogResponse toResponse(PlanVersion version) {
         var prices = priceRepository.findByPlanVersionIdAndActiveTrueOrderByBillingCycleAsc(version.getId())
-                .stream().map(price -> new PlanCatalogResponse.Price(
-                        price.getBillingCycle(), price.getCurrency(), price.getAmountMinor())).toList();
+                .stream().map(price -> {
+                    PlanPriceCalculator.PriceBreakdown breakdown = PlanPriceCalculator.calculate(price);
+                    return new PlanCatalogResponse.Price(
+                            price.getBillingCycle(),
+                            price.getCurrency(),
+                            breakdown.subtotalMinor(),
+                            breakdown.discountPercent(),
+                            breakdown.taxPercent(),
+                            breakdown.discountMinor(),
+                            breakdown.taxMinor(),
+                            breakdown.totalMinor());
+                }).toList();
 
         var features = new LinkedHashMap<String, Boolean>();
         featureGrantRepository.findByPlanVersionId(version.getId())

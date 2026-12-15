@@ -5,6 +5,7 @@ import type { TicketListFilters, TicketSummary } from "./ticket.service";
 export interface TeamInboxMemberResponse {
   memberId: string;
   roleInInbox: string;
+  roundRobinPosition?: number | null;
   isPrimary?: boolean;
   primary?: boolean;
   name?: string;

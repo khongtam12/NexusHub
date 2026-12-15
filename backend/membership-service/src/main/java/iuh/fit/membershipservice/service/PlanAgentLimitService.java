@@ -29,15 +29,21 @@ public class PlanAgentLimitService {
             .recordStats()
             .build();
 
-    /**
-     * Applies one plan limit to all active tenant teammates. SeatType remains an
-     * access classification and has no effect on billing capacity.
-     */
     public void assertCanAddAgent(String tenantId) {
         WorkspaceEntitlementsResponse entitlements = resolve(tenantId);
+        if (entitlements != null) {
+            String mode = entitlements.effectiveAccessMode();
+            if ("SUSPENDED_LOCKED".equalsIgnoreCase(mode)) {
+                throw new AppException(ErrorCode.SUBSCRIPTION_SUSPENDED);
+            }
+            if ("EXPIRED_RECOVERY".equalsIgnoreCase(mode)) {
+                throw new AppException(ErrorCode.SUBSCRIPTION_EXPIRED);
+            }
+        }
 
         WorkspaceEntitlementsResponse.QuotaValue quota = entitlements == null || entitlements.quotas() == null
-                ? null : entitlements.quotas().get(MAX_AGENTS);
+                ? null
+                : entitlements.quotas().get(MAX_AGENTS);
         if (quota == null) {
             log.error("Subscription for tenantId={} does not define {}", tenantId, MAX_AGENTS);
             throw new AppException(ErrorCode.PLAN_ENTITLEMENTS_UNAVAILABLE);

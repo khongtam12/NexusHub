@@ -14,7 +14,6 @@ import {
   Lock,
   RefreshCw,
   RotateCcw,
-  SlidersHorizontal,
   Trash2,
   Unlock,
 } from "lucide-react";
@@ -34,8 +33,8 @@ import {
 } from "@/services/admin-tenant.service";
 import { useAdminRole } from "@/hooks/use-admin-role";
 import { ReasonConfirmModal } from "@/components/admin/reason-confirm-modal";
-import { UpdateTenantQuotaModal } from "@/components/admin/update-tenant-quota-modal";
 import { TenantConnectionHealthCard } from "./tenant-connection-health-card";
+import { TenantSubscriptionCard } from "./tenant-subscription-card";
 
 const STATUS_META: Record<TenantStatus, { label: string; dot: string; badge: string }> = {
   ACTIVE: {
@@ -97,6 +96,9 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
   DELETE_TENANT: "Delete tenant",
   RESTORE_TENANT: "Restore tenant",
   UPDATE_TENANT_QUOTA: "Update quota & mode",
+  SUSPEND_SUBSCRIPTION: "Suspend subscription",
+  LIFT_SUBSCRIPTION_SUSPENSION: "Lift subscription suspension",
+  RESOLVE_BILLING_ORDER_REVIEW: "Resolve billing order review",
 };
 
 const LOCK_TOGGLEABLE_STATUSES: TenantStatus[] = ["ACTIVE", "SUSPENDED"];
@@ -525,6 +527,13 @@ export function AdminTenantDetailPage() {
             </div>
           </section>
 
+          {/* Subscription & Quotas */}
+          <TenantSubscriptionCard
+            tenantId={tenant.id}
+            isSuperAdmin={isSuperAdmin}
+            onUpdated={() => void loadDetail()}
+          />
+
           {/* Connection Health */}
           <TenantConnectionHealthCard
             tenantId={tenant.id}
@@ -653,25 +662,9 @@ export function AdminTenantDetailPage() {
               </div>
 
               <div className="flex flex-col gap-4 p-5">
-                {/* Configuration action */}
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal("quota")}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#F5F6F8] px-3.5 py-2.5 text-xs font-semibold text-[#0B0D12] transition hover:bg-white"
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5" />
-                    Change operating mode
-                  </button>
-                  <p className="mt-1.5 text-[11px] text-[#6B7280]">
-                    Switch processing between RAG AI and Webhook. Usage limits are managed
-                    by the subscription plan.
-                  </p>
-                </div>
-
                 {/* Danger / lifecycle zone */}
                 {(canToggleLock || canDelete || canRestore) && (
-                  <div className="flex flex-col gap-3 border-t border-white/[0.06] pt-4">
+                  <div className="flex flex-col gap-3">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
                       Lifecycle status
                     </span>
@@ -797,19 +790,6 @@ export function AdminTenantDetailPage() {
           runAction(
             () => adminTenantService.restore(tenant.id, reason).then(() => undefined),
             "Tenant restored",
-          )
-        }
-      />
-
-      <UpdateTenantQuotaModal
-        open={activeModal === "quota"}
-        tenant={tenant}
-        loading={submitting}
-        onCancel={closeModal}
-        onConfirm={(values) =>
-          runAction(
-            () => adminTenantService.updateQuota(tenant.id, values).then(() => undefined),
-            "Operating mode updated",
           )
         }
       />

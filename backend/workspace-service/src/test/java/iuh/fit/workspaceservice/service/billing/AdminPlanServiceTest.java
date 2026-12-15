@@ -89,7 +89,8 @@ class AdminPlanServiceTest {
                 "Essential Plus",
                 "Updated desc",
                 true,
-                List.of(new UpdateAdminPlanRequest.PriceUpdate(BillingCycle.MONTHLY, "VND", 299000L, true)),
+                List.of(new UpdateAdminPlanRequest.PriceUpdate(
+                        BillingCycle.MONTHLY, "VND", 299000L, new java.math.BigDecimal("10"), new java.math.BigDecimal("8"), true)),
                 List.of(new UpdateAdminPlanRequest.QuotaUpdate("MAX_AGENTS", 10L, false)),
                 List.of(new UpdateAdminPlanRequest.FeatureUpdate("SLA_POLICIES", true)),
                 "Điều chỉnh giá Q4");
@@ -99,7 +100,10 @@ class AdminPlanServiceTest {
         assertThat(updated.name()).isEqualTo("Essential Plus");
         assertThat(agentsLimit.getLimitValue()).isEqualTo(10L);
         assertThat(slaGrant.isEnabled()).isTrue();
-        verify(priceRepository).save(argThat(p -> p.getAmountMinor() == 299000L && p.getBillingCycle() == BillingCycle.MONTHLY));
+        verify(priceRepository).save(argThat(p -> p.getAmountMinor() == 299000L
+                && p.getBillingCycle() == BillingCycle.MONTHLY
+                && p.getDiscountPercent().compareTo(new java.math.BigDecimal("10.00")) == 0
+                && p.getTaxPercent().compareTo(new java.math.BigDecimal("8.00")) == 0));
         verify(auditRecorder).record(eq(superAdmin), eq(TenantAdminAction.UPDATE_SUBSCRIPTION_PLAN), eq("PLAN"), eq("plan-1"),
                 anyString(), anyString(), eq("Điều chỉnh giá Q4"));
         verify(rabbitTemplate, times(2)).convertAndSend(
@@ -134,5 +138,95 @@ class AdminPlanServiceTest {
         assertThatThrownBy(() -> service.updatePlan("plan-1", req, superAdmin))
                 .isInstanceOf(ResponseStatusException.class);
         verifyNoInteractions(planRepository, auditRecorder);
+    }
+
+    @Test
+    void updatePlanRejectsRoundingTotalToZero() {
+        when(planRepository.findById("plan-1")).thenReturn(Optional.of(plan));
+        when(versionRepository.findFirstByPlanCodeIgnoreCaseAndStatusOrderByVersionNumberDesc("ESSENTIAL", PlanVersionStatus.PUBLISHED))
+                .thenReturn(Optional.of(version));
+        when(priceRepository.findByPlanVersionIdOrderByBillingCycleAscCurrencyAsc("ver-1")).thenReturn(List.of());
+        when(quotaLimitRepository.findByPlanVersionId("ver-1")).thenReturn(List.of());
+        when(featureGrantRepository.findByPlanVersionId("ver-1")).thenReturn(List.of());
+
+        UpdateAdminPlanRequest req = new UpdateAdminPlanRequest(
+                null, null, null,
+                List.of(new UpdateAdminPlanRequest.PriceUpdate(
+                        BillingCycle.MONTHLY, "VND", 10L, new java.math.BigDecimal("99.99"), java.math.BigDecimal.ZERO, true)),
+                null, null,
+                "Too large discount on small amount");
+
+        assertThatThrownBy(() -> service.updatePlan("plan-1", req, superAdmin))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("lớn hơn 0");
+        verify(priceRepository, never()).save(any());
+        verifyNoInteractions(auditRecorder);
+    }
+
+    @Test
+    void updatePlanRejectsActiveZeroPrice() {
+        when(planRepository.findById("plan-1")).thenReturn(Optional.of(plan));
+        when(versionRepository.findFirstByPlanCodeIgnoreCaseAndStatusOrderByVersionNumberDesc("ESSENTIAL", PlanVersionStatus.PUBLISHED))
+                .thenReturn(Optional.of(version));
+        when(priceRepository.findByPlanVersionIdOrderByBillingCycleAscCurrencyAsc("ver-1")).thenReturn(List.of());
+        when(quotaLimitRepository.findByPlanVersionId("ver-1")).thenReturn(List.of());
+        when(featureGrantRepository.findByPlanVersionId("ver-1")).thenReturn(List.of());
+
+        UpdateAdminPlanRequest req = new UpdateAdminPlanRequest(
+                null, null, null,
+                List.of(new UpdateAdminPlanRequest.PriceUpdate(
+                        BillingCycle.MONTHLY, "VND", 0L, java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO, true)),
+                null, null,
+                "Zero active price");
+
+        assertThatThrownBy(() -> service.updatePlan("plan-1", req, superAdmin))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("lớn hơn 0");
+        verify(priceRepository, never()).save(any());
+        verifyNoInteractions(auditRecorder);
+    }
+
+    @Test
+    void updatePlanAuditRecordsTaxAndDiscountChanges() {
+        PlanPrice existing = PlanPrice.builder()
+                .id("price-1")
+                .planVersion(version)
+                .billingCycle(BillingCycle.MONTHLY)
+                .currency("VND")
+                .amountMinor(499000L)
+                .discountPercent(java.math.BigDecimal.ZERO)
+                .taxPercent(java.math.BigDecimal.ZERO)
+                .active(true)
+                .build();
+
+        when(planRepository.findById("plan-1")).thenReturn(Optional.of(plan));
+        when(versionRepository.findFirstByPlanCodeIgnoreCaseAndStatusOrderByVersionNumberDesc("ESSENTIAL", PlanVersionStatus.PUBLISHED))
+                .thenReturn(Optional.of(version));
+        when(priceRepository.findByPlanVersionIdOrderByBillingCycleAscCurrencyAsc("ver-1"))
+                .thenReturn(List.of(existing));
+        when(priceRepository.findByPlanVersionIdAndBillingCycleAndCurrencyIgnoreCase("ver-1", BillingCycle.MONTHLY, "VND"))
+                .thenReturn(Optional.of(existing));
+        when(quotaLimitRepository.findByPlanVersionId("ver-1")).thenReturn(List.of());
+        when(featureGrantRepository.findByPlanVersionId("ver-1")).thenReturn(List.of());
+        when(subscriptionRepository.countByCurrentPlanVersion_Plan_Id("plan-1")).thenReturn(1L);
+        when(subscriptionRepository.findTenantIdsByPlanId("plan-1")).thenReturn(List.of());
+
+        UpdateAdminPlanRequest req = new UpdateAdminPlanRequest(
+                null, null, null,
+                List.of(new UpdateAdminPlanRequest.PriceUpdate(
+                        BillingCycle.MONTHLY, "VND", 499000L, java.math.BigDecimal.ZERO, new java.math.BigDecimal("8"), true)),
+                null, null,
+                "Bật thuế VAT 8%");
+
+        service.updatePlan("plan-1", req, superAdmin);
+
+        verify(auditRecorder).record(
+                eq(superAdmin),
+                eq(TenantAdminAction.UPDATE_SUBSCRIPTION_PLAN),
+                eq("PLAN"),
+                eq("plan-1"),
+                argThat(before -> before.contains("tax=0.00%") && before.contains("total=499000")),
+                argThat(after -> after.contains("tax=8.00%") && after.contains("total=538920")),
+                eq("Bật thuế VAT 8%"));
     }
 }

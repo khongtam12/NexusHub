@@ -37,4 +37,14 @@ public interface OutboundCampaignRepository extends JpaRepository<OutboundCampai
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE OutboundCampaign c SET c.status = iuh.fit.conversationservice.outbound.model.CampaignStatus.SENDING, c.startedAt = :now, c.updatedAt = :now, c.version = c.version + 1 WHERE c.id = :id AND c.status = iuh.fit.conversationservice.outbound.model.CampaignStatus.SCHEDULED AND c.scheduledAt <= :now")
     int claimDue(@Param("id") String id, @Param("now") Instant now);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE OutboundCampaign c SET c.status = iuh.fit.conversationservice.outbound.model.CampaignStatus.PAUSED, c.updatedAt = :now, c.version = c.version + 1 WHERE c.tenantId = :tenantId AND (c.status = iuh.fit.conversationservice.outbound.model.CampaignStatus.SCHEDULED OR c.status = iuh.fit.conversationservice.outbound.model.CampaignStatus.SENDING)")
+    int pauseScheduledByTenantId(@Param("tenantId") String tenantId, @Param("now") Instant now);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE OutboundCampaign c SET c.status = iuh.fit.conversationservice.outbound.model.CampaignStatus.PAUSED, c.updatedAt = :now, c.version = c.version + 1 WHERE c.id = :id AND (c.status = iuh.fit.conversationservice.outbound.model.CampaignStatus.SCHEDULED OR c.status = iuh.fit.conversationservice.outbound.model.CampaignStatus.SENDING)")
+    int pauseById(@Param("id") String id, @Param("now") Instant now);
 }

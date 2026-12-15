@@ -2,9 +2,11 @@ package iuh.fit.conversationservice.repository;
 
 import iuh.fit.conversationservice.dto.response.TenantInboxResponse;
 import iuh.fit.conversationservice.model.TeamInbox;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -16,6 +18,10 @@ import java.util.Optional;
 public interface TeamInboxRepository extends JpaRepository<TeamInbox, String> {
     List<TeamInbox> findByTenantIdAndIsArchivedFalse(String tenantId);
     Optional<TeamInbox> findByTenantIdAndIsDefaultTrue(String tenantId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM TeamInbox i WHERE i.id = :id AND i.tenantId = :tenantId")
+    Optional<TeamInbox> findByIdAndTenantIdForUpdate(@Param("id") String id, @Param("tenantId") String tenantId);
     long countByTenantIdAndIsArchivedFalse(String tenantId);
 
     @Query("SELECT t FROM TeamInbox t WHERE t.tenantId = :tenantId AND t.isArchived = false " +

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
-import { ChoosePlanModal } from "./choose-plan-modal";
+import { PlanUpgradeModal } from "@/components/subscription/plan-upgrade-modal";
 import { CancelConfirmationModal } from "./cancel-confirmation-modal";
 import { InboxHeroBanner } from "./inbox-hero-banner";
 import { TeamInboxCard } from "./team-inbox-card";
@@ -48,6 +48,7 @@ function initTeammates(inbox?: TeamInboxDetail | null) {
       avatarUrl: m.avatarUrl || "",
       status: "Active",
       role: m.roleInInbox,
+      roundRobinPosition: m.roundRobinPosition,
       isPrimary: isPri,
     };
 
@@ -85,7 +86,6 @@ function readSavedTeamInboxSettings(tenantId: string) {
       description?: string;
       assignmentMethod?: AssignmentMethod;
       ignoreAwayStatus?: boolean;
-      skillRouting?: boolean;
       maxAssignmentLimit?: number;
       primaryTeammates?: TeammateItem[];
       secondaryTeammates?: TeammateItem[];
@@ -140,11 +140,6 @@ export function TeamInboxFormView({
     return savedSettings?.ignoreAwayStatus ?? false;
   });
 
-  const [skillRouting, setSkillRouting] = useState(() => {
-    if (mode === "EDIT" && initialInbox) return initialInbox.assignmentMethod === "SKILL_BASED";
-    return savedSettings?.skillRouting ?? false;
-  });
-
   const [maxAssignmentLimit, setMaxAssignmentLimit] = useState<number>(() => {
     if (mode === "EDIT" && initialInbox) return initialInbox.maxAssignmentLimit || 0;
     return savedSettings?.maxAssignmentLimit ?? 0;
@@ -165,6 +160,30 @@ export function TeamInboxFormView({
       return initialTeammatesData.secondary;
     }
     return savedSettings?.secondaryTeammates ?? [];
+  });
+
+  const creatorId =
+    user?.agentId ||
+    user?.id ||
+    (typeof window !== "undefined"
+      ? localStorage.getItem("agentId") || localStorage.getItem("userId") || ""
+      : "") ||
+    primaryTeammates[0]?.id ||
+    "";
+  const managerId = mode === "CREATE"
+    ? creatorId
+    : initialInbox?.members?.find((m) => m.roleInInbox === "MANAGER" || m.roleInInbox === "ADMIN")?.memberId
+      || primaryTeammates[0]?.id;
+
+  const savedMembers = initialInbox?.members ?? [];
+  const savedInboxRoles = new Map(savedMembers.map((member) => [member.memberId, member.roleInInbox]));
+  const showSavedRotation = initialInbox?.assignmentMethod === "ROUND_ROBIN" &&
+    savedMembers.length === primaryTeammates.length &&
+    savedMembers.every((member, index) => member.memberId === primaryTeammates[index]?.id);
+  const displayTeammate = (teammate: TeammateItem): TeammateItem => ({
+    ...teammate,
+    role: savedInboxRoles.get(teammate.id) ?? (teammate.id === managerId ? "MANAGER" : "AGENT"),
+    roundRobinPosition: showSavedRotation ? teammate.roundRobinPosition : null,
   });
 
   // Primary Search State
@@ -200,7 +219,6 @@ export function TeamInboxFormView({
       description,
       assignmentMethod,
       ignoreAwayStatus,
-      skillRouting,
       maxAssignmentLimit,
       primaryTeammates,
       secondaryTeammates,
@@ -214,7 +232,6 @@ export function TeamInboxFormView({
     description,
     assignmentMethod,
     ignoreAwayStatus,
-    skillRouting,
     maxAssignmentLimit,
     primaryTeammates,
     secondaryTeammates,
@@ -383,20 +400,11 @@ export function TeamInboxFormView({
 
     try {
       if (mode === "CREATE") {
-        const effectiveUserId =
-          user?.agentId ||
-          user?.id ||
-          (typeof window !== "undefined"
-            ? localStorage.getItem("agentId") || localStorage.getItem("userId") || ""
-            : "") ||
-          primaryTeammates[0]?.id ||
-          "";
-
         const payload: CreateTeamInboxRequest = {
           name: trimmedName,
           description: description.trim(),
           tenantId: tenantId,
-          userId: effectiveUserId,
+          userId: creatorId,
           assignmentMethod: assignmentMethod,
           ignoreAwayStatus: ignoreAwayStatus,
           maxAssignmentLimit: assignmentMethod !== "MANUAL" ? maxAssignmentLimit : 0,
@@ -412,12 +420,6 @@ export function TeamInboxFormView({
         }
         onSuccess(`Team inbox "${trimmedName}" created successfully!`);
       } else if (mode === "EDIT" && initialInbox) {
-        // Find existing manager (if any) or fallback to first primary teammate
-        const currentManager = initialInbox.members?.find(
-          (m) => m.roleInInbox === "MANAGER" || m.roleInInbox === "ADMIN"
-        );
-        const managerId = currentManager?.memberId || primaryTeammates[0]?.id;
-
         await conversationService.updateTeamInbox(initialInbox.id, {
           name: trimmedName,
           description: description.trim(),
@@ -474,12 +476,11 @@ export function TeamInboxFormView({
         setAssignmentMethod={handleAssignmentMethodChange}
         ignoreAwayStatus={ignoreAwayStatus}
         setIgnoreAwayStatus={setIgnoreAwayStatus}
-        skillRouting={skillRouting}
-        setSkillRouting={setSkillRouting}
         maxAssignmentLimit={maxAssignmentLimit}
         setMaxAssignmentLimit={setMaxAssignmentLimit}
-        primaryTeammates={primaryTeammates}
-        secondaryTeammates={secondaryTeammates}
+        primaryTeammates={primaryTeammates.map(displayTeammate)}
+        secondaryTeammates={secondaryTeammates.map(displayTeammate)}
+        showSavedRotation={showSavedRotation}
         searchPrimaryText={searchPrimaryText}
         setSearchPrimaryText={setSearchPrimaryText}
         showPrimaryDropdown={showPrimaryDropdown}
@@ -513,11 +514,13 @@ export function TeamInboxFormView({
         onClose={() => setIsCancelModalOpen(false)}
         onConfirm={handleConfirmCancel}
       />
-      <ChoosePlanModal
-        isOpen={isPlanModalOpen}
-        onClose={() => setIsPlanModalOpen(false)}
-        onSelectPlan={() => setIsPlanModalOpen(false)}
-      />
+      {isPlanModalOpen && (
+        <PlanUpgradeModal
+          featureKey="ROUND_ROBIN_ASSIGNMENT"
+          onClose={() => setIsPlanModalOpen(false)}
+          onSuccess={() => setIsPlanModalOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import iuh.fit.conversationservice.dto.event.EmailInboundEvent;
 import iuh.fit.conversationservice.dto.event.EmailProcessingFailedEvent;
 import iuh.fit.conversationservice.dto.event.EmailSendFailedEvent;
 import iuh.fit.conversationservice.dto.event.EmailSentEvent;
+import iuh.fit.conversationservice.dto.event.SubscriptionEntitlementChangedEvent;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.support.converter.DefaultJackson2JavaTypeMapper;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
@@ -38,7 +39,8 @@ public class RabbitMQConfig {
                 "iuh.fit.notificationservice.dto.event.EmailProcessingFailedEvent", EmailProcessingFailedEvent.class,
                 "iuh.fit.notificationservice.dto.event.EmailSentEvent", EmailSentEvent.class,
                 "iuh.fit.notificationservice.dto.event.EmailSendFailedEvent", EmailSendFailedEvent.class,
-                "iuh.fit.channelservice.dto.event.CampaignDeliveryFailedEvent", CampaignDeliveryFailedEvent.class
+                "iuh.fit.channelservice.dto.event.CampaignDeliveryFailedEvent", CampaignDeliveryFailedEvent.class,
+                "iuh.fit.workspaceservice.event.SubscriptionEntitlementChangedEvent", SubscriptionEntitlementChangedEvent.class
         ));
 
         Jackson2JsonMessageConverter converter = new Jackson2JsonMessageConverter();

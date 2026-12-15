@@ -8,6 +8,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { toast } from "@/components/ui/toast";
 import {
   ACCOUNT_SUSPENDED_CODE,
+  markSessionEnded,
   type SessionEndReason,
 } from "@/lib/session-notice";
 import { PLAN_UPGRADE_REQUIRED_EVENT } from "@/constants/plan-features";
@@ -57,7 +58,10 @@ function readRetryAfterSeconds(value: unknown): number | null {
   return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : null;
 }
 
-function readErrorMetadata(data: unknown): { code: string; traceId: string | null } {
+function readErrorMetadata(data: unknown): {
+  code: string;
+  traceId: string | null;
+} {
   if (!data || typeof data !== "object") {
     return { code: "REQUEST_FAILED", traceId: null };
   }
@@ -150,11 +154,18 @@ function humanizeApiMessage(rawMessage: string): string {
 
   // Nếu chuỗi có dạng "TECHNICAL_ERROR_CODE: Nội dung thông báo", loại bỏ tiền tố mã lỗi kỹ thuật
   const codePrefixMatch = trimmed.match(/^[A-Z][A-Z0-9_]{3,}:\s*(.+)$/);
-  if (codePrefixMatch?.[1]) {
-    return codePrefixMatch[1];
-  }
+  const baseMessage = codePrefixMatch?.[1] ?? trimmed;
 
-  return trimmed;
+  // Loại bỏ các thẻ metadata kỹ thuật như [entitlement=...] hoặc [plan=..., entitlement=...]
+  // và đổi tên mã quota kỹ thuật sang tên dễ hiểu cho người dùng
+  return baseMessage
+    .replace(/\s*\[(?:plan|entitlement)=[^\]]+\]/gi, "")
+    .replace(/\bMAX_KB_SIZE_MB\b/g, "Knowledge storage")
+    .replace(/\bMAX_AGENTS\b/g, "Active teammates")
+    .replace(/\bMAX_CHANNELS\b/g, "Connected channels")
+    .replace(/\bMAX_TEAM_INBOXES\b/g, "Team inboxes")
+    .replace(/\bMAX_BRANDS\b/g, "Brands")
+    .trim();
 }
 
 function planRequirement(data: unknown, message: string): string | null {
@@ -171,25 +182,34 @@ function planRequirement(data: unknown, message: string): string | null {
     ) {
       return "MAX_AGENTS";
     }
+    // Quota exceeded (e.g. OVER_QUOTA or scheduled downgrade cap) or expired/suspended
+    // access denials are handled by toast, route guards, and dashboard banners —
+    // do not auto-pop the upgrade modal behind active dialogs.
+    const normalizedMessage = message.toUpperCase();
+    if (
+      body.code === "PLAN_QUOTA_EXCEEDED" ||
+      body.error === "PLAN_QUOTA_EXCEEDED" ||
+      body.code === "SUBSCRIPTION_EXPIRED" ||
+      body.error === "SUBSCRIPTION_EXPIRED" ||
+      body.code === "SUBSCRIPTION_SUSPENDED" ||
+      body.error === "SUBSCRIPTION_SUSPENDED" ||
+      normalizedMessage.includes("SUBSCRIPTION_EXPIRED") ||
+      normalizedMessage.includes("SUBSCRIPTION_SUSPENDED")
+    ) {
+      return null;
+    }
     const explicitlyPlanBlocked =
       body.code === "PLAN_UPGRADE_REQUIRED" ||
       body.error === "PLAN_UPGRADE_REQUIRED" ||
-      body.code === "PLAN_QUOTA_EXCEEDED" ||
-      body.error === "PLAN_QUOTA_EXCEEDED" ||
       body.status === 1082;
     if (explicitlyPlanBlocked && typeof body.featureKey === "string")
       return body.featureKey;
-    const normalizedMessage = message.toUpperCase();
     if (
       !explicitlyPlanBlocked &&
-      !normalizedMessage.includes("PLAN_UPGRADE_REQUIRED") &&
-      !normalizedMessage.includes("PLAN_QUOTA_EXCEEDED")
+      !normalizedMessage.includes("PLAN_UPGRADE_REQUIRED")
     )
       return null;
-  } else if (
-    !message.toUpperCase().includes("PLAN_UPGRADE_REQUIRED") &&
-    !message.toUpperCase().includes("PLAN_QUOTA_EXCEEDED")
-  ) {
+  } else if (!message.toUpperCase().includes("PLAN_UPGRADE_REQUIRED")) {
     return null;
   }
   const normalized = message.toUpperCase();
@@ -278,14 +298,6 @@ function processQueue(error: AxiosError | null) {
   failedQueue = [];
 }
 
-function isActiveSessionEstablished(): boolean {
-  const storeState = useAuthStore.getState();
-  return (
-    storeState.initialized &&
-    (storeState.isAuthenticated || Boolean(storeState.user))
-  );
-}
-
 /**
  * Chuyển hướng về login khi refresh token cũng hết hạn.
  *
@@ -293,10 +305,17 @@ function isActiveSessionEstablished(): boolean {
  * phải /login của tenant — nếu không, một admin bị văng session sẽ thấy trang đăng nhập sai
  * và mất bối cảnh mình đang ở khu vực nào.
  */
+let isIntentionalSignOut = false;
+
+export function setIntentionalSignOut(active: boolean) {
+  isIntentionalSignOut = active;
+}
+
 export function handleUnauthorized(reason: SessionEndReason = "session-ended") {
   if (typeof window === "undefined") return;
+  if (isIntentionalSignOut && reason === "session-ended") return;
 
-  const activeSession = isActiveSessionEstablished();
+  const activeSession = useAuthStore.getState().sessionConfirmed;
 
   localStorage.removeItem("currentUser");
   localStorage.removeItem("auth-storage");
@@ -316,7 +335,9 @@ export function handleUnauthorized(reason: SessionEndReason = "session-ended") {
 
   if (!isAuthPage && isProtectedRoute) {
     const currentUrl = window.location.pathname + window.location.search;
-    const shouldIncludeReason = reason === "account-suspended" || activeSession;
+    const shouldIncludeReason =
+      reason === "account-suspended" ||
+      (activeSession && markSessionEnded(loginPath));
     const reasonSuffix = shouldIncludeReason ? `&reason=${reason}` : "";
     window.location.href = `${loginPath}?redirect=${encodeURIComponent(currentUrl)}${reasonSuffix}`;
   }
@@ -341,6 +362,7 @@ apiClient.interceptors.response.use(
     if (
       error.response?.status !== 401 ||
       isAuthEndpoint ||
+      isIntentionalSignOut ||
       originalRequest?._retry ||
       typeof window === "undefined"
     ) {
@@ -390,7 +412,13 @@ apiClient.interceptors.response.use(
           typeof window !== "undefined" &&
           !window.location.pathname.includes("/accept-invite")
         ) {
-          window.dispatchEvent(new CustomEvent("permissions-stale"));
+          const isSubscriptionOrQuotaCode =
+            metadata.code === "PLAN_QUOTA_EXCEEDED" ||
+            metadata.code === "SUBSCRIPTION_EXPIRED" ||
+            metadata.code === "SUBSCRIPTION_SUSPENDED";
+          if (!isSubscriptionOrQuotaCode) {
+            window.dispatchEvent(new CustomEvent("permissions-stale"));
+          }
           const displayMsg =
             message &&
             message !== "Unauthorized" &&

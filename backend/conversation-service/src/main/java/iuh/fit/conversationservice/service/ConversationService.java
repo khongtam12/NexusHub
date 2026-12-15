@@ -2,8 +2,10 @@ package iuh.fit.conversationservice.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import feign.FeignException;
 import iuh.fit.conversationservice.client.ContactServiceClient;
 import iuh.fit.conversationservice.client.ChannelClient;
+import iuh.fit.conversationservice.client.FinRoutingClient;
 import iuh.fit.conversationservice.client.MembershipClient;
 import iuh.fit.conversationservice.dto.event.EmailAttachmentDto;
 import iuh.fit.conversationservice.dto.event.EmailInboundEvent;
@@ -21,11 +23,13 @@ import lombok.AllArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -57,6 +61,7 @@ public class ConversationService {
         private final ConversationMapper conversationMapper;
         private final ContactServiceClient contactServiceClient;
         private final ChannelClient channelClient;
+        private final FinRoutingClient finRoutingClient;
         private final TeamInboxRepository teamInboxRepository;
         private final TeamInboxChannelMappingRepository teamInboxChannelMappingRepository;
         private static final String CONVERSATION_REALTIME_TOPIC = "conversation:realtime-topic";
@@ -65,6 +70,7 @@ public class ConversationService {
         private final InboxAccessService inboxAccessService;
         private final ObjectMapper objectMapper;
         private final AssignmentStrategyFactory assignmentStrategyFactory;
+        private final PlanEntitlementGuard planEntitlementGuard;
         private final ConversationMentionRepository conversationMentionRepository;
         private final StringRedisTemplate redisTemplate;
         @Value("${app.conversation.reopen-threshold-hours:24}")
@@ -74,6 +80,10 @@ public class ConversationService {
         private final MembershipClient membershipClient;
         private final ConversationTransitionRecorder transitionRecorder;
         private final ChatAwayMessageService chatAwayMessageService;
+        private final OfficeHoursEvaluator officeHoursEvaluator;
+        private final ApplicationEventPublisher eventPublisher;
+        @Value("${app.fin.handoff-auto-assignment.enabled:false}")
+        private boolean aiHandoffAutoAssignmentEnabled;
 
         @Transactional
         public ConversationDetailResponse createConversation(ConversationRequest rq) throws JsonProcessingException {
@@ -236,12 +246,67 @@ public class ConversationService {
         public ConversationDetailResponse updateStatus(String conversationId, UpdateConversationStatusRequest rq) {
                 Conversation conversation = conversationRepository.findById(conversationId)
                                 .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+                return statusResponse(
+                                applyStatus(conversation, rq.getToStatus(), rq.getTrigger(), rq.getReason(), false));
+        }
 
+        @Transactional
+        public ConversationDetailResponse updateStatusAsAgent(String tenantId, String conversationId,
+                        UpdateConversationStatusRequest rq) {
+                Conversation conversation = conversationRepository
+                                .findByIdAndTenantIdForUpdate(conversationId, tenantId)
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+                return statusResponse(
+                                applyStatus(conversation, rq.getToStatus(), rq.getTrigger(), rq.getReason(), true));
+        }
+
+        private ConversationDetailResponse statusResponse(Conversation saved) {
+                Map<String, ContactResponse> contactMap = fetchContactMap(
+                                saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId()));
+                return enrichConversationDetailResponse(saved, contactMap);
+        }
+
+        @Transactional
+        public boolean recordAiHandoff(String tenantId, String conversationId, String reason) {
+                Conversation conversation = conversationRepository
+                                .findByIdAndTenantIdForUpdate(conversationId, tenantId)
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+                if (conversation.getStatus() != ConversationStatus.BOT_HANDLED
+                                || conversation.hasHumanHandoff() || hasAssignee(conversation)
+                                || Boolean.TRUE.equals(conversation.getIsSpam())) {
+                        return false;
+                }
+
+                boolean autoAssign = aiHandoffAutoAssignmentEnabled;
+                if (autoAssign) {
+                        conversation.setInbox(resolveHandoffInbox(conversation));
+                }
+                Conversation saved = applyStatus(conversation, ConversationStatus.PENDING_AGENT,
+                                StateTrigger.LOW_AI_CONFIDENCE, reason, false);
+                if (autoAssign && saved.getInbox() != null) {
+                        eventPublisher.publishEvent(new AiHandoffAssignmentListener.Requested(
+                                        tenantId, conversationId, saved.getInbox().getId(),
+                                        saved.getHumanHandoffToken()));
+                } else {
+                        logHandoffAssignment(autoAssign ? "no_inbox" : "disabled", tenantId, conversationId);
+                }
+                return true;
+        }
+
+        private Conversation applyStatus(Conversation conversation, ConversationStatus toStatus,
+                        StateTrigger trigger, String reason, boolean staffAction) {
                 ConversationStatus fromStatus = conversation.getStatus();
-                ConversationStatus toStatus = rq.getToStatus();
 
                 if (toStatus == null || fromStatus == toStatus
-                                || !ALLOWED_STATUS_TRANSITIONS.getOrDefault(fromStatus, Set.of()).contains(toStatus)) {
+                                || !ALLOWED_STATUS_TRANSITIONS.getOrDefault(fromStatus, Set.of()).contains(toStatus)
+                                || (toStatus == ConversationStatus.BOT_HANDLED
+                                                && (hasAssignee(conversation)
+                                                                || (conversation.hasHumanHandoff()
+                                                                                && !(staffAction && trigger == StateTrigger.AGENT_RETURN_TO_BOT))))
+                                || (toStatus == ConversationStatus.PENDING_AGENT
+                                                && trigger == StateTrigger.LOW_AI_CONFIDENCE
+                                                && (fromStatus != ConversationStatus.BOT_HANDLED
+                                                                || hasAssignee(conversation)))) {
                         throw new AppException(ErrorCode.INVALID_STATUS_TRANSITION);
                 }
 
@@ -252,8 +317,8 @@ public class ConversationService {
                                 .fromStatus(fromStatus)
                                 .toStatus(toStatus)
                                 .assigneeId(conversation.getAssignedAgentId())
-                                .trigger(rq.getTrigger())
-                                .reason(rq.getReason())
+                                .trigger(trigger)
+                                .reason(reason)
                                 .timestamp(now)
                                 .build();
 
@@ -262,6 +327,9 @@ public class ConversationService {
                 conversation.setUpdatedAt(now);
                 if (toStatus == ConversationStatus.PENDING_AGENT) {
                         conversation.setLastHandoffAt(now);
+                        if (trigger == StateTrigger.LOW_AI_CONFIDENCE) {
+                                conversation.setHumanHandoffToken(UUID.randomUUID().toString());
+                        }
                 }
 
                 if (toStatus == ConversationStatus.RESOLVED) {
@@ -269,6 +337,9 @@ public class ConversationService {
                         conversation.setUnreadCount(0);
                 } else {
                         conversation.setClosedAt(null);
+                }
+                if (toStatus == ConversationStatus.RESOLVED || toStatus == ConversationStatus.BOT_HANDLED) {
+                        conversation.setHumanHandoffToken(null);
                 }
                 Conversation saved = conversationRepository.save(conversation);
                 transitionRecorder.trackCascaded(saved, transition, saved.getAssignedAgentId());
@@ -308,9 +379,105 @@ public class ConversationService {
                         log.error("Failed to publish conversation status change event", e);
                 }
 
-                Map<String, ContactResponse> contactMap = fetchContactMap(
-                                saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId()));
-                return enrichConversationDetailResponse(saved, contactMap);
+                return saved;
+        }
+
+        private TeamInbox resolveHandoffInbox(Conversation conversation) {
+                String tenantId = conversation.getTenantId();
+                if (isActiveTenantInbox(conversation.getInbox(), tenantId)) {
+                        return conversation.getInbox();
+                }
+                Optional<TeamInbox> mapped = Optional.empty();
+                if (conversation.getChannelId() != null && !conversation.getChannelId().isBlank()) {
+                        mapped = teamInboxChannelMappingRepository
+                                        .findByTenantIdAndChannelIdOrderByCreatedAtDescIdAsc(tenantId,
+                                                        conversation.getChannelId())
+                                        .stream()
+                                        .map(TeamInboxChannelMapping::getInbox)
+                                        .filter(inbox -> isActiveTenantInbox(inbox, tenantId))
+                                        .findFirst();
+                }
+                return mapped.orElseGet(() -> teamInboxRepository.findByTenantIdAndIsDefaultTrue(tenantId)
+                                .filter(inbox -> isActiveTenantInbox(inbox, tenantId)).orElse(null));
+        }
+
+        private static boolean isActiveTenantInbox(TeamInbox inbox, String tenantId) {
+                return inbox != null && !inbox.isArchived() && Objects.equals(tenantId, inbox.getTenantId());
+        }
+
+        private static boolean hasAssignee(Conversation conversation) {
+                return conversation.getAssignedAgentId() != null && !conversation.getAssignedAgentId().isBlank();
+        }
+
+        private static void logHandoffAssignment(String outcome, String tenantId, String conversationId) {
+                log.info("ai_handoff_assignment outcome={} tenantId={} conversationId={}",
+                                outcome, tenantId, conversationId);
+        }
+
+        @Transactional(propagation = Propagation.REQUIRES_NEW)
+        public void assignAiHandoffIfPending(AiHandoffAssignmentListener.Requested request) {
+                String tenantId = request.tenantId();
+                String conversationId = request.conversationId();
+                Conversation conversation = conversationRepository
+                                .findByIdAndTenantIdForUpdate(conversationId, tenantId)
+                                .orElse(null);
+                if (conversation != null && hasAssignee(conversation)) {
+                        logHandoffAssignment("already_assigned", tenantId, conversationId);
+                        return;
+                }
+                if (conversation == null || conversation.getStatus() != ConversationStatus.PENDING_AGENT
+                                || !conversation.hasHumanHandoff()
+                                || !Objects.equals(conversation.getHumanHandoffToken(), request.handoffToken())
+                                || Boolean.TRUE.equals(conversation.getIsSpam())) {
+                        logHandoffAssignment("no_longer_pending", tenantId, conversationId);
+                        return;
+                }
+                if (conversation.getInbox() == null || !request.inboxId().equals(conversation.getInbox().getId())) {
+                        logHandoffAssignment("inbox_changed", tenantId, conversationId);
+                        return;
+                }
+                // Serialize selection for simultaneous AI handoffs to the same inbox capacity
+                // pool.
+                TeamInbox inbox = teamInboxRepository.findByIdAndTenantIdForUpdate(request.inboxId(), tenantId)
+                                .filter(candidate -> isActiveTenantInbox(candidate, tenantId)).orElse(null);
+                if (inbox == null) {
+                        logHandoffAssignment("no_inbox", tenantId, conversationId);
+                        return;
+                }
+                AssignmentMethod method = inbox.getAssignmentMethod();
+                if (method == null || method == AssignmentMethod.MANUAL) {
+                        logHandoffAssignment("manual", tenantId, conversationId);
+                        return;
+                }
+                if (!planEntitlementGuard.hasAssignmentMethodFeature(tenantId, method)) {
+                        log.info("AI handoff assignment method={} not entitled for tenant={}, falling back to MANUAL",
+                                        method, tenantId);
+                        logHandoffAssignment("plan_fallback_manual", tenantId, conversationId);
+                        return;
+                }
+                if (officeHoursEvaluator.isOutsideOfficeHours(inbox, Instant.now())) {
+                        logHandoffAssignment("outside_hours", tenantId, conversationId);
+                        return;
+                }
+                String agentId = assignmentStrategyFactory.getStrategy(method).selectAgent(inbox, conversation)
+                                .filter(agent -> teamInboxMemberRepository
+                                                .findByInboxIdAndMemberId(inbox.getId(), agent)
+                                                .filter(member -> InboxRole.AGENT.equals(member.getRoleInInbox()))
+                                                .isPresent())
+                                .orElse(null);
+                if (agentId == null) {
+                        logHandoffAssignment("no_eligible_agent", tenantId, conversationId);
+                        return;
+                }
+
+                conversation.setAssignedAgentId(agentId);
+                conversation.setStatus(ConversationStatus.AGENT_HANDLED);
+                conversation.setUpdatedAt(LocalDateTime.now());
+                Conversation saved = conversationRepository.save(conversation);
+                transitionRecorder.record(saved, ConversationStatus.PENDING_AGENT, null,
+                                StateTrigger.AGENT_TAKE_OVER, "ai_handoff_auto_assign");
+                publishAssigneeChanged(saved, null);
+                logHandoffAssignment("assigned", tenantId, conversationId);
         }
 
         private Map<String, ContactResponse> fetchContactMap(Set<String> contactIds) {
@@ -351,7 +518,8 @@ public class ConversationService {
         }
 
         public ConversationPageResponse getNeedsTeammateInputConversations(String tenantId, int page, int size) {
-                return toConversationPage(conversationRepository.findNeedsTeammateInput(tenantId, PageRequest.of(page, size)));
+                return toConversationPage(
+                                conversationRepository.findNeedsTeammateInput(tenantId, PageRequest.of(page, size)));
         }
 
         public ConversationPageResponse getEscalatedConversations(String tenantId, int page, int size) {
@@ -369,11 +537,15 @@ public class ConversationService {
                 return conversationRepository.countAssignedByChannelTypes(tenantId, agentId, view.getChannelTypes());
         }
 
-        public ConversationPageResponse scopedPage(org.springframework.data.jpa.domain.Specification<Conversation> filter,
+        public ConversationPageResponse scopedPage(
+                        org.springframework.data.jpa.domain.Specification<Conversation> filter,
                         int page, int size) {
                 return toConversationPage(conversationRepository.findAll(filter, PageRequest.of(page, size,
-                        org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Order.desc("lastMessageSentAt").nullsLast(),
-                                org.springframework.data.domain.Sort.Order.desc("createdAt"), org.springframework.data.domain.Sort.Order.desc("id")))));
+                                org.springframework.data.domain.Sort.by(
+                                                org.springframework.data.domain.Sort.Order.desc("lastMessageSentAt")
+                                                                .nullsLast(),
+                                                org.springframework.data.domain.Sort.Order.desc("createdAt"),
+                                                org.springframework.data.domain.Sort.Order.desc("id")))));
         }
 
         public long scopedCount(org.springframework.data.jpa.domain.Specification<Conversation> filter) {
@@ -381,13 +553,14 @@ public class ConversationService {
         }
 
         public ConversationPageResponse scopedRecent(String id,
-                        iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer, int page, int size) {
+                        iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer, int page,
+                        int size) {
                 var conversation = conversationRepository.findByIdAndTenantId(id, viewer.tenant())
-                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
                 return scopedPage(viewer.visible().and((c, q, cb) -> cb.and(
-                        cb.equal(c.get("contactId"), conversation.getContactId()), cb.notEqual(c.get("id"), id),
-                        cb.or(cb.isNull(c.get("isSpam")), cb.isFalse(c.get("isSpam"))))),
-                        page, Math.min(size, MAX_RECENT_CONVERSATIONS_PAGE_SIZE));
+                                cb.equal(c.get("contactId"), conversation.getContactId()), cb.notEqual(c.get("id"), id),
+                                cb.or(cb.isNull(c.get("isSpam")), cb.isFalse(c.get("isSpam"))))),
+                                page, Math.min(size, MAX_RECENT_CONVERSATIONS_PAGE_SIZE));
         }
 
         public void addScopedSidebarMetadata(InboxSidebarSummaryResponse summary,
@@ -405,8 +578,10 @@ public class ConversationService {
                 }
         }
 
-        public long scopedUnreadMentions(iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer) {
-                return conversationMentionRepository.count(viewer.mentions().and((m, q, cb) -> cb.isFalse(m.get("isRead"))));
+        public long scopedUnreadMentions(
+                        iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer) {
+                return conversationMentionRepository
+                                .count(viewer.mentions().and((m, q, cb) -> cb.isFalse(m.get("isRead"))));
         }
 
         private ConversationPageResponse toConversationPage(Page<Conversation> conversationPage) {
@@ -501,8 +676,9 @@ public class ConversationService {
                                         .getEmailChannelStatus(
                                                         conversation.getTenantId(),
                                                         mailboxEmail,
-                                                        conversation.getInbox() != null ? conversation.getInbox().getId() : null
-                                        )
+                                                        conversation.getInbox() != null
+                                                                        ? conversation.getInbox().getId()
+                                                                        : null)
                                         .getBody();
                         if (status == null) {
                                 response.setEmailChannelStatus("MISSING");
@@ -538,7 +714,8 @@ public class ConversationService {
                 }
 
                 try {
-                        ChannelStatusResponse status = channelClient.getChannelStatus(conversation.getChannelId()).getBody();
+                        ChannelStatusResponse status = channelClient.getChannelStatus(conversation.getChannelId())
+                                        .getBody();
                         if (status == null) {
                                 response.setChannelStatus("MISSING");
                                 response.setChannelCanSend(false);
@@ -829,6 +1006,7 @@ public class ConversationService {
                                 }
 
                                 existing.setStatus(toStatus);
+                                existing.setHumanHandoffToken(null);
                                 existing.setClosedAt(null);
                                 existing.setUpdatedAt(now);
                                 existing.setUnreadCount(1);
@@ -875,13 +1053,16 @@ public class ConversationService {
                                         .orElse(null);
                 }
 
+                boolean finLive = isFinLiveForNewConversation(tenantId, effectiveChannelType, channelId);
+                ConversationStatus initialStatus = finLive
+                                ? ConversationStatus.BOT_HANDLED : ConversationStatus.PENDING_AGENT;
                 Conversation newConv = Conversation.builder()
                                 .tenantId(tenantId)
                                 .contactId(contactId)
                                 .channelType(effectiveChannelType)
                                 .channelId(channelId)
                                 .inbox(targetInbox)
-                                .status(ConversationStatus.BOT_HANDLED) // Đăng ký mới mặc định cho Bot
+                                .status(initialStatus)
                                 .unreadCount(0)
                                 .isSpam(false)
                                 .createdAt(now)
@@ -892,17 +1073,34 @@ public class ConversationService {
                 ConversationStateTransition transition = ConversationStateTransition.builder()
                                 .conversation(newConv)
                                 .fromStatus(null)
-                                .toStatus(ConversationStatus.BOT_HANDLED)
+                                .toStatus(initialStatus)
                                 .trigger(StateTrigger.CUSTOMER_NEW_MESSAGE)
-                                .reason("Khởi tạo cuộc hội thoại mới qua Web Widget")
+                                .reason("Khởi tạo cuộc hội thoại mới")
                                 .timestamp(now)
                                 .build();
                 newConv.getStateTransitions().add(transition);
 
                 Conversation saved = conversationRepository.save(newConv);
                 transitionRecorder.trackCascaded(saved, transition, null);
-                autoAssignIfPossible(saved);
+                if (!finLive) {
+                        autoAssignIfPossible(saved);
+                }
                 return saved.getId();
+        }
+
+        private boolean isFinLiveForNewConversation(String tenantId, String channelType, String channelId) {
+                if (tenantId == null || tenantId.isBlank()) {
+                        return false;
+                }
+                try {
+                        FinRoutingClient.InitialRouting routing =
+                                        finRoutingClient.initialRouting(tenantId, channelType, channelId);
+                        return routing != null && routing.finLive();
+                } catch (FeignException e) {
+                        log.warn("Fin routing unavailable; using human routing tenantId={} channelId={} status={}",
+                                        tenantId, channelId, e.status());
+                        return false;
+                }
         }
 
         private static boolean isAwaitingCampaignReply(Conversation conversation) {
@@ -923,7 +1121,8 @@ public class ConversationService {
                 summary.addCount("allConversations", conversationRepository.countAllActive(tenantId));
                 summary.addCount("needsInput",
                                 tenantId != null ? conversationRepository.countNeedsTeammateInput(tenantId) : 0);
-                // slaWarning do ConversationController bổ sung (SlaSummaryService.countWarning).
+                // slaWarning do ConversationController bổ sung
+                // (SlaSummaryService.countWarning).
                 summary.addCount("mentions", conversationMentionRepository
                                 .countByTenantIdAndMentionedAgentIdAndIsReadFalse(tenantId, memberId));
 
@@ -1151,7 +1350,8 @@ public class ConversationService {
         }
 
         /**
-         * Dựng trang hội thoại từ danh sách id đã sắp sẵn (ví dụ view SLA Warning sắp theo hạn SLA),
+         * Dựng trang hội thoại từ danh sách id đã sắp sẵn (ví dụ view SLA Warning sắp
+         * theo hạn SLA),
          * giữ nguyên thứ tự của danh sách id.
          */
         @Transactional(readOnly = true)
@@ -1169,7 +1369,8 @@ public class ConversationService {
 
                 return ConversationPageResponse.builder()
                                 .conversations(ordered.stream()
-                                                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                                                .map(conversation -> enrichConversationListResponse(conversation,
+                                                                contactMap))
                                                 .collect(Collectors.toList()))
                                 .hasMore(idPage.hasNext())
                                 .page(idPage.getNumber())
@@ -1182,7 +1383,8 @@ public class ConversationService {
         @Transactional
         public ConversationDetailResponse assignAgent(String tenantId, String userId, String conversationId,
                         String agentId, Integer version) {
-                Conversation conversation = conversationRepository.findByIdAndTenantId(conversationId, tenantId)
+                Conversation conversation = conversationRepository
+                                .findByIdAndTenantIdForUpdate(conversationId, tenantId)
                                 .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
 
                 boolean assigning = agentId != null && !agentId.isBlank();
@@ -1197,7 +1399,6 @@ public class ConversationService {
                 String previousAssignedAgentId = conversation.getAssignedAgentId();
                 ConversationStatus previousStatus = conversation.getStatus();
                 LocalDateTime dbNow = LocalDateTime.now();
-                Instant eventNow = Instant.now();
 
                 conversation.setAssignedAgentId(assigning ? agentId : null);
                 conversation.setUpdatedAt(dbNow);
@@ -1216,6 +1417,11 @@ public class ConversationService {
                                 assigning ? StateTrigger.AGENT_TAKE_OVER : StateTrigger.AGENT_RETURN_TO_QUEUE,
                                 "manual_assign");
 
+                publishAssigneeChanged(saved, previousAssignedAgentId);
+                return statusResponse(saved);
+        }
+
+        private void publishAssigneeChanged(Conversation saved, String previousAssignedAgentId) {
                 Map<String, Object> eventPayload = new HashMap<>();
                 eventPayload.put("eventName", "assignee.changed");
                 eventPayload.putAll(buildConversationSummaryPayload(saved));
@@ -1228,7 +1434,7 @@ public class ConversationService {
                 realtimeEvent.put("scope", "conversation");
                 realtimeEvent.put("scopeId", saved.getId());
                 realtimeEvent.put("workspaceId", saved.getTenantId());
-                realtimeEvent.put("timestamp", eventNow.toString());
+                realtimeEvent.put("timestamp", Instant.now().toString());
                 realtimeEvent.put("data", eventPayload);
 
                 try {
@@ -1246,19 +1452,15 @@ public class ConversationService {
                                         .status(ConversationOutboxStatus.PENDING)
                                         .attempts(0)
                                         .maxAttempts(5)
-                                        .createdAt(dbNow)
-                                        .nextRetryAt(dbNow)
+                                        .createdAt(saved.getUpdatedAt())
+                                        .nextRetryAt(saved.getUpdatedAt())
                                         .build();
 
                         conversationOutboxRepository.save(outboxEvent);
                 } catch (Exception e) {
-                        throw new RuntimeException("Failed to create outbox event for conversationId=" + conversationId,
+                        throw new RuntimeException("Failed to create outbox event for conversationId=" + saved.getId(),
                                         e);
                 }
-
-                Map<String, ContactResponse> contactMap = fetchContactMap(
-                                saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId()));
-                return enrichConversationDetailResponse(saved, contactMap);
         }
 
         @Transactional
@@ -1267,6 +1469,7 @@ public class ConversationService {
                                 .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
 
                 conversation.setStatus(ConversationStatus.RESOLVED);
+                conversation.setHumanHandoffToken(null);
                 conversation.setUpdatedAt(LocalDateTime.now());
                 conversation.setClosedAt(LocalDateTime.now());
 
@@ -1489,6 +1692,11 @@ public class ConversationService {
                         log.debug("Inbox {} uses MANUAL assignment, skipping", inbox.getId());
                         return;
                 }
+                if (!planEntitlementGuard.hasAssignmentMethodFeature(conversation.getTenantId(), method)) {
+                        log.info("Auto-assignment method={} not entitled for tenant={}, falling back to MANUAL for conversation={}",
+                                        method, conversation.getTenantId(), conversation.getId());
+                        return;
+                }
 
                 try {
                         var strategy = assignmentStrategyFactory.getStrategy(method);
@@ -1547,11 +1755,15 @@ public class ConversationService {
 
         @Transactional(readOnly = true)
         public Page<MentionResponse> getMentions(
-                        iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer, int page, int size) {
+                        iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer, int page,
+                        int size) {
                 String agentId = viewer.member().memberId();
                 Pageable pageable = PageRequest.of(page, size,
-                        org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "id"));
-                Page<ConversationMention> mentionPage = conversationMentionRepository.findAll(viewer.mentions(), pageable);
+                                org.springframework.data.domain.Sort.by(
+                                                org.springframework.data.domain.Sort.Direction.DESC, "createdAt",
+                                                "id"));
+                Page<ConversationMention> mentionPage = conversationMentionRepository.findAll(viewer.mentions(),
+                                pageable);
 
                 Set<String> contactIds = mentionPage.getContent().stream()
                                 .map(m -> m.getConversation() != null ? m.getConversation().getContactId() : null)
@@ -1568,7 +1780,8 @@ public class ConversationService {
                                         MentionResponse res = MentionResponse.from(m);
                                         res.setUnreadMentionCount(count);
                                         if (res.getConversation() != null) {
-                                                ContactResponse contact = contactMap.get(m.getConversation().getContactId());
+                                                ContactResponse contact = contactMap
+                                                                .get(m.getConversation().getContactId());
                                                 if (contact != null) {
                                                         res.getConversation().setContactName(contact.getName());
                                                         res.getConversation().setContactAvatar(contact.getAvatarUrl());
@@ -1672,7 +1885,5 @@ public class ConversationService {
                                 .page(conversationPage.getNumber())
                                 .build();
         }
-
-
 
 }

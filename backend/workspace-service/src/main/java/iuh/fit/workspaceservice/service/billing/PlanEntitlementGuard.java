@@ -1,14 +1,11 @@
 package iuh.fit.workspaceservice.service.billing;
 
+import iuh.fit.workspaceservice.model.billing.SubscriptionAccessMode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Enforces the resolved, versioned subscription contract inside workspace-service.
- * Callers pass current usage so this guard stays independent of feature repositories.
- */
 @Service
 @RequiredArgsConstructor
 public class PlanEntitlementGuard {
@@ -22,6 +19,7 @@ public class PlanEntitlementGuard {
 
     public void requireFeature(String tenantId, String featureKey) {
         ResolvedEntitlements entitlements = resolve(tenantId);
+        requireActiveAccess(entitlements, featureKey);
         if (!Boolean.TRUE.equals(entitlements.features().get(featureKey))) {
             throw upgradeRequired(entitlements.planCode(), featureKey,
                     "This feature is not included in the current plan");
@@ -30,6 +28,7 @@ public class PlanEntitlementGuard {
 
     public void requireQuotaCapacity(String tenantId, String quotaKey, long currentUsage) {
         ResolvedEntitlements entitlements = resolve(tenantId);
+        requireActiveAccess(entitlements, quotaKey);
         ResolvedEntitlements.QuotaValue quota = entitlements.quotas().get(quotaKey);
         if (quota == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
@@ -38,6 +37,30 @@ public class PlanEntitlementGuard {
         if (!quota.unlimited() && quota.limit() != null && currentUsage >= quota.limit()) {
             throw upgradeRequired(entitlements.planCode(), quotaKey,
                     "Current usage " + currentUsage + " has reached the plan limit " + quota.limit());
+        }
+    }
+
+    public void requireActiveSubscription(String tenantId, String actionKey) {
+        ResolvedEntitlements entitlements = resolve(tenantId);
+        requireActiveAccess(entitlements, actionKey);
+    }
+
+    public void requireCleanupOrActiveAccess(String tenantId) {
+        ResolvedEntitlements entitlements = resolve(tenantId);
+        if (entitlements.accessMode() == SubscriptionAccessMode.SUSPENDED_LOCKED) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "SUBSCRIPTION_SUSPENDED: Workspace subscription is suspended. Contact support.");
+        }
+    }
+
+    private void requireActiveAccess(ResolvedEntitlements entitlements, String entitlementKey) {
+        if (entitlements.accessMode() == SubscriptionAccessMode.SUSPENDED_LOCKED) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "SUBSCRIPTION_SUSPENDED: Workspace subscription is suspended. Contact support.");
+        }
+        if (entitlements.accessMode() == SubscriptionAccessMode.EXPIRED_RECOVERY) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "SUBSCRIPTION_EXPIRED: Your subscription has expired. Renew or clean up resources to reactivate.");
         }
     }
 

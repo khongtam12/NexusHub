@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
 
 export interface OfficeHoursConfig {
   enabled: boolean;
@@ -58,6 +59,19 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
   title = "Set team office hours",
   disabled = false,
 }) => {
+  const {
+    entitlements,
+    hasFeature,
+    loading: planLoading,
+    error: planError,
+    refresh: refreshPlan,
+  } = useSubscriptionEntitlements();
+  const planUnverified = !planLoading && (Boolean(planError) || !entitlements);
+  const planHasOfficeHours = planLoading || planUnverified || hasFeature("OFFICE_HOURS");
+  const isPausedByPlan = !planUnverified && config.enabled && !planHasOfficeHours;
+  const effectiveDisabled =
+    disabled || planLoading || !planHasOfficeHours || planUnverified;
+
   const toggleDay = (dayId: string) => {
     const updatedDays = config.days.includes(dayId)
       ? config.days.filter((d) => d !== dayId)
@@ -66,8 +80,21 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
   };
 
   return (
-    <fieldset
-      disabled={disabled}
+    <div className="space-y-3">
+      {planUnverified && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-xs text-slate-300">
+          <span>Unable to verify plan access for office hours right now.</span>
+          <button
+            type="button"
+            onClick={() => void refreshPlan()}
+            className="shrink-0 rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/10 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      <fieldset
+        disabled={effectiveDisabled}
       className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-5 text-slate-100 shadow-sm transition duration-150 disabled:opacity-60"
     >
       {/* Header Row */}
@@ -75,7 +102,11 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
             <h3 className="text-sm font-bold text-white tracking-tight">{title}</h3>
-            {config.enabled ? (
+            {isPausedByPlan ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/35 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                Paused — Requires Advanced
+              </span>
+            ) : config.enabled ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                 Active
@@ -87,7 +118,9 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
             )}
           </div>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Specify working days and business hours for this team inbox.
+            {isPausedByPlan
+              ? "Your saved office hours schedule is preserved, but out-of-hours evaluation and away replies are paused on your current plan."
+              : "Specify working days and business hours for this team inbox."}
           </p>
         </div>
 
@@ -263,6 +296,7 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
           </div>
         </div>
       )}
-    </fieldset>
+      </fieldset>
+    </div>
   );
 };

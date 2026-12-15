@@ -18,7 +18,7 @@ from app.api.contracts.knowledge_ai import (
 )
 from app.api.dependencies import require_tenant_id
 from app.application.analytics import gap_detection_jobs, knowledge_analytics
-from app.application.knowledge import copilot, copilot_router
+from app.application.knowledge import copilot, copilot_context, copilot_router
 from app.application.tools import ToolContext, copilot_tool_registry
 from app.application.knowledge.seed import content_document_id
 from app.application.pipeline import retrieval
@@ -107,6 +107,22 @@ async def copilot_suggest_endpoint(
         except Exception:
             return CopilotSuggestResponse(confident=False, suggestion="Copilot chưa xác định được yêu cầu. Vui lòng thử lại.")
         intent_name = intent.value if isinstance(intent, copilot_router.Intent) else str(intent)
+        if intent_name in copilot_router.CONVERSATION_INTENTS:
+            if not x_user_id or not x_user_id.strip():
+                raise HTTPException(status_code=403, detail="Conversation unavailable")
+            if request.conversation_id is None:
+                return CopilotSuggestResponse(
+                    confident=False, suggestion="Hãy mở hội thoại bạn muốn Copilot hỗ trợ rồi hỏi lại."
+                )
+            try:
+                result = await copilot_context.run(intent_name, tenant, x_user_id, request.conversation_id)
+            except copilot_context.ConversationDenied:
+                raise HTTPException(status_code=403, detail="Conversation unavailable") from None
+            except copilot_context.ContextUnavailable:
+                raise HTTPException(status_code=503, detail="Conversation context unavailable") from None
+            except (asyncio.TimeoutError, LLMProviderUnavailable):
+                raise HTTPException(status_code=503, detail="Copilot temporarily unavailable") from None
+            return CopilotSuggestResponse.model_validate(result)
         if copilot_tool_registry.has(intent_name):
             # Execute READ/ACTION tools centrally inside Backend using gateway-verified identity headers.
             tool_result = await copilot_tool_registry.execute(
@@ -124,7 +140,11 @@ async def copilot_suggest_endpoint(
                 tool_data=tool_result.data,
             )
         if intent_name == copilot_router.Intent.UNSUPPORTED.value:
-            return CopilotSuggestResponse(confident=False, suggestion="Copilot có thể tra phiếu đang mở, liệt kê phiếu bạn đang phụ trách hoặc tìm hướng dẫn từ tài liệu.")
+            return CopilotSuggestResponse(
+                confident=False,
+                suggestion="Hãy nói rõ bạn muốn Copilot tóm tắt, tìm thông tin còn thiếu, soạn bản nháp hay tra cứu. "
+                           "Copilot chưa thể tự gửi tin hoặc thay đổi dữ liệu.",
+            )
     result = await copilot.suggest(request.query, tenant)
     return CopilotSuggestResponse.model_validate(result.model_dump())
 

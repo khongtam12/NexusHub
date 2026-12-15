@@ -148,6 +148,31 @@ Docker logs and EC2 CPU credits. Alerts are delayed, not a hard spending cap.
 Do not run destructive image/volume cleanup automatically without a retention
 policy and verified backups.
 
+## Production container log rotation
+
+The production Compose overlay caps Docker's `json-file` logs at `50m` per
+file and keeps at most three files per container. This does not change
+application log levels or limit separate files written inside mounted volumes.
+
+Recover disk space before starting the rollout if EC2 is already full. Sync the
+Compose files from the exact release commit as usual. The deployment recreates
+the backend containers as needed; it does not recreate PostgreSQL, Redis,
+RabbitMQ, OpenSearch or Qdrant. Plan a separate maintenance window to recreate
+those containers with their existing volumes. A plain restart does not apply
+the new logging options. Keep any log history needed for investigation before
+recreating containers.
+
+Verify the running containers without printing their environment:
+
+```sh
+sudo docker inspect \
+  --format '{{.Name}} {{.HostConfig.LogConfig.Type}} {{json .HostConfig.LogConfig.Config}}' \
+  nexushub-contact-service nexushub-knowledge-service
+```
+
+Each recreated container should report `json-file`, `max-size=50m` and
+`max-file=3` in its logging options.
+
 ## Gateway rate limits: opt-in rollout
 
 Deploy the updated `api-gateway` image and Compose files before enabling
@@ -234,3 +259,26 @@ This is a per-visitor quota, not an IP-wide limit or a multipart body-size limit
   image in Instagram quotes the same Inbox message. Check that a reassigned
   teammate can open the images and a member outside the conversation cannot
   obtain new links.
+
+### Fin AI handoff auto-assignment
+
+- Update conversation-service and ai-service together. They use the private
+  `/internal/fin/initial-routing` and `/internal/fin/conversations/{id}/handoff`
+  routes; neither is a public gateway endpoint. Compose configures the AI
+  service address for Conversation Service automatically.
+- New inbound conversations on a Live channel start with Fin and do not run
+  inbox assignment until Fin actually hands off. Off and Shadow channels, or
+  an unavailable Fin routing lookup, keep the normal human assignment path.
+- The default `FIN_HANDOFF_AUTO_ASSIGN_ENABLED=false` preserves manual
+  queue assignment. New Fin handoffs stay on the human path even with the
+  flag off. Existing conversations are not backfilled or auto-assigned.
+- Set `FIN_HANDOFF_AUTO_ASSIGN_ENABLED=true` for conversation-service to
+  enable auto-assignment across all workspaces, subject to each inbox's policy
+  and agent availability. Recreate the service to apply environment changes.
+- On a test Live channel, verify Balanced and Round Robin with available
+  agents, then verify that manual inboxes, after-hours handoffs and handoffs
+  without an eligible agent stay in their queue. An agent's manual takeover
+  must not be overwritten. Search conversation-service logs for
+  `ai_handoff_assignment` and the reported outcome.
+- Roll back automatic dispatch by turning the flag off. Pending conversations
+  can still be assigned manually; the human ownership protection stays on.

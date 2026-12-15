@@ -42,6 +42,7 @@ class SubscriptionServiceTest {
     @Mock EntitlementService entitlementService;
     @Mock SubscriptionChangeRepository changeRepository;
     @Mock RabbitTemplate rabbitTemplate;
+    @Mock PlanDowngradeQuotaValidator quotaValidator;
     @InjectMocks SubscriptionService service;
 
     @Test
@@ -125,7 +126,7 @@ class SubscriptionServiceTest {
     void activeSamePlanAndCycleCanBeRenewedEarlyForTheNextPeriod() {
         TenantSubscription subscription = subscription("ADVANCED", 20, SubscriptionStatus.ACTIVE);
         subscription.setBillingCycle(BillingCycle.MONTHLY);
-        subscription.setCurrentPeriodEnd(LocalDateTime.of(2026, 12, 1, 0, 0));
+        subscription.setCurrentPeriodEnd(LocalDateTime.of(2027, 12, 1, 0, 0));
         stub(subscription, subscription.getCurrentPlanVersion());
 
         var preview = service.previewChange(TENANT_ID,
@@ -134,8 +135,8 @@ class SubscriptionServiceTest {
         assertThat(preview.action()).isEqualTo("RENEW_EARLY");
         assertThat(preview.checkoutRequired()).isTrue();
         assertThat(preview.effectiveImmediately()).isFalse();
-        assertThat(preview.warnings()).anyMatch(value -> value.contains("2026-12-01T00:00"));
-        assertThat(preview.warnings()).anyMatch(value -> value.contains("2027-01-01T00:00"));
+        assertThat(preview.warnings()).anyMatch(value -> value.contains("2027-12-01T00:00"));
+        assertThat(preview.warnings()).anyMatch(value -> value.contains("2028-01-01T00:00"));
     }
 
     @Test
@@ -292,6 +293,62 @@ class SubscriptionServiceTest {
                 "change-1", effectiveAt.minusSeconds(1));
 
         assertThat(applied).isFalse();
+        verify(subscriptionRepository, never()).save(any());
+    }
+
+    @Test
+    void doesNotApplyScheduledChangeWhenSubscriptionIsSuspended() {
+        TenantSubscription subscription = subscription("EXPERT", 30, SubscriptionStatus.SUSPENDED);
+        PlanVersion target = version("ESSENTIAL", 10);
+        LocalDateTime effectiveAt = LocalDateTime.of(2026, 12, 1, 0, 0);
+        SubscriptionChange change = SubscriptionChange.builder()
+                .id("change-suspended")
+                .tenantSubscription(subscription)
+                .targetPlanVersion(target)
+                .targetBillingCycle(BillingCycle.MONTHLY)
+                .changeType(SubscriptionChangeType.DOWNGRADE)
+                .status(SubscriptionChangeStatus.SCHEDULED)
+                .effectiveAt(effectiveAt)
+                .requestedByUserId("owner-1")
+                .build();
+
+        when(changeRepository.findByIdForUpdate("change-suspended")).thenReturn(Optional.of(change));
+        when(subscriptionRepository.findByTenantIdForUpdate(TENANT_ID)).thenReturn(Optional.of(subscription));
+
+        boolean applied = service.applyScheduledChange("change-suspended", effectiveAt.plusMinutes(5));
+
+        assertThat(applied).isFalse();
+        assertThat(subscription.getStatus()).isEqualTo(SubscriptionStatus.SUSPENDED);
+        assertThat(change.getStatus()).isEqualTo(SubscriptionChangeStatus.SCHEDULED);
+        verify(subscriptionRepository, never()).save(any());
+    }
+
+    @Test
+    void tryFulfillPaidOrderChangeReturnsDeferredSuspendedWithoutThrowing() {
+        TenantSubscription subscription = subscription("EXPERT", 30, SubscriptionStatus.SUSPENDED);
+        when(subscriptionRepository.findByTenantIdForUpdate(TENANT_ID)).thenReturn(Optional.of(subscription));
+
+        SubscriptionService.FulfillmentOutcome outcome = service.tryFulfillPaidOrderChange(
+                TENANT_ID,
+                "owner-1",
+                new SubscriptionChangePreviewRequest("EXPERT", BillingCycle.MONTHLY, false, true));
+
+        assertThat(outcome).isEqualTo(SubscriptionService.FulfillmentOutcome.DEFERRED_SUSPENDED);
+        verify(subscriptionRepository, never()).save(any());
+    }
+
+    @Test
+    void fulfillPaidOrderChangeRejectsSuspendedSubscriptionWith409() {
+        TenantSubscription subscription = subscription("EXPERT", 30, SubscriptionStatus.SUSPENDED);
+        when(subscriptionRepository.findByTenantIdForUpdate(TENANT_ID)).thenReturn(Optional.of(subscription));
+
+        assertThatThrownBy(() -> service.fulfillPaidOrderChange(
+                TENANT_ID,
+                "owner-1",
+                new SubscriptionChangePreviewRequest("EXPERT", BillingCycle.MONTHLY, false, true)))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("SUBSCRIPTION_SUSPENDED");
+
         verify(subscriptionRepository, never()).save(any());
     }
 
