@@ -23,7 +23,7 @@ def _json_response(status_code: int, payload: dict | None = None) -> httpx.Respo
 
 
 async def test_backend_executes_ticket_details_tool_internally(monkeypatch):
-    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Intent.DETAILS))
+    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Route(copilot_router.Intent.DETAILS)))
     knowledge = AsyncMock()
     monkeypatch.setattr(knowledge_ai.copilot, "suggest", knowledge)
     get_details = AsyncMock(return_value=_json_response(200, {
@@ -48,7 +48,7 @@ async def test_backend_executes_ticket_details_tool_internally(monkeypatch):
 
 
 async def test_backend_executes_my_assigned_tickets_tool_internally(monkeypatch):
-    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Intent.MINE))
+    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Route(copilot_router.Intent.MINE)))
     knowledge = AsyncMock()
     monkeypatch.setattr(knowledge_ai.copilot, "suggest", knowledge)
     list_mine = AsyncMock(return_value=_json_response(200, {"totalCount": 0, "items": []}))
@@ -69,7 +69,7 @@ async def test_backend_executes_my_assigned_tickets_tool_internally(monkeypatch)
 
 @pytest.mark.parametrize("payload", [{}, {"totalCount": "0", "items": []}, {"totalCount": 1, "items": []}])
 async def test_invalid_ticket_list_is_not_an_empty_inbox(monkeypatch, payload):
-    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Intent.MINE))
+    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Route(copilot_router.Intent.MINE)))
     monkeypatch.setattr(copilot_tools.platform_gateway, "list_copilot_my_assigned_tickets",
                         AsyncMock(return_value=_json_response(200, payload)))
     result = await knowledge_ai.copilot_suggest_endpoint(
@@ -79,7 +79,7 @@ async def test_invalid_ticket_list_is_not_an_empty_inbox(monkeypatch, payload):
 
 
 async def test_backend_handles_403_permission_denied_for_my_assigned_tickets(monkeypatch):
-    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Intent.MINE))
+    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Route(copilot_router.Intent.MINE)))
     monkeypatch.setattr(
         copilot_tools.platform_gateway,
         "list_copilot_my_assigned_tickets",
@@ -96,7 +96,7 @@ async def test_backend_handles_403_permission_denied_for_my_assigned_tickets(mon
 
 
 async def test_details_tool_without_open_conversation_prompts_user(monkeypatch):
-    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Intent.DETAILS))
+    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Route(copilot_router.Intent.DETAILS)))
     result = await knowledge_ai.copilot_suggest_endpoint(
         CopilotSuggestRequest(query="Phiếu này ưu tiên mức nào?", inbox=True),
         x_tenant_id=str(uuid4()),
@@ -108,7 +108,7 @@ async def test_details_tool_without_open_conversation_prompts_user(monkeypatch):
 
 
 async def test_unsupported_intent_returns_guidance_without_knowledge(monkeypatch):
-    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Intent.UNSUPPORTED))
+    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Route(copilot_router.Intent.UNSUPPORTED)))
     knowledge = AsyncMock()
     monkeypatch.setattr(knowledge_ai.copilot, "suggest", knowledge)
     result = await knowledge_ai.copilot_suggest_endpoint(
@@ -137,7 +137,7 @@ async def test_without_conversation_or_inbox_keeps_knowledge_path(monkeypatch):
 async def test_inbox_knowledge_question_preserves_citations_without_ticket_tool(monkeypatch):
     tenant, chunk, document = uuid4(), uuid4(), uuid4()
     query = "Mức ưu tiên cao nghĩa là gì?"
-    choose = AsyncMock(return_value=copilot_router.Intent.INFO)
+    choose = AsyncMock(return_value=copilot_router.Route(copilot_router.Intent.INFO))
     knowledge = AsyncMock(return_value=knowledge_ai.copilot.CopilotSuggestion(
         confident=True, suggestion="Hướng dẫn từ tài liệu",
         citations=[{"chunk_id": chunk, "document_id": document}]))
@@ -169,7 +169,7 @@ async def test_fast_path_routes_clear_my_assigned_ticket_queries_without_llm(mon
         "get_pipeline_dependencies",
         lambda: type("D", (), {"llm": type("L", (), {"route_call": route_call})()})(),
     )
-    assert await copilot_router.choose(query) == copilot_router.Intent.MINE
+    assert (await copilot_router.choose(query)).intent == copilot_router.Intent.MINE
     route_call.assert_not_awaited()
 
 
@@ -187,7 +187,7 @@ async def test_fast_path_defers_ambiguous_or_other_queries_to_llm(monkeypatch, q
         "get_pipeline_dependencies",
         lambda: type("D", (), {"llm": type("L", (), {"route_call": route_call})()})(),
     )
-    assert await copilot_router.choose(query) == copilot_router.Intent.UNSUPPORTED
+    assert (await copilot_router.choose(query)).intent == copilot_router.Intent.UNSUPPORTED
     route_call.assert_awaited_once()
 
 
@@ -232,7 +232,7 @@ async def test_natural_language_routes_to_context_without_client_mode(monkeypatc
 
 
 async def test_client_supplied_mode_cannot_override_router(monkeypatch):
-    choose = AsyncMock(return_value=copilot_router.Intent.UNSUPPORTED)
+    choose = AsyncMock(return_value=copilot_router.Route(copilot_router.Intent.UNSUPPORTED))
     context = AsyncMock()
     monkeypatch.setattr(copilot_router, "choose", choose)
     monkeypatch.setattr(knowledge_ai.copilot_context, "run", context)
@@ -249,7 +249,7 @@ async def test_client_supplied_mode_cannot_override_router(monkeypatch):
 
 
 async def test_context_intent_without_open_conversation_does_not_load_data(monkeypatch):
-    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Intent.SUMMARIZE))
+    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Route(copilot_router.Intent.SUMMARIZE)))
     context = AsyncMock()
     monkeypatch.setattr(knowledge_ai.copilot_context, "run", context)
     result = await knowledge_ai.copilot_suggest_endpoint(
@@ -261,7 +261,7 @@ async def test_context_intent_without_open_conversation_does_not_load_data(monke
 
 
 async def test_routed_context_denial_never_falls_back_to_knowledge(monkeypatch):
-    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Intent.MISSING_INFO))
+    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Route(copilot_router.Intent.MISSING_INFO)))
     monkeypatch.setattr(knowledge_ai.copilot_context, "run",
                         AsyncMock(side_effect=knowledge_ai.copilot_context.ConversationDenied))
     knowledge = AsyncMock()
