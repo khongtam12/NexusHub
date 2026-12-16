@@ -12,8 +12,21 @@ import {
   FileTextOutlined,
   QuestionCircleOutlined,
 } from "@ant-design/icons";
-import { knowledgeCopilotService, type CopilotCitation, type CopilotSuggestion } from "@/services/knowledge-copilot.service";
+import {
+  knowledgeCopilotService,
+  readCopilotProposal,
+  type CopilotCitation,
+  type CopilotProposal,
+  type CopilotSuggestion,
+} from "@/services/knowledge-copilot.service";
 import { toast } from "@/components/ui/toast";
+import { ApiError } from "@/services/api";
+import { ticketService, type TicketPriority, type TicketStatus } from "@/services/ticket.service";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
+import { CreateTicketModal } from "@/features/dashboard/tickets/components/create-ticket-modal";
+import { TICKET_PRIORITY_LABELS, TICKET_STATUS_LABELS } from "@/features/dashboard/tickets/utils/ticket-labels";
+import { dispatchTicketUpdated } from "@/features/dashboard/tickets/events";
 import { useWorkspaceTimezone } from "@/hooks/use-workspace-settings";
 import { useKnowledgeQuotaStatus } from "@/hooks/use-knowledge-quota-status";
 import { KnowledgeMediaGallery, type KnowledgeMediaItem } from "@/components/media/knowledge-media-gallery";
@@ -31,6 +44,67 @@ interface CopilotMessage {
   sources?: CopilotSuggestion["conversation_sources"];
   unavailableSources?: string[];
   timestamp: Date;
+}
+
+type ProposalState = { status: "running" | "done" | "cancelled" | "error"; message?: string };
+
+function ticketValueLabel(field: "priority" | "status", value: string): string {
+  return field === "priority"
+    ? TICKET_PRIORITY_LABELS[value as TicketPriority] ?? value
+    : TICKET_STATUS_LABELS[value as TicketStatus] ?? value;
+}
+
+function proposalSummary(proposal: CopilotProposal): string {
+  switch (proposal.action) {
+    case "update_ticket":
+      return `Change ${proposal.field} of ticket #${proposal.number}: ${ticketValueLabel(proposal.field, proposal.from)} → ${ticketValueLabel(proposal.field, proposal.to)}`;
+    case "add_internal_note":
+      return "Add this summary as an internal note";
+    case "create_ticket":
+      return `Create a ticket: ${proposal.title}`;
+  }
+}
+
+function ProposalCard({
+  proposal,
+  state,
+  disabledReason,
+  onConfirm,
+  onCancel,
+}: {
+  proposal: CopilotProposal;
+  state?: ProposalState;
+  disabledReason?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const settled = state?.status === "done" || state?.status === "cancelled";
+  const running = state?.status === "running";
+  return (
+    <div className="mt-2 rounded-lg border border-sky-500/30 bg-sky-500/[0.06] p-2 space-y-1.5">
+      <p className="text-[10.5px] font-medium text-sky-200">{proposalSummary(proposal)}</p>
+      {state?.message && (
+        <p className={`text-[10px] ${state.status === "error" ? "text-rose-300" : state.status === "done" ? "text-emerald-300" : "text-slate-400"}`}>
+          {state.message}
+        </p>
+      )}
+      {!settled && (disabledReason ? (
+        <p className="text-[10px] text-amber-200">{disabledReason}</p>
+      ) : (
+        <div className="flex items-center justify-end gap-2">
+          <button type="button" onClick={onCancel} disabled={running}
+            className="rounded px-2 py-1 text-[10px] text-slate-300 hover:bg-white/10 disabled:opacity-50">
+            Cancel
+          </button>
+          <button type="button" onClick={onConfirm} disabled={running}
+            className="inline-flex items-center gap-1 rounded bg-sky-600 px-2 py-1 text-[10px] font-medium text-white hover:bg-sky-500 disabled:opacity-50">
+            {running && <LoadingOutlined className="text-[9px]" />}
+            {proposal.action === "create_ticket" ? "Open ticket form" : "Confirm"}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 const SOURCE_NAMES: Record<string, string> = { crm: "CRM", ticket: "Phiếu hỗ trợ", knowledge: "Tài liệu công khai" };
@@ -90,12 +164,20 @@ function CopilotMessageBubble({
   onInsertDraft,
   onSelectMessage,
   onOpenConversation,
+  proposalState,
+  proposalDisabledReason,
+  onConfirmProposal,
+  onCancelProposal,
 }: {
   msg: CopilotMessage;
   timezone: string;
   copiedId: string | null;
   onCopy: (text: string, id: string) => void;
   onInsertDraft?: (text: string) => void;
+  proposalState?: ProposalState;
+  proposalDisabledReason?: (proposal: CopilotProposal) => string | undefined;
+  onConfirmProposal?: (msgId: string, proposal: CopilotProposal) => void;
+  onCancelProposal?: (msgId: string) => void;
   onSelectMessage?: (id: string) => void;
   onOpenConversation?: (conversationId: string, channelType?: string) => void;
 }) {
@@ -119,6 +201,7 @@ function CopilotMessageBubble({
         typeof item?.conversationId === "string" && item.conversationId.length > 0 && item?.number !== undefined,
     );
   }, [msg.tool, msg.toolData]);
+  const proposal = useMemo(() => readCopilotProposal(msg.toolData), [msg.toolData]);
 
   return (
     <div className={`flex flex-col ${msg.sender === "agent" ? "items-end" : "items-start"} space-y-1`}>
@@ -226,6 +309,15 @@ function CopilotMessageBubble({
             ))}
           </div>
         )}
+        {proposal && onConfirmProposal && onCancelProposal && (
+          <ProposalCard
+            proposal={proposal}
+            state={proposalState}
+            disabledReason={proposalDisabledReason?.(proposal)}
+            onConfirm={() => onConfirmProposal(msg.id, proposal)}
+            onCancel={() => onCancelProposal(msg.id)}
+          />
+        )}
         {msg.sources?.length ? (
           <div className="mt-2 flex flex-wrap gap-1 border-t border-white/10 pt-2 text-[10px] text-slate-400">
             <span>Nguồn:</span>
@@ -271,9 +363,11 @@ function CopilotMessageBubble({
   );
 }
 
-export function InboxCopilotTab({ conversationId, assigneeName, onInsertDraft, onSelectMessage, onOpenConversation }: {
+export function InboxCopilotTab({ conversationId, assigneeName, onInsertDraft, onAddInternalNote, onSelectMessage, onOpenConversation }: {
   conversationId?: string; assigneeName: (id: string) => string | undefined;
   onInsertDraft?: (text: string) => void;
+  /** Saves an internal note in the open conversation; rejects when the server does not confirm it. */
+  onAddInternalNote?: (text: string) => Promise<void>;
   onSelectMessage?: (id: string) => void;
   onOpenConversation?: (conversationId: string, channelType?: string) => void;
 }) {
@@ -285,6 +379,59 @@ export function InboxCopilotTab({ conversationId, assigneeName, onInsertDraft, o
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const pendingRef = useRef<AbortController | null>(null);
+  const { can } = usePermissions();
+  const canEditTickets = can(PERMISSIONS.inbox.replyConversations);
+  const [proposalStates, setProposalStates] = useState<Record<string, ProposalState>>({});
+  const [ticketDraft, setTicketDraft] = useState<{ msgId: string; title: string; description: string } | null>(null);
+
+  const setProposalState = (msgId: string, state: ProposalState) =>
+    setProposalStates((prev) => ({ ...prev, [msgId]: state }));
+
+  const proposalDisabledReason = (proposal: CopilotProposal): string | undefined => {
+    if (!conversationId) return "Open the conversation to use this action.";
+    if (proposal.action === "add_internal_note") {
+      return onAddInternalNote ? undefined : "Internal notes are not available here.";
+    }
+    return canEditTickets ? undefined : "You don't have permission to edit tickets.";
+  };
+
+  const handleConfirmProposal = async (msgId: string, proposal: CopilotProposal) => {
+    if (!conversationId || proposalStates[msgId]?.status === "running" || proposalStates[msgId]?.status === "done") return;
+    if (proposal.action === "create_ticket") {
+      setTicketDraft({ msgId, title: proposal.title, description: proposal.description });
+      return;
+    }
+    setProposalState(msgId, { status: "running" });
+    try {
+      if (proposal.action === "update_ticket") {
+        // The suggestion may be stale: only apply it to the same ticket in the same state.
+        const current = await ticketService.getConversationTicket(conversationId);
+        if (!current || current.id !== proposal.ticketId || current[proposal.field] !== proposal.from) {
+          setProposalState(msgId, { status: "error", message: "This ticket changed after the suggestion. Ask Copilot again." });
+          return;
+        }
+        const updated = await ticketService.updateTicket(proposal.ticketId, proposal.field === "priority"
+          ? { priority: proposal.to as TicketPriority }
+          : { status: proposal.to as TicketStatus });
+        dispatchTicketUpdated(updated);
+        setProposalState(msgId, { status: "done", message: `Ticket #${updated.number} updated.` });
+      } else {
+        if (!onAddInternalNote) return;
+        await onAddInternalNote(proposal.text);
+        setProposalState(msgId, { status: "done", message: "Internal note added." });
+      }
+    } catch (err) {
+      setProposalState(msgId, {
+        status: "error",
+        message: err instanceof ApiError && err.status === 403
+          ? "You don't have permission to do this."
+          : "Copilot couldn't complete this action. Try again.",
+      });
+    }
+  };
+
+  const handleCancelProposal = (msgId: string) =>
+    setProposalState(msgId, { status: "cancelled", message: "Cancelled." });
 
   useLayoutEffect(() => () => {
     pendingRef.current?.abort();
@@ -399,6 +546,8 @@ export function InboxCopilotTab({ conversationId, assigneeName, onInsertDraft, o
     pendingRef.current = null;
     setIsLoading(false);
     setMessages([]);
+    setProposalStates({});
+    setTicketDraft(null);
   };
 
   return (
@@ -457,6 +606,10 @@ export function InboxCopilotTab({ conversationId, assigneeName, onInsertDraft, o
               onInsertDraft={onInsertDraft}
               onSelectMessage={onSelectMessage}
               onOpenConversation={onOpenConversation}
+              proposalState={proposalStates[msg.id]}
+              proposalDisabledReason={proposalDisabledReason}
+              onConfirmProposal={handleConfirmProposal}
+              onCancelProposal={handleCancelProposal}
             />
           ))
         )}
@@ -508,6 +661,19 @@ export function InboxCopilotTab({ conversationId, assigneeName, onInsertDraft, o
           </button>
         </form>
       </div>
+      {conversationId && (
+        <CreateTicketModal
+          open={Boolean(ticketDraft)}
+          conversationId={conversationId}
+          suggestedTitle={ticketDraft?.title}
+          suggestedDescription={ticketDraft?.description}
+          onClose={() => setTicketDraft(null)}
+          onCreated={(ticket) => {
+            if (ticketDraft) setProposalState(ticketDraft.msgId, { status: "done", message: `Ticket #${ticket.number} created.` });
+            setTicketDraft(null);
+          }}
+        />
+      )}
     </div>
   );
 }

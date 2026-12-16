@@ -166,6 +166,27 @@ export class MessageService {
     return response.data.data ?? {};
   }
 
+  /** Saves a text internal note and throws when the server does not confirm it. */
+  async sendInternalNote(payload: {
+    conversationId: string;
+    senderId: string;
+    senderName: string;
+    content: string;
+  }): Promise<Message> {
+    const response = await apiClient.post<ApiResponse<Message>>("/messages", {
+      conversation_id: payload.conversationId,
+      direction: "INTERNAL",
+      is_internal: true,
+      mentioned_agent_ids: [],
+      sender_type: "AGENT",
+      sender_id: payload.senderId,
+      message_type: "TEXT",
+      content: payload.content,
+    });
+    if (!response.data.data?.id) throw new Error("Note was not confirmed by the server.");
+    return normalizeMessageTimestamp({ ...response.data.data, sender_name: payload.senderName });
+  }
+
   async sendPrivateAttachments(payload: {
     conversationId: string;
     senderId: string;

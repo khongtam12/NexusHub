@@ -98,7 +98,7 @@ async def copilot_suggest_endpoint(
     tenant = require_tenant_id(x_tenant_id)
     if request.inbox or request.conversation_id is not None:
         try:
-            intent = await copilot_router.choose(request.query)
+            route = await copilot_router.choose(request.query)
         except (asyncio.TimeoutError, LLMProviderUnavailable):
             return CopilotSuggestResponse(
                 confident=False,
@@ -106,8 +106,9 @@ async def copilot_suggest_endpoint(
             )
         except Exception:
             return CopilotSuggestResponse(confident=False, suggestion="Copilot chưa xác định được yêu cầu. Vui lòng thử lại.")
+        intent = route.intent
         intent_name = intent.value if isinstance(intent, copilot_router.Intent) else str(intent)
-        if intent_name in copilot_router.CONVERSATION_INTENTS:
+        if intent_name in copilot_router.CONVERSATION_INTENTS or intent_name in copilot_router.CONVERSATION_ACTIONS:
             if not x_user_id or not x_user_id.strip():
                 raise HTTPException(status_code=403, detail="Conversation unavailable")
             if request.conversation_id is None:
@@ -131,6 +132,7 @@ async def copilot_suggest_endpoint(
                     tenant_id=tenant,
                     user_id=x_user_id,
                     conversation_id=request.conversation_id,
+                    value=route.value,
                 ),
             )
             return CopilotSuggestResponse(
@@ -142,8 +144,9 @@ async def copilot_suggest_endpoint(
         if intent_name == copilot_router.Intent.UNSUPPORTED.value:
             return CopilotSuggestResponse(
                 confident=False,
-                suggestion="Hãy nói rõ bạn muốn Copilot tóm tắt, tìm thông tin còn thiếu, soạn bản nháp hay tra cứu. "
-                           "Copilot chưa thể tự gửi tin hoặc thay đổi dữ liệu.",
+                suggestion="Hãy nói rõ bạn muốn Copilot tóm tắt, tìm thông tin còn thiếu, soạn bản nháp, tra cứu, "
+                           "đổi mức ưu tiên hoặc trạng thái phiếu, ghi tóm tắt vào ghi chú nội bộ hay tạo phiếu "
+                           "cho hội thoại đang mở. Copilot không tự gửi tin cho khách và mọi thay đổi đều cần bạn xác nhận.",
             )
     result = await copilot.suggest(request.query, tenant)
     return CopilotSuggestResponse.model_validate(result.model_dump())

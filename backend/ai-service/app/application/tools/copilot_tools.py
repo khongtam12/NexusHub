@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 import httpx
 
 from app.application.tools.registry import (
@@ -13,6 +15,8 @@ from app.application.tools.registry import (
     ToolTrack,
 )
 from app.infrastructure.http import platform_gateway
+
+logger = logging.getLogger(__name__)
 
 _PRIORITIES: dict[str, str] = {
     "LOW": "Thấp",
@@ -155,6 +159,87 @@ async def _get_current_conversation_ticket_details(ctx: ToolContext) -> ToolExec
     )
 
 
+_PRIORITY_TARGETS = ("LOW", "NORMAL", "HIGH", "URGENT")
+_STATUS_TARGETS = ("IN_PROGRESS", "WAITING_ON_CUSTOMER", "RESOLVED")
+_ACTION_FIELDS: dict[str, tuple[str, tuple[str, ...], dict[str, str], str]] = {
+    # tool name -> (ticket field, allowed targets, display labels, field label)
+    "update_ticket_priority": ("priority", _PRIORITY_TARGETS, _PRIORITIES, "mức ưu tiên"),
+    "update_ticket_status": ("status", _STATUS_TARGETS, _STATUSES, "trạng thái"),
+}
+
+
+async def _propose_ticket_update(tool_name: str, ctx: ToolContext) -> ToolExecutionResult:
+    """Build a confirmation proposal only. The write happens in the client, through the gateway."""
+    field, targets, labels, field_label = _ACTION_FIELDS[tool_name]
+    target = (ctx.value or "").strip().upper()
+    if target not in targets:
+        options = ", ".join(labels[t] for t in targets)
+        return ToolExecutionResult(
+            tool=tool_name,
+            confident=False,
+            suggestion=f"Bạn muốn đổi {field_label} của phiếu thành gì? Các lựa chọn: {options}.",
+        )
+    try:
+        response = await platform_gateway.get_copilot_conversation_ticket_details(
+            str(ctx.tenant_id), ctx.user_id or "", str(ctx.conversation_id),
+        )
+    except httpx.HTTPError:
+        return ToolExecutionResult(tool=tool_name, confident=False,
+                                   suggestion="Hiện chưa tra cứu được phiếu. Vui lòng thử lại.")
+    if response.status_code in (403, 404):
+        return ToolExecutionResult(tool=tool_name, confident=False,
+                                   suggestion="Bạn không có quyền xem phiếu hoặc hội thoại không còn khả dụng.")
+    if response.status_code == 204:
+        return ToolExecutionResult(
+            tool=tool_name, confident=False,
+            suggestion=f"Cuộc trò chuyện này chưa có phiếu hỗ trợ nên chưa thể đổi {field_label}.",
+        )
+    try:
+        if response.status_code != 200:
+            raise ValueError("unexpected status")
+        data = response.json()
+        ticket_id, number, current = data["id"], data["number"], data[field]
+        if not isinstance(ticket_id, str) or not ticket_id or not isinstance(current, str) \
+                or not isinstance(number, (int, str)):
+            raise ValueError("invalid ticket details")
+    except (KeyError, ValueError, TypeError):
+        return ToolExecutionResult(tool=tool_name, confident=False,
+                                   suggestion="Hiện chưa tra cứu được phiếu. Vui lòng thử lại.")
+    if current == target:
+        return ToolExecutionResult(
+            tool=tool_name, confident=True,
+            suggestion=f"Phiếu #{number} đã ở {field_label} {labels.get(target, target)}, không cần thay đổi.",
+        )
+    note = (" Hội thoại cũng sẽ được đánh dấu đã giải quyết."
+            if field == "status" and target == "RESOLVED" else "")
+    logger.info("copilot_action_proposed tool=%s tenant=%s user=%s conversation=%s ticket=%s from=%s to=%s",
+                tool_name, ctx.tenant_id, ctx.user_id, ctx.conversation_id, ticket_id, current, target)
+    return ToolExecutionResult(
+        tool=tool_name,
+        confident=True,
+        suggestion=(
+            f"Đổi {field_label} phiếu #{number}: {labels.get(current, current)} → {labels.get(target, target)}."
+            f"{note} Bấm xác nhận để thực hiện."
+        ),
+        data={"proposal": {
+            "action": "update_ticket",
+            "ticketId": ticket_id,
+            "number": number,
+            "field": field,
+            "from": current,
+            "to": target,
+        }},
+    )
+
+
+async def _propose_priority_update(ctx: ToolContext) -> ToolExecutionResult:
+    return await _propose_ticket_update("update_ticket_priority", ctx)
+
+
+async def _propose_status_update(ctx: ToolContext) -> ToolExecutionResult:
+    return await _propose_ticket_update("update_ticket_status", ctx)
+
+
 def build_copilot_tool_registry() -> ToolRegistry:
     registry = ToolRegistry()
     registry.register(
@@ -191,6 +276,42 @@ def build_copilot_tool_registry() -> ToolRegistry:
                 "Ai đang phụ trách cuộc trò chuyện này?",
             ),
             handler=_get_current_conversation_ticket_details,
+            requires_conversation=True,
+            requires_user=True,
+        )
+    )
+    registry.register(
+        ToolSpec(
+            name="update_ticket_priority",
+            track=ToolTrack.ACTION,
+            audience=ToolAudience.COPILOT,
+            description=(
+                "Propose changing the priority of the ticket in the currently open chat; staff confirms it. "
+                "Set value to LOW, NORMAL, HIGH or URGENT, or NONE when the target is not stated."
+            ),
+            routing_examples=(
+                "Nâng phiếu này lên khẩn cấp",
+                "Đổi mức ưu tiên phiếu thành thấp",
+            ),
+            handler=_propose_priority_update,
+            requires_conversation=True,
+            requires_user=True,
+        )
+    )
+    registry.register(
+        ToolSpec(
+            name="update_ticket_status",
+            track=ToolTrack.ACTION,
+            audience=ToolAudience.COPILOT,
+            description=(
+                "Propose changing the status of the ticket in the currently open chat; staff confirms it. "
+                "Set value to IN_PROGRESS, WAITING_ON_CUSTOMER or RESOLVED, or NONE when the target is not stated."
+            ),
+            routing_examples=(
+                "Chuyển phiếu sang chờ khách phản hồi",
+                "Đánh dấu phiếu này đã giải quyết",
+            ),
+            handler=_propose_status_update,
             requires_conversation=True,
             requires_user=True,
         )

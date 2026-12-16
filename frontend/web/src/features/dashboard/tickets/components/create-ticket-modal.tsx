@@ -29,6 +29,7 @@ interface CreateTicketModalProps {
   open: boolean;
   conversationId: string;
   suggestedTitle?: string | null;
+  suggestedDescription?: string | null;
   onClose: () => void;
   onCreated: (ticket: Ticket) => void;
 }
@@ -49,6 +50,7 @@ interface FormValues {
 function CreateTicketDialog({
   conversationId,
   suggestedTitle,
+  suggestedDescription,
   onClose,
   onCreated,
 }: CreateTicketModalProps) {
@@ -170,6 +172,7 @@ function CreateTicketDialog({
           onFinish={handleSubmit}
           initialValues={{
             title: (suggestedTitle ?? "").trim().slice(0, TICKET_LIMITS.title),
+            description: (suggestedDescription ?? "").trim().slice(0, TICKET_LIMITS.description) || undefined,
             priority: "NORMAL",
             fieldValues: {},
           }}

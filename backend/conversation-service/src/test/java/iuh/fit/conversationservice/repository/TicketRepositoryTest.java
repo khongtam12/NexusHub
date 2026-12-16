@@ -171,9 +171,10 @@ class TicketRepositoryTest {
                                 perms);
                 org.mockito.Mockito.when(members.resolveActive("a", "user")).thenReturn(java.util.Optional.of(member));
                 var type = type("a", "Support");
-                ticketRepository.saveAndFlush(ticket("a", "staff-chat", 7, type.getId()));
+                var saved = ticketRepository.saveAndFlush(ticket("a", "staff-chat", 7, type.getId()));
                 jdbc.update("update conversations set assigned_agent_id=? where id=?", "agent-1", "staff-chat");
                 assertThat(endpoint.read("a", "user", "staff-chat").getBody().number()).isEqualTo(7);
+                assertThat(endpoint.read("a", "user", "staff-chat").getBody().id()).isEqualTo(saved.getId());
                 assertThat(endpoint.read("a", "other", "staff-chat").getStatusCode().value()).isEqualTo(403);
                 jdbc.update("update conversations set assigned_agent_id=? where id=?", "agent-2", "staff-chat");
                 assertThat(endpoint.read("a", "user", "staff-chat").getStatusCode().value()).isEqualTo(404);

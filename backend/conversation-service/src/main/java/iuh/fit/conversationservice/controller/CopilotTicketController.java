@@ -16,7 +16,7 @@ import java.util.List;
 public class CopilotTicketController {
     private final CopilotTicketService copilotTicketService;
 
-    public record Details(long number, String status, String priority, String assigneeId) {
+    public record Details(String id, long number, String status, String priority, String assigneeId) {
     }
 
     public record AssignedTicket(

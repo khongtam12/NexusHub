@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from uuid import UUID
 
 import httpx
@@ -11,6 +12,13 @@ from app.application.ports.pipeline import get_pipeline_dependencies
 from app.domain.context import ConversationMessage
 from app.domain.pipeline.guardrail_pre import redact_pii
 from app.infrastructure.http import platform_gateway
+
+logger = logging.getLogger(__name__)
+
+NOTE_MODE = "add_summary_note"
+CREATE_TICKET_MODE = "create_ticket_from_conversation"
+_TICKET_TITLE_MAX = 200
+_TICKET_DESCRIPTION_MAX = 5000
 
 
 class ConversationDenied(Exception):
@@ -143,15 +151,60 @@ async def _draft(rows: list[dict], tenant_id: UUID, result: dict) -> dict:
 
 
 async def run(mode: str, tenant_id: UUID, user: str, conversation_id: UUID) -> dict:
+    if mode in (NOTE_MODE, CREATE_TICKET_MODE):
+        return await _propose_from_summary(mode, tenant_id, user, conversation_id)
+    result, _ = await _analyze(mode, tenant_id, user, conversation_id)
+    return result
+
+
+async def _propose_from_summary(mode: str, tenant_id: UUID, user: str, conversation_id: UUID) -> dict:
+    """Prepare an action for staff confirmation; nothing is written here."""
+    base = {"tool": mode, "confident": False}
+    if mode == CREATE_TICKET_MODE:
+        ticket, ticket_ok = await _ticket(str(tenant_id), user, str(conversation_id))
+        if not ticket_ok:
+            return {**base, "suggestion": "Hiện chưa kiểm tra được phiếu của hội thoại này. Vui lòng thử lại."}
+        if ticket:
+            return {**base, "suggestion": f"Hội thoại này đã có phiếu #{ticket['number']}, không cần tạo thêm."}
+    summary, sections = await _analyze("summarize_conversation", tenant_id, user, conversation_id)
+    if not summary.get("confident"):
+        return {**base, "suggestion": "Copilot chưa tóm tắt được hội thoại này nên chưa thể chuẩn bị thao tác. "
+                                      "Hãy xem lại hội thoại.",
+                "unavailable_sources": summary.get("unavailable_sources", [])}
+    plain = "\n\n".join(
+        f"{_HEADINGS[section]}\n" + "\n".join(f"• {text}" for text in texts)
+        for section, texts in sections.items() if texts
+    )
+    shared = {"conversation_sources": summary.get("conversation_sources", []),
+              "unavailable_sources": summary.get("unavailable_sources", [])}
+    logger.info("copilot_action_proposed tool=%s tenant=%s user=%s conversation=%s",
+                mode, tenant_id, user, conversation_id)
+    if mode == NOTE_MODE:
+        return {**base, **shared, "confident": True,
+                "suggestion": f"Ghi chú nội bộ sẽ được thêm vào hội thoại:\n\n{plain}\n\nBấm xác nhận để lưu.",
+                "tool_data": {"proposal": {"action": "add_internal_note", "text": plain}}}
+    request = sections.get("request") or []
+    title = (request[0] if request else "Yêu cầu hỗ trợ").strip()
+    if len(title) > _TICKET_TITLE_MAX:
+        title = title[:_TICKET_TITLE_MAX - 1].rstrip() + "…"
+    return {**base, **shared, "confident": True,
+            "suggestion": f"Phiếu mới sẽ được điền sẵn:\nTiêu đề: {title}\n\nMở biểu mẫu để chọn loại phiếu, "
+                          "kiểm tra nội dung rồi tạo phiếu.",
+            "tool_data": {"proposal": {"action": "create_ticket", "title": title,
+                                       "description": plain[:_TICKET_DESCRIPTION_MAX]}}}
+
+
+async def _analyze(mode: str, tenant_id: UUID, user: str, conversation_id: UUID) -> tuple[dict, dict[str, list[str]]]:
+    """Return the staff-facing result and, per section, the item texts without source labels."""
     tenant, conversation = str(tenant_id), str(conversation_id)
     meta = await _required_json(platform_gateway.get_copilot_conversation_context(tenant, user, conversation))
     page = await _required_json(platform_gateway.list_copilot_recent_messages(tenant, user, conversation))
     rows = _messages(page, tenant, conversation)
     result = {"tool": mode, "confident": False}
     if mode == "draft_reply":
-        return await _draft(rows, tenant_id, result)
+        return await _draft(rows, tenant_id, result), {}
     if not rows:
-        return {**result, "suggestion": "Chưa có tin nhắn văn bản để phân tích hội thoại này."}
+        return {**result, "suggestion": "Chưa có tin nhắn văn bản để phân tích hội thoại này."}, {}
 
     (crm, crm_ok), (ticket, ticket_ok) = await asyncio.gather(_crm(meta, tenant), _ticket(tenant, user, conversation))
     unavailable = [name for name, ok in (("crm", crm_ok), ("ticket", ticket_ok)) if not ok]
@@ -183,6 +236,7 @@ async def run(mode: str, tenant_id: UUID, user: str, conversation_id: UUID) -> d
         raise ContextUnavailable() from exc
     used_sources = {}
     sections: dict[str, list[str]] = {section: [] for section in allowed_sections}
+    plain_sections: dict[str, list[str]] = {section: [] for section in allowed_sections}
     for item in items[:12]:
         if not isinstance(item, dict):
             continue
@@ -192,9 +246,11 @@ async def run(mode: str, tenant_id: UUID, user: str, conversation_id: UUID) -> d
         if not isinstance(refs, list) or not refs or any(not isinstance(ref, str) or ref not in sources for ref in refs):
             continue
         labels = [sources[ref]["label"] for ref in dict.fromkeys(refs)]
-        sections[section].append(f"• {redact_pii(text.strip()[:480])[0]} [{', '.join(labels)}]")
+        clean = redact_pii(text.strip()[:480])[0]
+        sections[section].append(f"• {clean} [{', '.join(labels)}]")
+        plain_sections[section].append(clean)
         used_sources.update({ref: sources[ref] for ref in refs})
     lines = [f"{_HEADINGS[section]}\n" + "\n".join(bullets) for section, bullets in sections.items() if bullets]
     return {**result, "confident": bool(lines), "suggestion": "\n\n".join(lines) or
             "Copilot chưa xác định được thêm thông tin từ các nguồn hiện có. Hãy xem lại hội thoại.",
-            "conversation_sources": list(used_sources.values()), "unavailable_sources": unavailable}
+            "conversation_sources": list(used_sources.values()), "unavailable_sources": unavailable}, plain_sections

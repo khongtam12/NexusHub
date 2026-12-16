@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import re
+from dataclasses import dataclass
 from enum import Enum
 from time import perf_counter
 
@@ -44,7 +45,22 @@ class Intent(str, Enum):
     SUMMARIZE = "summarize_conversation"
     MISSING_INFO = "missing_info_check"
     DRAFT_REPLY = "draft_reply"
+    PRIORITY = "update_ticket_priority"
+    STATUS = "update_ticket_status"
+    NOTE = "add_summary_note"
+    CREATE_TICKET = "create_ticket_from_conversation"
     UNSUPPORTED = "unsupported"
+
+
+# Values the router may extract for an ACTION; each tool accepts only its own subset.
+ACTION_VALUES = ("LOW", "NORMAL", "HIGH", "URGENT", "IN_PROGRESS", "WAITING_ON_CUSTOMER", "RESOLVED")
+NO_VALUE = "NONE"
+
+
+@dataclass(frozen=True)
+class Route:
+    intent: Intent | str
+    value: str | None = None
 
 
 CONVERSATION_INTENTS = {
@@ -64,6 +80,19 @@ CONVERSATION_INTENTS = {
 }
 
 
+# Proposal-only actions built from the open conversation. Staff confirms; the client performs the write.
+CONVERSATION_ACTIONS = {
+    Intent.NOTE: (
+        "Propose saving a summary of the currently open conversation as an internal note. "
+        "Examples: 'Ghi tóm tắt hội thoại vào note', 'Lưu tóm tắt này thành ghi chú nội bộ'."
+    ),
+    Intent.CREATE_TICKET: (
+        "Propose creating a ticket for the currently open conversation, prefilled from its summary. "
+        "Examples: 'Tạo phiếu cho hội thoại này', 'Chuyển cuộc trò chuyện này thành ticket'."
+    ),
+}
+
+
 def _match_obvious_my_assigned_tickets(query: str) -> Intent | None:
     normalized = re.sub(r"[?!.,;:]+", " ", query.strip().lower())
     normalized = re.sub(r"\s+", " ", normalized).strip()
@@ -77,22 +106,31 @@ def _match_obvious_my_assigned_tickets(query: str) -> Intent | None:
     return None
 
 
-async def choose(query: str) -> Intent | str:
+async def choose(query: str) -> Route:
     start = perf_counter()
     fast_intent = _match_obvious_my_assigned_tickets(query)
     if fast_intent is not None:
         logger.info("copilot_router outcome=%s source=fast_path latency_ms=%.1f", fast_intent.value, (perf_counter() - start) * 1000)
-        return fast_intent
+        return Route(fast_intent)
 
     schema = copilot_tool_registry.build_router_schema(audience=ToolAudience.COPILOT)
     options = schema["properties"]["intent"]["enum"]
-    options.extend(intent.value for intent in CONVERSATION_INTENTS)
+    options.extend(intent.value for intent in (*CONVERSATION_INTENTS, *CONVERSATION_ACTIONS))
     allowed = set(options)
+    # Every property is required so the schema also satisfies strict structured-output providers.
+    schema["properties"]["value"] = {"type": "string", "enum": [*ACTION_VALUES, NO_VALUE]}
+    schema["required"] = ["intent", "value"]
+    schema["additionalProperties"] = False
     context_instructions = "\n".join(f"- {intent.value}: {description}" for intent, description in CONVERSATION_INTENTS.items())
+    action_instructions = "\n".join(f"- {intent.value}: {description}" for intent, description in CONVERSATION_ACTIONS.items())
     prompt = json.dumps({
         "instruction": copilot_tool_registry.build_router_instruction(audience=ToolAudience.COPILOT)
         + "\nThese read-only intents are also supported, but only for the currently open conversation:\n"
         + context_instructions
+        + "\nThese proposal-only actions are also supported for the currently open conversation; staff confirms them:\n"
+        + action_instructions
+        + "\nSet value only for update_ticket_priority or update_ticket_status, to the target the staff stated; "
+        "otherwise set value to NONE. Never guess a target that was not stated."
         + "\nIf a question is ambiguous, targets another conversation or combines a read with a write, choose unsupported. "
         "A general question about policy remains knowledge unless the agent asks to draft a reply for the current customer.",
         "question": redact_pii(query)[0],
@@ -103,12 +141,15 @@ async def choose(query: str) -> Intent | str:
             get_pipeline_dependencies().llm.route_call(prompt, schema),
             timeout=ROUTER_TIMEOUT_SECONDS,
         )
-        raw_intent = str(json.loads(raw)["intent"])
+        parsed = json.loads(raw)
+        raw_intent = str(parsed["intent"])
         if raw_intent not in allowed:
             raise ValueError(f"Unsupported router intent: {raw_intent}")
         intent: Intent | str = Intent(raw_intent) if raw_intent in Intent._value2member_map_ else raw_intent
+        raw_value = parsed.get("value")
+        value = raw_value if isinstance(raw_value, str) and raw_value in ACTION_VALUES else None
         outcome = raw_intent
-        return intent
+        return Route(intent, value)
     except Exception as exc:
         logger.warning(
             "copilot_router failed error=%s latency_ms=%.1f",
