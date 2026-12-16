@@ -901,6 +901,9 @@ export function InboxDetailsSidebar({
         <InboxCopilotTab
           key={JSON.stringify([tenantId, currentUserId, selectedConversation?.id])}
           conversationId={selectedConversation?.id}
+          storageKey={tenantId && currentUserId
+            ? `nexushub:copilot-chat:${tenantId}:${currentUserId}:${selectedConversation?.id ?? "none"}`
+            : undefined}
           onInsertDraft={selectedConversation && can(PERMISSIONS.inbox.replyConversations) &&
             (selectedConversation.channelType?.toUpperCase() !== "EMAIL" || selectedConversation.emailChannelCanSend !== false)
             ? onInsertCopilotDraft : undefined}

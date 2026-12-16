@@ -48,6 +48,50 @@ interface CopilotMessage {
 
 type ProposalState = { status: "running" | "done" | "cancelled" | "error"; message?: string };
 
+// The backend keeps no Copilot history, so each conversation's chat lives in this browser tab's
+// session and survives switching sidebar tabs or conversations until the tab is closed.
+const MAX_STORED_MESSAGES = 50;
+type StoredCopilotChat = { messages: CopilotMessage[]; proposalStates: Record<string, ProposalState> };
+
+function loadCopilotChat(storageKey?: string): StoredCopilotChat {
+  const empty: StoredCopilotChat = { messages: [], proposalStates: {} };
+  if (!storageKey || typeof window === "undefined") return empty;
+  try {
+    const raw = window.sessionStorage.getItem(storageKey);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw) as { messages?: Array<CopilotMessage & { timestamp: string }>; proposalStates?: Record<string, ProposalState> };
+    const proposalStates: Record<string, ProposalState> = {};
+    for (const [id, state] of Object.entries(parsed.proposalStates ?? {})) {
+      // An action still running when the tab was left may or may not have finished.
+      proposalStates[id] = state.status === "running"
+        ? { status: "error", message: "This action was interrupted. Check the result before trying again." }
+        : state;
+    }
+    return {
+      messages: (parsed.messages ?? []).map((msg) => ({ ...msg, timestamp: new Date(msg.timestamp) })),
+      proposalStates,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+function saveCopilotChat(storageKey: string | undefined, chat: StoredCopilotChat) {
+  if (!storageKey || typeof window === "undefined") return;
+  try {
+    if (chat.messages.length === 0) {
+      window.sessionStorage.removeItem(storageKey);
+      return;
+    }
+    const messages = chat.messages.slice(-MAX_STORED_MESSAGES);
+    const kept = new Set(messages.map((msg) => msg.id));
+    const proposalStates = Object.fromEntries(Object.entries(chat.proposalStates).filter(([id]) => kept.has(id)));
+    window.sessionStorage.setItem(storageKey, JSON.stringify({ messages, proposalStates }));
+  } catch {
+    // Ignore storage quota / browser restrictions: the chat still works in memory.
+  }
+}
+
 function ticketValueLabel(field: "priority" | "status", value: string): string {
   return field === "priority"
     ? TICKET_PRIORITY_LABELS[value as TicketPriority] ?? value
@@ -363,8 +407,10 @@ function CopilotMessageBubble({
   );
 }
 
-export function InboxCopilotTab({ conversationId, assigneeName, onInsertDraft, onAddInternalNote, onSelectMessage, onOpenConversation }: {
+export function InboxCopilotTab({ conversationId, storageKey, assigneeName, onInsertDraft, onAddInternalNote, onSelectMessage, onOpenConversation }: {
   conversationId?: string; assigneeName: (id: string) => string | undefined;
+  /** sessionStorage key for this conversation's chat; without it the chat is kept in memory only. */
+  storageKey?: string;
   onInsertDraft?: (text: string) => void;
   /** Saves an internal note in the open conversation; rejects when the server does not confirm it. */
   onAddInternalNote?: (text: string) => Promise<void>;
@@ -373,7 +419,8 @@ export function InboxCopilotTab({ conversationId, assigneeName, onInsertDraft, o
 }) {
   const timezone = useWorkspaceTimezone();
   const { isOverQuota: knowledgeOverQuota } = useKnowledgeQuotaStatus();
-  const [messages, setMessages] = useState<CopilotMessage[]>([]);
+  const [restored] = useState(() => loadCopilotChat(storageKey));
+  const [messages, setMessages] = useState<CopilotMessage[]>(restored.messages);
   const [query, setQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -381,8 +428,12 @@ export function InboxCopilotTab({ conversationId, assigneeName, onInsertDraft, o
   const pendingRef = useRef<AbortController | null>(null);
   const { can } = usePermissions();
   const canEditTickets = can(PERMISSIONS.inbox.replyConversations);
-  const [proposalStates, setProposalStates] = useState<Record<string, ProposalState>>({});
+  const [proposalStates, setProposalStates] = useState<Record<string, ProposalState>>(restored.proposalStates);
   const [ticketDraft, setTicketDraft] = useState<{ msgId: string; title: string; description: string } | null>(null);
+
+  useEffect(() => {
+    saveCopilotChat(storageKey, { messages, proposalStates });
+  }, [storageKey, messages, proposalStates]);
 
   const setProposalState = (msgId: string, state: ProposalState) =>
     setProposalStates((prev) => ({ ...prev, [msgId]: state }));
