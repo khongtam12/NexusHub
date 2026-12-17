@@ -1,6 +1,7 @@
 package iuh.fit.contactservice.config;
 
 import iuh.fit.contactservice.dto.event.AttributeDefinitionDeletedEvent;
+import iuh.fit.contactservice.dto.event.SubscriptionEntitlementChangedEvent;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
@@ -78,7 +79,9 @@ public class RabbitMQConfig {
         DefaultJacksonJavaTypeMapper typeMapper = new DefaultJacksonJavaTypeMapper();
         typeMapper.setIdClassMapping(Map.of(
                 "iuh.fit.taxonomyservice.event.AttributeDefinitionDeletedEvent",
-                AttributeDefinitionDeletedEvent.class));
+                AttributeDefinitionDeletedEvent.class,
+                "iuh.fit.workspaceservice.event.SubscriptionEntitlementChangedEvent",
+                SubscriptionEntitlementChangedEvent.class));
 
         JacksonJsonMessageConverter converter = new JacksonJsonMessageConverter();
         converter.setJavaTypeMapper(typeMapper);
