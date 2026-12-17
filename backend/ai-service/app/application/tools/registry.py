@@ -27,6 +27,8 @@ class ToolContext:
     tenant_id: UUID
     user_id: str | None = None
     conversation_id: UUID | None = None
+    # Target value the router extracted for an ACTION proposal; validated by the handler.
+    value: str | None = None
 
 
 @dataclass(frozen=True)
@@ -105,6 +107,7 @@ class ToolRegistry:
             tool_lines.append(f"- {spec.name} [{spec.track.value}]: {spec.description}{examples}")
         has_action = any(spec.track == ToolTrack.ACTION for spec in self.list_tools(audience=audience))
         unsupported_clause = (
+            "writes other than the listed actions (sending messages, deleting, assigning, editing contacts), "
             "other agents' tickets, workspace-wide lists, resolved-ticket history, "
             "or mixed requests that cannot be answered by one tool"
             if has_action

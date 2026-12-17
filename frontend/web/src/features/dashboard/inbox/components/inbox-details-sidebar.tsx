@@ -33,6 +33,7 @@ import {
   EditOutlined,
 } from "@ant-design/icons";
 import { useAuthStore } from "@/stores/auth-store";
+import { messageService } from "@/services/message.service";
 import { brandService, BrandResponse } from "@/services/brand.service";
 import { AssigneePopover } from "./assignee-popover";
 import { InboxConversationTopics } from "./details/inbox-conversation-topics";
@@ -900,9 +901,23 @@ export function InboxDetailsSidebar({
         <InboxCopilotTab
           key={JSON.stringify([tenantId, currentUserId, selectedConversation?.id])}
           conversationId={selectedConversation?.id}
+          storageKey={tenantId && currentUserId
+            ? `nexushub:copilot-chat:${tenantId}:${currentUserId}:${selectedConversation?.id ?? "none"}`
+            : undefined}
           onInsertDraft={selectedConversation && can(PERMISSIONS.inbox.replyConversations) &&
             (selectedConversation.channelType?.toUpperCase() !== "EMAIL" || selectedConversation.emailChannelCanSend !== false)
             ? onInsertCopilotDraft : undefined}
+          onAddInternalNote={selectedConversation && currentAgentId
+            ? async (text) => {
+                // The new note reaches the open chat through the realtime message-created event.
+                await messageService.sendInternalNote({
+                  conversationId: selectedConversation.id,
+                  senderId: currentAgentId,
+                  senderName: user?.name || "Agent",
+                  content: text,
+                });
+              }
+            : undefined}
           onSelectMessage={onSelectCopilotMessage}
           onOpenConversation={
             onSelectConversation
