@@ -28,6 +28,7 @@ interface MessageBubbleProps {
   showAvatar?: boolean;
   currentUserId?: string;
   contactAvatarUrl?: string;
+  contactName?: string;
 }
 
 const QUICK_EMOJIS = ["\u{1F44D}", "\u2764\uFE0F", "\u{1F602}", "\u{1F62E}", "\u{1F622}", "\u{1F621}"];
@@ -96,6 +97,7 @@ export function MessageBubble({
   showAvatar = true,
   currentUserId,
   contactAvatarUrl,
+  contactName,
 }: MessageBubbleProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -106,6 +108,11 @@ export function MessageBubble({
   const isInternal = !isSystem && (message.direction === "INTERNAL" || message.is_internal);
 
   const customerAvatar = message.sender_avatar || contactAvatarUrl;
+  const resolvedSenderName =
+    message.sender_name?.trim() ||
+    (isCustomer ? contactName?.trim() || "Customer" : isBot ? "Fin AI Bot" : "Agent");
+  const hideDuplicateRoleBadge =
+    !isInternal && isCustomer && resolvedSenderName.toLowerCase() === "customer";
   const plainText = useMemo(() => {
     if (message.content?.trim()) return message.content.trim();
     if (message.content_html?.trim()) {
@@ -271,22 +278,24 @@ export function MessageBubble({
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/5 mb-2">
             <div className="flex items-center gap-1.5">
               <span className="text-[11px] font-bold tracking-tight">
-                {message.sender_name || (isCustomer ? "Customer" : isBot ? "Fin AI Bot" : "Agent")}
+                {resolvedSenderName}
               </span>
-              <span
-                className={[
-                  "px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase tracking-wider",
-                  isInternal
-                    ? "bg-amber-500/20 text-amber-200 border border-amber-500/30"
-                    : isCustomer
-                      ? "bg-slate-700/60 text-slate-300 border border-slate-600/30"
-                      : isBot
-                        ? "bg-indigo-500/30 text-indigo-300 border border-indigo-400/30"
-                        : "bg-white/20 text-white border border-white/20",
-                ].join(" ")}
-              >
-                {isInternal ? "🔒 INTERNAL NOTE" : isCustomer ? "CUSTOMER" : isBot ? "AI BOT" : "AGENT"}
-              </span>
+              {!hideDuplicateRoleBadge && (
+                <span
+                  className={[
+                    "px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase tracking-wider",
+                    isInternal
+                      ? "bg-amber-500/20 text-amber-200 border border-amber-500/30"
+                      : isCustomer
+                        ? "bg-slate-700/60 text-slate-300 border border-slate-600/30"
+                        : isBot
+                          ? "bg-indigo-500/30 text-indigo-300 border border-indigo-400/30"
+                          : "bg-white/20 text-white border border-white/20",
+                  ].join(" ")}
+                >
+                  {isInternal ? "🔒 INTERNAL NOTE" : isCustomer ? "CUSTOMER" : isBot ? "AI BOT" : "AGENT"}
+                </span>
+              )}
             </div>
           </div>
         )}

@@ -21,7 +21,7 @@ from app.infrastructure.llm.gateway import Role
 from app.domain.pipeline.contracts import (
     DraftGenerationInput, DraftSentence, DraftSentenceWithCitations, GuardrailMidChunk, GuardrailMidInput,
     GuardrailPreInput, PolicyAction, PolicyCheckOutput, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput,
-    RetrievedChunk, RoutedTask, SafeChunk, VerifyAInput, VerifyBInput, VerifyBOutput,
+    RetrievalOutput, RetrievedChunk, RoutedTask, SafeChunk, VerifyAInput, VerifyBInput, VerifyBOutput,
 )
 from app.domain.evaluation.test_lab import (
     PolicyAssertionAction,
@@ -131,7 +131,12 @@ def _policy_decision(
     )
 
 
-async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
+async def run(
+    tenant_id: UUID,
+    request: TestLabRunSpec,
+    *,
+    retrieved_for_benchmark: RetrievalOutput | None = None,
+) -> TestLabResult:
     policy_rules, policy_version_id, persona, instructions, prompt_version_id = await _selected_configuration(tenant_id, request)
     pre = await guardrail_pre.run(GuardrailPreInput(
         turn_raw_text=request.question, contact_id="test-lab", tenant_id=tenant_id, rate_limit_counters={},
@@ -158,7 +163,7 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
             return _response(_policy_outcome(post.action), reason="policy_post_" + post.action.value, **base)
         return _response(TestLabOutcome.ANSWER, answer=answer, verification={"fixture": read.CODE}, **base)
 
-    found = await retrieval.run(RetrievalInput(
+    found = retrieved_for_benchmark if retrieved_for_benchmark is not None else await retrieval.run(RetrievalInput(
         query=task.query or pre.redacted_text, tenant_id=tenant_id, visibility_allowed=KnowledgeScope.CUSTOMER_FIN.visibility,
         now_ts=_now(), max_reformulate=0, audience=KnowledgeAudience.FIN,
         knowledge_generation_id=request.knowledge_generation_id,
