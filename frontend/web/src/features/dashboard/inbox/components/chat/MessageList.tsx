@@ -100,6 +100,7 @@ export function MessageList({
               showSenderHeader={showSenderHeader}
               showAvatar={showAvatar}
               contactAvatarUrl={selectedConversation?.contactAvatarUrl}
+              contactName={selectedConversation?.contactName}
               formatTimestamp={formatTimestamp}
               onToggleReaction={msg.localImageSend && msg.localImageSend.phase !== "saved" ? undefined : onToggleReaction}
               onReplyMessage={msg.localImageSend && msg.localImageSend.phase !== "saved" ? undefined : onReplyMessage}
