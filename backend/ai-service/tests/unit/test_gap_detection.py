@@ -9,6 +9,7 @@ import pytest
 
 from app.application.analytics import gap_detection
 from app.domain.analytics import HandoffRecord, HandoffTask
+from app.domain.pipeline.contracts import RetrievalOutput, RetrievedChunk
 
 TENANT = UUID("00000000-0000-0000-0000-000000000001")
 NOW = datetime(2026, 11, 16, 12, 0, tzinfo=timezone.utc)
@@ -52,6 +53,17 @@ def _message(at: datetime, content: str, sender: str = "AGENT", direction: str =
     }
 
 
+def _chunk(content: str, score: float, chunk_id: UUID | None = None, title: str | None = None) -> RetrievedChunk:
+    return RetrievedChunk(
+        chunk_id=chunk_id or uuid4(), document_id=uuid4(), title=title, content=content,
+        rerank_score=score, authority_level="STANDARD", effective_from="2026-01-01T00:00:00Z",
+    )
+
+
+def _bullets(block: str) -> list[str]:
+    return [line[2:] for line in block.split("\n") if line.startswith("- ")]
+
+
 @pytest.fixture
 def harness(monkeypatch):
     state = {
@@ -60,7 +72,11 @@ def harness(monkeypatch):
         "message_calls": [],
         "message_error": set(),
         "covered": set(),
-        "oracle_calls": [],
+        "no_answer": set(),
+        "no_evidence": False,
+        "coverage_error": False,
+        "evidence_calls": [],
+        "coverage_calls": [],
         "processed": {},
         "failures": [],
         "created": [],
@@ -94,9 +110,11 @@ def harness(monkeypatch):
             messages = messages[: next(i for i, m in enumerate(messages) if m["id"] == before_id)]
         return messages[-limit:], len(messages) > limit
 
-    async def oracle_check(query, tenant_id):
-        state["oracle_calls"].append(query)
-        return query in state["covered"]
+    async def retrieve_evidence(replies, tenant_id):
+        state["evidence_calls"].extend(replies)
+        if state["no_evidence"]:
+            return []
+        return [_chunk("Refund policy text", 0.9)]
 
     async def embed_text(text, task_type):
         if text in state["embed_error"]:
@@ -104,6 +122,18 @@ def harness(monkeypatch):
         return _vector_for(text)
 
     async def route_call(prompt, schema):
+        if schema is gap_detection._COVERAGE_SCHEMA:
+            state["coverage_calls"].append(prompt)
+            if state["coverage_error"]:
+                raise RuntimeError("llm down")
+            replies = prompt.split("TRẢ LỜI CỦA NHÂN VIÊN:\n", 1)[1].split("\n\nTÀI LIỆU:", 1)[0]
+            if any(text in replies for text in state["covered"]):
+                verdict = "COVERED"
+            elif state["no_answer"] and all(text in state["no_answer"] for text in _bullets(replies)):
+                verdict = "NO_ANSWER"
+            else:
+                verdict = "NOT_COVERED"
+            return json.dumps({"reason": "stub", "verdict": verdict})
         if state["topic_error"]:
             raise RuntimeError("llm down")
         return json.dumps({"topic": "Refund timing"})
@@ -146,7 +176,7 @@ def harness(monkeypatch):
     monkeypatch.setattr(gap_detection.analytics_store, "mark_handoff_processed", mark_handoff_processed)
     monkeypatch.setattr(gap_detection.analytics_store, "record_handoff_failure", record_handoff_failure)
     monkeypatch.setattr(gap_detection.external_services, "list_messages_page", list_messages_page)
-    monkeypatch.setattr(gap_detection, "_oracle_check", oracle_check)
+    monkeypatch.setattr(gap_detection, "_retrieve_evidence", retrieve_evidence)
     monkeypatch.setattr(gap_detection.llm_gateway, "embed_text", embed_text)
     monkeypatch.setattr(gap_detection.llm_gateway, "route_call", route_call)
     monkeypatch.setattr(gap_detection.knowledge_service, "list_gap_suggestions", list_gap_suggestions)
@@ -236,7 +266,7 @@ async def test_filler_reply_is_ignored_and_later_answer_from_content_is_not_a_ga
 
     await gap_detection.run(TENANT)
 
-    assert harness["oracle_calls"] == [COVERED]
+    assert harness["evidence_calls"] == [COVERED]
     assert harness["processed"] == {handoff.id: "NOT_GAP"}
     assert harness["created"] == []
 
@@ -248,7 +278,7 @@ async def test_only_filler_replies_count_as_no_reply(harness):
 
     await gap_detection.run(TENANT)
 
-    assert harness["oracle_calls"] == []
+    assert harness["evidence_calls"] == []
     assert harness["processed"] == {handoff.id: "NO_REPLY"}
 
 
@@ -266,7 +296,7 @@ async def test_messages_outside_window_or_not_from_agent_are_ignored(harness):
 
     await gap_detection.run(TENANT)
 
-    assert harness["oracle_calls"] == []
+    assert harness["evidence_calls"] == []
     assert harness["processed"] == {handoff.id: "NO_REPLY"}
 
 
@@ -318,7 +348,7 @@ async def test_at_most_the_configured_number_of_replies_is_checked(harness):
 
     await gap_detection.run(TENANT)
 
-    assert len(harness["oracle_calls"]) == 5
+    assert len(harness["evidence_calls"]) == 5
     assert harness["processed"] == {handoff.id: "GAP"}
 
 
@@ -581,3 +611,131 @@ async def test_handoff_with_questions_in_several_clusters_is_marked_once(harness
     assert result["suggestionsCreated"] == 2
     assert result["handoffsProcessed"] == 1
     assert harness["processed"] == {handoff.id: "GAP"}
+
+
+async def test_reply_with_information_missing_from_knowledge_is_a_gap(harness):
+    handoff = _handoff()
+    _with_reply(harness, handoff)
+
+    result = await gap_detection.run(TENANT)
+
+    assert harness["processed"] == {handoff.id: "GAP"}
+    assert len(harness["coverage_calls"]) == 1
+    assert ANSWER in harness["coverage_calls"][0]
+    assert "Refund policy text" in harness["coverage_calls"][0]
+    assert "how do refunds work" in harness["coverage_calls"][0]
+    assert result["suggestionsCreated"] == 1
+
+
+async def test_reply_already_covered_by_knowledge_is_not_a_gap(harness):
+    handoff = _handoff()
+    _with_reply(harness, handoff)
+    harness["covered"] = {ANSWER}
+
+    await gap_detection.run(TENANT)
+
+    assert harness["processed"] == {handoff.id: "NOT_GAP"}
+    assert harness["created"] == []
+
+
+async def test_reply_without_substantive_answer_counts_as_no_reply(harness):
+    handoff = _handoff()
+    _with_reply(harness, handoff)
+    harness["no_answer"] = {ANSWER}
+
+    await gap_detection.run(TENANT)
+
+    assert harness["processed"] == {handoff.id: "NO_REPLY"}
+    assert harness["created"] == []
+
+
+async def test_no_evidence_is_a_gap_without_asking_the_llm(harness):
+    handoff = _handoff()
+    _with_reply(harness, handoff)
+    harness["no_evidence"] = True
+
+    await gap_detection.run(TENANT)
+
+    assert harness["processed"] == {handoff.id: "GAP"}
+    assert harness["coverage_calls"] == []
+
+
+async def test_coverage_check_failure_leaves_handoff_for_retry(harness):
+    handoff = _handoff()
+    _with_reply(harness, handoff)
+    harness["coverage_error"] = True
+
+    result = await gap_detection.run(TENANT)
+
+    assert harness["processed"] == {}
+    assert [(f[0], f[2]) for f in harness["failures"]] == [(handoff.id, False)]
+    assert harness["created"] == []
+    assert result["handoffsFailed"] == 1
+
+
+@pytest.mark.parametrize("raw", ['{"reason": "x", "verdict": "MAYBE"}', "not json", '["COVERED"]'])
+async def test_unexpected_coverage_answer_is_a_failure(monkeypatch, raw):
+    async def route_call(prompt, schema):
+        return raw
+
+    monkeypatch.setattr(gap_detection.llm_gateway, "route_call", route_call)
+
+    with pytest.raises(ValueError):
+        await gap_detection._judge_coverage(["q"], [ANSWER], [_chunk("text", 0.9)])
+
+
+async def test_evidence_is_deduplicated_ranked_and_capped(monkeypatch):
+    shared = uuid4()
+    outputs = {
+        "first reply": [_chunk("shared low", 0.4, shared)] + [_chunk(f"a{i}", 0.5 + i / 100) for i in range(4)],
+        "second reply": [_chunk("shared high", 0.95, shared)] + [_chunk(f"b{i}", 0.6 + i / 100) for i in range(4)],
+    }
+    queries = []
+
+    async def run(data):
+        queries.append(data.query)
+        assert data.tenant_id == TENANT
+        assert data.max_reformulate == 0
+        return RetrievalOutput(chunks=outputs[data.query], reformulate_count=0)
+
+    monkeypatch.setattr(gap_detection.retrieval, "run", run)
+
+    chunks = await gap_detection._retrieve_evidence(["first reply", "second reply"], TENANT)
+
+    assert queries == ["first reply", "second reply"]
+    assert len(chunks) == gap_detection._MAX_EVIDENCE_CHUNKS
+    assert chunks[0].content == "shared high"
+    assert [c.chunk_id for c in chunks].count(shared) == 1
+    assert [c.rerank_score for c in chunks] == sorted((c.rerank_score for c in chunks), reverse=True)
+
+
+async def test_insufficient_retrieval_evidence_task_becomes_a_gap_question(harness):
+    handoff = _handoff(query="Do you offer refunds on gift cards?", tasks=[
+        HandoffTask(query="Do you offer refunds on gift cards?", reason="insufficient_retrieval_evidence"),
+    ], reason="insufficient_retrieval_evidence")
+    _with_reply(harness, handoff)
+
+    await gap_detection.run(TENANT)
+
+    assert harness["processed"] == {handoff.id: "GAP"}
+    assert harness["created"][0]["sample_queries"] == ["Do you offer refunds on gift cards?"]
+
+
+async def test_prompt_lists_passages_with_titles_and_truncates_long_replies(monkeypatch):
+    captured = {}
+
+    async def route_call(prompt, schema):
+        captured["prompt"] = prompt
+        return '{"reason": "x", "verdict": "NOT_COVERED"}'
+
+    monkeypatch.setattr(gap_detection.llm_gateway, "route_call", route_call)
+    long_reply = "x" * (gap_detection._MAX_REPLY_LENGTH + 50)
+
+    verdict, _reason = await gap_detection._judge_coverage(
+        ["q1"], [long_reply], [_chunk("body one", 0.9, title="Warranty"), _chunk("body two", 0.8)]
+    )
+
+    assert verdict == "NOT_COVERED"
+    assert "[1] Warranty\nbody one" in captured["prompt"]
+    assert "[2]\nbody two" in captured["prompt"]
+    assert "x" * (gap_detection._MAX_REPLY_LENGTH + 1) not in captured["prompt"]

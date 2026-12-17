@@ -19,7 +19,6 @@ export function ContactEditModal({ contact, isSubmitting, onSubmit, onClose }: C
       name: contact.name || "",
       email: contact.email || "",
       phone: contact.phone || "",
-      avatarUrl: contact.avatarUrl || "",
       emailSubscribed: contact.emailSubscribed,
     });
   }, [contact, form]);
@@ -29,7 +28,6 @@ export function ContactEditModal({ contact, isSubmitting, onSubmit, onClose }: C
       name: values.name?.trim(),
       email: values.email?.trim(),
       phone: values.phone?.trim(),
-      avatarUrl: values.avatarUrl?.trim(),
       emailSubscribed: values.emailSubscribed,
     });
   };
@@ -58,9 +56,6 @@ export function ContactEditModal({ contact, isSubmitting, onSubmit, onClose }: C
           rules={[{ pattern: /^[+\d\s().-]{7,20}$/, message: "Please enter a valid phone number" }]}
         >
           <Input maxLength={20} />
-        </Form.Item>
-        <Form.Item name="avatarUrl" label="Avatar URL" rules={[{ type: "url", message: "Please enter a valid URL" }]}>
-          <Input />
         </Form.Item>
         <Form.Item name="emailSubscribed" label="Subscribed to email" valuePropName="checked">
           <Switch />

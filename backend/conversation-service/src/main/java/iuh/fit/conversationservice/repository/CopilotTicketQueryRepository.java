@@ -74,7 +74,7 @@ public class CopilotTicketQueryRepository {
             String scope
     ) {
         return jdbc.query("""
-            SELECT t.number, t.status, t.priority, c.assigned_agent_id
+            SELECT t.id, t.number, t.status, t.priority, c.assigned_agent_id
             FROM conversations c
             LEFT JOIN tickets t ON t.tenant_id = c.tenant_id AND t.conversation_id = c.id
             WHERE c.tenant_id = ? AND c.id = ? AND (
@@ -95,6 +95,7 @@ public class CopilotTicketQueryRepository {
                 return TicketDetailsLookup.noTicket();
             }
             return TicketDetailsLookup.found(new Details(
+                    rs.getString("id"),
                     rs.getLong("number"),
                     rs.getString("status"),
                     rs.getString("priority"),
