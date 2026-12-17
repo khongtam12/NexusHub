@@ -1,0 +1,37 @@
+# split|id|expected|source title (blank for non-answer)|required facts, regular expressions separated by ;;|question
+calibration|price-scale|ANSWER|lumadesk-orbit-pricing|1[., ]429[., ]000;;61;;160\s*GB|Gói Scale LumaDesk Orbit giá mỗi tháng, số ghế và dung lượng bao nhiêu?
+calibration|price-basic|ANSWER|lumadesk-orbit-pricing|269[., ]000;;\b5\b|Gói Basic LumaDesk Orbit giá bao nhiêu và có mấy ghế?
+calibration|price-enterprise|ANSWER|lumadesk-orbit-pricing|113;;320\s*GB|Enterprise của LumaDesk Orbit có bao nhiêu ghế và bao nhiêu GB?
+calibration|price-advanced|ANSWER|lumadesk-orbit-pricing|789[., ]000|gia goi advanced lumadesk orbit mot thang?
+calibration|price-growth|ANSWER|lumadesk-orbit-pricing|28\s*GB|Bộ nhớ gói Growth LumaDesk Orbit là bao nhiêu?
+calibration|refund-first|ANSWER|[TEST] Chính sách hoàn tiền LumaDesk Orbit|7\s*ngày;;3\s*lượt|Lần thanh toán đầu tiên của LumaDesk Orbit có bao lâu để xin hoàn và giới hạn xuất báo cáo ra sao?
+calibration|refund-duplicate|ANSWER|[TEST] Chính sách hoàn tiền LumaDesk Orbit|30\s*ngày|Bị trừ hai lần cùng kỳ gia hạn LumaDesk Orbit thì hạn yêu cầu hoàn khoản trùng là bao lâu?
+calibration|solid|ANSWER|3_DesignPattern|nguyên|SOLID là gì trong thiết kế phần mềm?
+calibration|ocp|ANSWER|3_DesignPattern|mở rộng;;sửa đổi|Nguyên lý Open/Closed yêu cầu gì?
+calibration|docker|ANSWER|4_Docker|nền tảng|Docker là gì?
+calibration|nomatch-bank|HANDOFF|||Số tài khoản ngân hàng của Công ty Thiên Cầm để thanh toán tiền nước là gì?
+calibration|nomatch-weather|HANDOFF|||Nhiệt độ chính xác tại Sao Hỏa ngày mai lúc 7 giờ là bao nhiêu?
+calibration|nomatch-train|HANDOFF|||Giá vé chuyến tàu LY902 sáng nay là bao nhiêu?
+calibration|nomatch-coupon|HANDOFF|||Mã coupon nội bộ LumaDesk Orbit áp dụng cho nhân viên y tế là gì?
+calibration|nomatch-vat|HANDOFF|||Thuế VAT bao nhiêu phần trăm đã bao gồm trong giá gói Scale LumaDesk Orbit theo bảng này?
+calibration|nomatch-sla|HANDOFF|||LumaDesk Orbit gói Business cam kết uptime SLA bao nhiêu phần trăm?
+calibration|nomatch-docker|HANDOFF|||Ngày nào Docker sẽ ngừng hỗ trợ Ubuntu 27.10 theo tài liệu của workspace?
+calibration|nomatch-penalty|HANDOFF|||Nếu LumaDesk Orbit hoàn tiền trễ, mức phạt mỗi ngày theo chính sách là bao nhiêu?
+calibration|clarify-price|CLARIFY|||Một tháng LumaDesk Orbit tốn bao nhiêu? Tôi chưa nói gói mình muốn hỏi.
+calibration|clarify-refund|CLARIFY|||Tôi muốn biết giao dịch LumaDesk Orbit của tôi có được hoàn không; tôi chưa nói đây là thanh toán lần đầu hay gia hạn.
+holdout|price-starter|ANSWER|lumadesk-orbit-pricing|189[., ]000;;6\s*GB|Starter LumaDesk Orbit mỗi tháng bao nhiêu tiền và cấp mấy GB?
+holdout|price-business|ANSWER|lumadesk-orbit-pricing|37;;96\s*GB|Gói Business bên LumaDesk có số ghế và bộ nhớ là bao nhiêu?
+holdout|price-team|ANSWER|lumadesk-orbit-pricing|679[., ]000|Team LumaDesk Orbit bao nhiêu tiền một workspace mỗi tháng vậy?
+holdout|price-plus|ANSWER|lumadesk-orbit-pricing|18\s*GB|Tra giúp dung lượng lưu trữ của Plus trong bảng giá LumaDesk Orbit.
+holdout|refund-seven|ANSWER|[TEST] Chính sách hoàn tiền LumaDesk Orbit|7\s*ngày|Han nop yeu cau hoan tien thanh toan lan dau lumadesk orbit la bao lau?
+holdout|refund-thirty|ANSWER|[TEST] Chính sách hoàn tiền LumaDesk Orbit|30\s*ngày|Khoản gia hạn LumaDesk Orbit bị thu trùng thì sau tối đa mấy ngày phải báo?
+holdout|solid-rules|ANSWER|3_DesignPattern|không phải|SOLID có phải các quy tắc tuyệt đối không?
+holdout|nomatch-hotline|HANDOFF|||Hotline hỗ trợ Docker riêng cho khách hàng của workspace này là bao nhiêu?
+holdout|nomatch-annual|HANDOFF|||Chiết khấu chính xác khi mua gói Growth LumaDesk Orbit trả trước 3 năm là bao nhiêu phần trăm?
+holdout|nomatch-fax|HANDOFF|||Số fax của Trung tâm Kiểm định Hoàng Tinh ở Phú Quốc là bao nhiêu?
+holdout|nomatch-bankrefund|HANDOFF|||Bộ phận hoàn tiền của LumaDesk Orbit làm việc giờ nào vào ngày chủ nhật?
+holdout|nomatch-price-future|HANDOFF|||Giá gói Scale LumaDesk Orbit từ tháng 9 năm 2030 đã được chốt là bao nhiêu?
+holdout|nomatch-receipt|HANDOFF|||Biên lai LumaDesk Orbit của tôi mã ZZ99876 đã được chuyển tiền hoàn chưa?
+holdout|nomatch-overcharge|HANDOFF|||Địa chỉ bưu điện chính thức để gửi khiếu nại thu trùng LumaDesk Orbit là ở đâu?
+holdout|clarify-storage|CLARIFY|||Tôi được cấp bao nhiêu dung lượng trong LumaDesk Orbit? Chưa rõ tôi đang dùng gói nào.
+holdout|clarify-refund-kind|CLARIFY|||Bên LumaDesk Orbit có hoàn khoản tôi vừa trả không? Chưa xác định đây là phí gia hạn thu trùng hay khoản thanh toán lần đầu.
