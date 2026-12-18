@@ -1,12 +1,11 @@
 "use client";
 
-import { forwardRef, useMemo, useState } from "react";
+import { forwardRef, useMemo } from "react";
 import { Alert, Skeleton } from "antd";
-import { Check, ChevronDown, ChevronRight, Copy, Eye, EyeOff, ShieldAlert, X } from "lucide-react";
+import { Check, Copy, X } from "lucide-react";
 import {
   formatDuration,
   formatTimeOnly,
-  redactPiiInJson,
   SPAN_TYPE_LABELS,
   type TraceSpanItem,
 } from "../ai-ops-utils";
@@ -16,11 +15,8 @@ interface TraceSpansPanelProps {
   spans: TraceSpanItem[];
   loading: boolean;
   error: string | null;
-  isSuperAdmin: boolean;
-  showDebugPayload: boolean;
   copiedKey: string | null;
   onCopy: (e: React.MouseEvent, key: string, value: string, label: string) => void;
-  onToggleDebugPayload: () => void;
   onClose: () => void;
 }
 
@@ -31,17 +27,12 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
       spans,
       loading,
       error,
-      isSuperAdmin,
-      showDebugPayload,
       copiedKey,
       onCopy,
-      onToggleDebugPayload,
       onClose,
     },
     ref,
   ) {
-    const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
-
     const summary = useMemo(() => {
       if (!spans.length) return null;
       const totalLatency = spans.reduce((acc, s) => acc + (s.latency_ms ?? 0), 0);
@@ -49,11 +40,6 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
       const totalOutputTokens = spans.reduce((acc, s) => acc + (s.output_tokens ?? 0), 0);
       return { totalLatency, totalInputTokens, totalOutputTokens };
     }, [spans]);
-
-    const toggleExpand = (id: string) => {
-      if (!showDebugPayload) return;
-      setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
-    };
 
     return (
       <section
@@ -88,31 +74,6 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
           </div>
 
           <div className="flex items-center gap-2">
-            {isSuperAdmin && spans.length > 0 && (
-              <button
-                type="button"
-                disabled={loading}
-                onClick={onToggleDebugPayload}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
-                  showDebugPayload
-                    ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
-                    : "border-white/[0.1] bg-transparent text-[#9BA3B2] hover:bg-white/[0.05] hover:text-[#D1D7E0]"
-                }`}
-              >
-                {showDebugPayload ? (
-                  <>
-                    <EyeOff className="h-3.5 w-3.5" />
-                    Hide debug payload
-                  </>
-                ) : (
-                  <>
-                    <Eye className="h-3.5 w-3.5" />
-                    Show debug payload
-                  </>
-                )}
-              </button>
-            )}
-
             <button
               type="button"
               onClick={onClose}
@@ -126,16 +87,6 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
 
         {/* Body */}
         <div className="flex flex-col gap-3 p-5">
-          {showDebugPayload && (
-            <div className="flex items-center gap-2 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-2 text-xs text-amber-200">
-              <ShieldAlert className="h-4 w-4 shrink-0" />
-              <span>
-                Debug mode is on (emails and phone numbers are masked automatically). Click a step
-                to see its input / output details.
-              </span>
-            </div>
-          )}
-
           {loading ? (
             <Skeleton active paragraph={{ rows: 4 }} />
           ) : error ? (
@@ -153,7 +104,6 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
               </div>
 
               {spans.map((span, index) => {
-                const isExpanded = showDebugPayload && Boolean(expandedIds[span.id]);
                 const latencyMs = span.latency_ms ?? 0;
                 const totalLatency = summary?.totalLatency ?? 0;
                 const latencyPct =
@@ -166,26 +116,9 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
                     key={span.id}
                     className="overflow-hidden rounded-lg border border-white/[0.07] bg-[#141720]"
                   >
-                    <button
-                      type="button"
-                      onClick={() => toggleExpand(span.id)}
-                      disabled={!showDebugPayload}
-                      className={`flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left transition ${
-                        showDebugPayload
-                          ? "cursor-pointer hover:bg-white/[0.03]"
-                          : "cursor-default"
-                      }`}
-                    >
-                      {/* Left: Step number + Vietnamese label + raw code */}
+                    <div className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left">
+                      {/* Left: Step number + label + raw code */}
                       <div className="flex min-w-0 items-center gap-2.5">
-                        {showDebugPayload ? (
-                          isExpanded ? (
-                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#9BA3B2]" />
-                          ) : (
-                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" />
-                          )
-                        ) : null}
-
                         <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded bg-white/[0.06] font-mono text-[11px] text-[#9BA3B2]">
                           {String(index + 1).padStart(2, "0")}
                         </span>
@@ -199,6 +132,11 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
                             <span className="font-mono text-[11px] text-[#6B7280]">
                               {span.provider_used ? `${span.provider_used} / ` : ""}
                               {span.model_used}
+                            </span>
+                          )}
+                          {span.error_code && (
+                            <span className="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 font-mono text-[10px] text-rose-300">
+                              {span.error_code}
                             </span>
                           )}
                         </div>
@@ -232,72 +170,7 @@ export const TraceSpansPanel = forwardRef<HTMLElement, TraceSpansPanelProps>(
                           {formatTimeOnly(span.started_at)}
                         </div>
                       </div>
-                    </button>
-
-                    {/* Expanded JSON Payload */}
-                    {isExpanded && (
-                      <div className="grid grid-cols-1 gap-3 border-t border-white/[0.06] bg-[#0B0D12] p-4 lg:grid-cols-2">
-                        <div className="min-w-0">
-                          <div className="mb-1.5 flex items-center justify-between">
-                            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9BA3B2]">
-                              Input
-                            </span>
-                            <button
-                              type="button"
-                              onClick={(e) =>
-                                onCopy(
-                                  e,
-                                  `in-${span.id}`,
-                                  redactPiiInJson(span.input_summary),
-                                  "Input JSON",
-                                )
-                              }
-                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#6B7280] transition hover:bg-white/[0.06] hover:text-[#D1D7E0]"
-                            >
-                              {copiedKey === `in-${span.id}` ? (
-                                <Check className="h-3 w-3 text-emerald-400" />
-                              ) : (
-                                <Copy className="h-3 w-3" />
-                              )}
-                              Copy
-                            </button>
-                          </div>
-                          <pre className="max-h-60 overflow-auto rounded-lg border border-white/[0.06] bg-[#111318] p-3 font-mono text-[11px] leading-relaxed text-sky-300">
-                            {redactPiiInJson(span.input_summary)}
-                          </pre>
-                        </div>
-
-                        <div className="min-w-0">
-                          <div className="mb-1.5 flex items-center justify-between">
-                            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9BA3B2]">
-                              Output
-                            </span>
-                            <button
-                              type="button"
-                              onClick={(e) =>
-                                onCopy(
-                                  e,
-                                  `out-${span.id}`,
-                                  redactPiiInJson(span.output_summary),
-                                  "Output JSON",
-                                )
-                              }
-                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#6B7280] transition hover:bg-white/[0.06] hover:text-[#D1D7E0]"
-                            >
-                              {copiedKey === `out-${span.id}` ? (
-                                <Check className="h-3 w-3 text-emerald-400" />
-                              ) : (
-                                <Copy className="h-3 w-3" />
-                              )}
-                              Copy
-                            </button>
-                          </div>
-                          <pre className="max-h-60 overflow-auto rounded-lg border border-white/[0.06] bg-[#111318] p-3 font-mono text-[11px] leading-relaxed text-emerald-300">
-                            {redactPiiInJson(span.output_summary)}
-                          </pre>
-                        </div>
-                      </div>
-                    )}
+                    </div>
                   </div>
                 );
               })}

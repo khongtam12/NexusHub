@@ -1,15 +1,12 @@
-"""System-admin controls for the independent Judge evaluation profile.
 
-Tenant users receive business-facing Test Lab results. Provider calibration,
-profile pinning, and enforcement promotion are intentionally exposed only
-through this system administration route.
-"""
 
 import re
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Query
+from pydantic import BaseModel, ConfigDict
 
 from app.api.contracts.test_lab import (
     ChangeJudgeEnforcementRequest,
@@ -132,19 +129,58 @@ async def rollback_judge_enforcement(
     return JudgeEnforcementReadinessResponse.model_validate(state.model_dump())
 
 
-_EMAIL_RE = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
-_PHONE_RE = re.compile(r"(?:\+84|0)(?:\d[\s.-]?){8,10}\d")
+_STANDARD_ERROR_CODE_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
 
 
-def _redact_pii(value: Any) -> Any:
-    if isinstance(value, str):
-        masked = _EMAIL_RE.sub("[email-redacted]", value)
-        return _PHONE_RE.sub("[phone-redacted]", masked)
-    if isinstance(value, dict):
-        return {k: _redact_pii(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_redact_pii(v) for v in value]
-    return value
+class AdminTraceSpanSummary(BaseModel):
+
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    trace_id: str | None = None
+    turn_id: str
+    task_id: str | None = None
+    tenant_id: str
+    bot_version_id: str
+    span_type: str
+    provider_used: str | None = None
+    model_used: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cost_estimate: float | None = None
+    prompt_hash: str | None = None
+    latency_ms: int
+    started_at: datetime | str
+    error_code: str | None = None
+
+
+class AdminTraceLookupItem(BaseModel):
+
+    model_config = ConfigDict(extra="ignore")
+
+    turn_id: str | None = None
+    trace_id: str | None = None
+    tenant_id: str | None = None
+    conversation_id: str | None = None
+    inbound_message_id: str | None = None
+    outbound_message_id: str | None = None
+    status: str = "UNKNOWN"
+    coverage_status: str | None = None
+    started_at: str | None = None
+    duration_ms: int | None = None
+
+
+def _extract_standard_error_code(output_summary: Any) -> str | None:
+    """Extract only a normalized machine error code; never expose raw exception text or provider payloads."""
+    if not isinstance(output_summary, dict):
+        return None
+    for key in ("error_code", "errorCode", "code"):
+        raw = output_summary.get(key)
+        if isinstance(raw, str):
+            normalized = raw.strip().upper()
+            if _STANDARD_ERROR_CODE_RE.fullmatch(normalized):
+                return normalized
+    return None
 
 
 @router.post("/knowledge-resync")
@@ -167,30 +203,39 @@ def _try_parse_uuid(value: str | None) -> UUID | None:
         return None
 
 
-@router.get("/trace/{trace_id}")
+@router.get("/trace/{trace_id}", response_model=list[AdminTraceSpanSummary])
 async def get_trace_details(
     trace_id: UUID,
     tenant_id: str | None = Query(default=None, alias="tenantId"),
-    include_payload: bool = Query(default=False, alias="includePayload"),
     x_system_role: str | None = Header(default=None, alias="X-System-Role"),
 ):
-    _require_system_admin(x_system_role, write=include_payload)
+    _require_system_admin(x_system_role)
     from app.infrastructure.observability import trace_store
     spans = await trace_store.list_trace_spans(_try_parse_uuid(tenant_id), trace_id)
-    results = []
-    for span in spans:
-        dumped = span.model_dump(mode="json")
-        if include_payload:
-            dumped["input_summary"] = _redact_pii(dumped.get("input_summary"))
-            dumped["output_summary"] = _redact_pii(dumped.get("output_summary"))
-        else:
-            dumped["input_summary"] = None
-            dumped["output_summary"] = None
-        results.append(dumped)
-    return results
+    return [
+        AdminTraceSpanSummary(
+            id=str(span.id),
+            trace_id=str(span.trace_id) if span.trace_id is not None else None,
+            turn_id=str(span.turn_id),
+            task_id=str(span.task_id) if span.task_id is not None else None,
+            tenant_id=str(span.tenant_id),
+            bot_version_id=str(span.bot_version_id),
+            span_type=span.span_type.value if hasattr(span.span_type, "value") else str(span.span_type),
+            provider_used=span.provider_used,
+            model_used=span.model_used,
+            input_tokens=span.input_tokens,
+            output_tokens=span.output_tokens,
+            cost_estimate=span.cost_estimate,
+            prompt_hash=span.prompt_hash,
+            latency_ms=span.latency_ms,
+            started_at=span.started_at,
+            error_code=_extract_standard_error_code(span.output_summary),
+        )
+        for span in spans
+    ]
 
 
-@router.get("/traces/lookup")
+@router.get("/traces/lookup", response_model=list[AdminTraceLookupItem])
 async def lookup_traces(
     conversation_id: str | None = Query(default=None, alias="conversationId"),
     message_id: str | None = Query(default=None, alias="messageId"),
@@ -206,5 +251,19 @@ async def lookup_traces(
         message_id=message_id,
         limit=limit,
     )
-    return [{k: v for k, v in item.items() if k != "input_text"} for item in items]
+    return [
+        AdminTraceLookupItem(
+            turn_id=item.get("turn_id"),
+            trace_id=item.get("trace_id"),
+            tenant_id=item.get("tenant_id"),
+            conversation_id=item.get("conversation_id"),
+            inbound_message_id=item.get("inbound_message_id"),
+            outbound_message_id=item.get("outbound_message_id"),
+            status=item.get("status") or "UNKNOWN",
+            coverage_status=item.get("coverage_status"),
+            started_at=item.get("started_at"),
+            duration_ms=item.get("duration_ms"),
+        )
+        for item in items
+    ]
 
