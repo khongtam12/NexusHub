@@ -354,6 +354,58 @@ class AuthorizationFilterTest {
         assertDataRequest(HttpMethod.GET, "/api/v1/fin-ai/test-lab/runs", false);
     }
 
+    @Test
+    void tenantMemberIsIsolatedAcrossTenantsAndBlockedImmediatelyAfterRevocation() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get("tenant:status:tenant-a")).thenReturn(Mono.just("ACTIVE"));
+        when(valueOperations.get("tenant:status:tenant-b")).thenReturn(Mono.just("ACTIVE"));
+        // Member belongs to tenant-a, not tenant-b (empty permission map "{}" represents non-member/revoked)
+        when(valueOperations.get("perm:tenant-a:user-1")).thenReturn(Mono.just("{\"inbox\":{\"access\":\"ALL\"}}"));
+        when(valueOperations.get("perm:tenant-b:user-1")).thenReturn(Mono.just("{}"));
+
+        // Allowed on tenant-a
+        chainCalled.set(false);
+        MockServerWebExchange tenantAExchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/conversations").header("X-Tenant-Id", "tenant-a").build());
+        filter.filter(withPrincipal(tenantAExchange, "user-1", "SCOPE_USER"), chain).block();
+        assertThat(chainCalled.get()).as("member of tenant-a can read tenant-a conversations").isTrue();
+
+        // Blocked on tenant-b (cross-tenant isolation)
+        chainCalled.set(false);
+        MockServerWebExchange tenantBExchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/conversations").header("X-Tenant-Id", "tenant-b").build());
+        filter.filter(withPrincipal(tenantBExchange, "user-1", "SCOPE_USER"), chain).block();
+        assertThat(chainCalled.get()).as("member of tenant-a is blocked on tenant-b").isFalse();
+        assertThat(tenantBExchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        // After revocation & successful cache eviction on tenant-a, refreshed permissions are "{}" -> blocked immediately
+        when(valueOperations.get("perm:tenant-a:user-1")).thenReturn(Mono.just("{}"));
+        chainCalled.set(false);
+        MockServerWebExchange revokedExchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/knowledge/contents/c1/original-file-url")
+                        .header("X-Tenant-Id", "tenant-a").build());
+        filter.filter(withPrincipal(revokedExchange, "user-1", "SCOPE_USER"), chain).block();
+        assertThat(chainCalled.get()).as("revoked member with evicted cache is blocked immediately").isFalse();
+        assertThat(revokedExchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void stalePermissionCacheRemainsEffectiveUntilTtlWhenRedisEvictionFails() {
+        // Explicit contract: when MemberCacheEvictor fails to delete Redis keys, Gateway still trusts
+        // cached perm:{tenantId}:{userId} until the 30-minute TTL expires.
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get("tenant:status:tenant-a")).thenReturn(Mono.just("ACTIVE"));
+        when(valueOperations.get("perm:tenant-a:user-1")).thenReturn(Mono.just("{\"inbox\":{\"access\":\"ALL\"}}"));
+
+        chainCalled.set(false);
+        MockServerWebExchange staleExchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/conversations").header("X-Tenant-Id", "tenant-a").build());
+        filter.filter(withPrincipal(staleExchange, "user-1", "SCOPE_USER"), chain).block();
+        assertThat(chainCalled.get())
+                .as("stale cache entry passes until 30-minute TTL if Redis eviction failed")
+                .isTrue();
+    }
+
     private void assertDataRequest(HttpMethod method, String path, boolean allowed) {
         chainCalled.set(false);
         MockServerWebExchange exchange = MockServerWebExchange.from(
