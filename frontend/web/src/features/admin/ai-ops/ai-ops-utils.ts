@@ -7,8 +7,7 @@ export interface TraceSpanItem {
   input_tokens?: number | null;
   output_tokens?: number | null;
   started_at?: string | null;
-  input_summary?: unknown;
-  output_summary?: unknown;
+  error_code?: string | null;
 }
 
 export type SearchMode = "conversation" | "message" | "trace";
@@ -61,16 +60,5 @@ export function formatDuration(ms?: number | null): string {
   if (ms == null) return "—";
   if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
   return `${ms} ms`;
-}
-
-/**
- * Redacts common PII patterns (email, phone numbers) in serialized debug payloads
- * before rendering to SuperAdmin in diagnostic mode.
- */
-export function redactPiiInJson(value: unknown): string {
-  const raw = JSON.stringify(value ?? null, null, 2);
-  return raw
-    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, "[email-hidden]")
-    .replace(/(?:\+84|0)(?:\d[\s.-]?){8,10}\d/g, "[phone-hidden]");
 }
 

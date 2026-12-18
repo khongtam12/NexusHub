@@ -52,13 +52,6 @@ async def list_trace_spans(tenant_id: UUID | None, trace_id: UUID) -> list[Trace
         document.pop("_id", None)
         spans.append(TraceSpan.model_validate(document))
 
-    # Fallback: if not found under specified tenant_id, search globally by trace_id
-    if not spans and tenant_id:
-        cursor = _collection.find({"trace_id": str(trace_id)}).sort("started_at", ASCENDING)
-        async for document in cursor:
-            document.pop("_id", None)
-            spans.append(TraceSpan.model_validate(document))
-
     return spans
 
 
@@ -164,34 +157,10 @@ async def lookup_turns_and_traces(
             "conversation_id": doc.get("conversation_id"),
             "inbound_message_id": doc.get("inbound_message_id"),
             "outbound_message_id": doc.get("outbound_message_id"),
-            "input_text": doc.get("input_text", ""),
             "status": doc.get("status", "UNKNOWN"),
             "coverage_status": doc.get("coverage_status"),
             "started_at": doc.get("started_at").isoformat() if isinstance(doc.get("started_at"), datetime) else doc.get("started_at"),
             "duration_ms": doc.get("duration_ms"),
         })
-
-    # Fallback: If no results found under specific tenant_id, search cross-tenant
-    if not results and tenant_id:
-        fallback_query = dict(query)
-        fallback_query.pop("tenant_id", None)
-        if fallback_query:
-            cursor = turns_collection.find(fallback_query).sort("started_at", DESCENDING).limit(min(max(limit, 1), 50))
-            async for doc in cursor:
-                doc.pop("_id", None)
-                turn_id = doc.get("id")
-                results.append({
-                    "turn_id": str(turn_id) if turn_id else None,
-                    "trace_id": str(turn_id) if turn_id else None,
-                    "tenant_id": str(doc.get("tenant_id")) if doc.get("tenant_id") else None,
-                    "conversation_id": doc.get("conversation_id"),
-                    "inbound_message_id": doc.get("inbound_message_id"),
-                    "outbound_message_id": doc.get("outbound_message_id"),
-                    "input_text": doc.get("input_text", ""),
-                    "status": doc.get("status", "UNKNOWN"),
-                    "coverage_status": doc.get("coverage_status"),
-                    "started_at": doc.get("started_at").isoformat() if isinstance(doc.get("started_at"), datetime) else doc.get("started_at"),
-                    "duration_ms": doc.get("duration_ms"),
-                })
 
     return results
