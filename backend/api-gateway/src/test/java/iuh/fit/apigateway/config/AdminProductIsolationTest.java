@@ -44,6 +44,26 @@ class AdminProductIsolationTest {
     }
 
     @Test
+    void platformAdminsAreBlockedFromTenantDataAndPrivateFileReadEndpoints() {
+        String[] tenantDataAndPrivateFilePaths = new String[]{
+                "/api/v1/knowledge/contents",
+                "/api/v1/knowledge/contents/c1/original-file-url",
+                "/api/v1/knowledge/contents/c1/original-file",
+                "/api/v1/knowledge/contents/c1/attachments/a1/download-url",
+                "/api/v1/knowledge/contents/c1/videos/v1/playback-url",
+                "/api/v1/messages/by-id/m1/attachment-urls",
+                "/api/v1/conversations",
+                "/api/v1/contacts"
+        };
+
+        for (String role : new String[]{"SUPER_ADMIN", "SUPPORT_ADMIN"}) {
+            for (String path : tenantDataAndPrivateFilePaths) {
+                assertForbiddenWithTenant(role, "tenant-a", path);
+            }
+        }
+    }
+
+    @Test
     void plainUserIsNotBlockedFromProductApis() {
         // Không khẳng định mã thành công vì service đích không chạy trong test; điều
         // cần
@@ -106,6 +126,20 @@ class AdminProductIsolationTest {
         HttpStatus status = statusFor(scope, path);
         assertThat(status)
                 .as("scope=%s path=%s phải bị chặn", scope, path)
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    private void assertForbiddenWithTenant(String scope, String tenantId, String path) {
+        HttpStatus status = HttpStatus.valueOf(webTestClient.get()
+                .uri(path)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(scope))
+                .header("X-Tenant-Id", tenantId)
+                .exchange()
+                .returnResult(Void.class)
+                .getStatus()
+                .value());
+        assertThat(status)
+                .as("scope=%s tenant=%s path=%s phải bị chặn", scope, tenantId, path)
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
 

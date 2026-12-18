@@ -71,11 +71,9 @@ export const adminAiEvaluationService = {
   async getTraceDetails(
     tenantId: string | undefined,
     traceId: string,
-    includePayload = false,
   ): Promise<unknown[]> {
-    const params: Record<string, string | boolean> = {};
+    const params: Record<string, string> = {};
     if (tenantId) params.tenantId = tenantId;
-    if (includePayload) params.includePayload = true;
     return (await apiClient.get<unknown[]>(`${basePath}/trace/${traceId}`, { params })).data;
   },
 

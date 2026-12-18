@@ -39,8 +39,6 @@ export function AdminAiOpsPage() {
   const [lookupError, setLookupError] = useState<string | null>(null);
 
   const [selectedTraceId, setSelectedTraceId] = useState<string>("");
-  const [selectedTraceTenantId, setSelectedTraceTenantId] = useState<string | undefined>(undefined);
-  const [includePayload, setIncludePayload] = useState(false);
   const [loadingSpans, setLoadingSpans] = useState(false);
   const [traceSpans, setTraceSpans] = useState<TraceSpanItem[]>([]);
   const [spanError, setSpanError] = useState<string | null>(null);
@@ -138,7 +136,7 @@ export function AdminAiOpsPage() {
   }, [selectedTraceId]);
 
   const fetchTraceDetails = useCallback(
-    async (targetTraceId: string, overrideTenantId?: string, withPayload = false) => {
+    async (targetTraceId: string, overrideTenantId?: string) => {
       const cleaned = (targetTraceId ?? "").trim();
       if (!cleaned) {
         toast.error("This turn has no Trace ID");
@@ -146,15 +144,12 @@ export function AdminAiOpsPage() {
       }
       const effectiveTenantId = overrideTenantId ?? (tenantId || undefined);
       setSelectedTraceId(cleaned);
-      setSelectedTraceTenantId(effectiveTenantId);
-      setIncludePayload(withPayload);
       setSpanError(null);
       setLoadingSpans(true);
       try {
         const spans = (await adminAiEvaluationService.getTraceDetails(
           effectiveTenantId,
           cleaned,
-          withPayload,
         )) as TraceSpanItem[];
         setTraceSpans(spans);
         if (!spans.length) {
@@ -310,18 +305,10 @@ export function AdminAiOpsPage() {
           spans={traceSpans}
           loading={loadingSpans}
           error={spanError}
-          isSuperAdmin={isSuperAdmin}
-          showDebugPayload={includePayload}
           copiedKey={copiedKey}
           onCopy={handleCopy}
-          onToggleDebugPayload={() => {
-            if (!selectedTraceId) return;
-            void fetchTraceDetails(selectedTraceId, selectedTraceTenantId, !includePayload);
-          }}
           onClose={() => {
             setSelectedTraceId("");
-            setSelectedTraceTenantId(undefined);
-            setIncludePayload(false);
             setTraceSpans([]);
             setSpanError(null);
           }}
