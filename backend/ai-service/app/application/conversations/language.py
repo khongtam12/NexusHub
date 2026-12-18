@@ -7,7 +7,9 @@ import json
 import logging
 import re
 
+from app.domain.observability.usage_models import UsageOperation
 from app.infrastructure.llm import gateway as llm_gateway
+from app.infrastructure.observability.usage_context import usage_scope
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +79,8 @@ async def localize_system_message(
     )
     try:
         async with asyncio.timeout(4.0):
-            raw = await llm_gateway.generate_draft(prompt, _TRANSLATE_SCHEMA)
+            with usage_scope(operation=UsageOperation.TRANSLATE):
+                raw = await llm_gateway.generate_draft(prompt, _TRANSLATE_SCHEMA)
             parsed = json.loads(raw)
             translated = str(parsed.get("text") or "").strip()
             if translated:

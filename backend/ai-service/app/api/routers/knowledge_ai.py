@@ -26,7 +26,9 @@ from app.infrastructure.http import knowledge_gateway
 from app.domain.pipeline.contracts import RetrievalInput
 from app.domain.channels import KnowledgeAudience
 from app.domain.knowledge.access import KnowledgeScope
+from app.domain.observability.usage_models import UsageSurface
 from app.infrastructure.llm.errors import LLMProviderUnavailable
+from app.infrastructure.observability.usage_context import usage_scope
 
 router = APIRouter(prefix="/api/v1/knowledge/ai", tags=["knowledge-ai"])
 
@@ -96,6 +98,15 @@ async def copilot_suggest_endpoint(
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
 ) -> CopilotSuggestResponse:
     tenant = require_tenant_id(x_tenant_id)
+    with usage_scope(tenant_id=tenant, surface=UsageSurface.COPILOT):
+        return await _copilot_suggest_inner(request, tenant, x_user_id)
+
+
+async def _copilot_suggest_inner(
+    request: CopilotSuggestRequest,
+    tenant: UUID,
+    x_user_id: str | None,
+) -> CopilotSuggestResponse:
     if request.inbox or request.conversation_id is not None:
         try:
             route = await copilot_router.choose(request.query)

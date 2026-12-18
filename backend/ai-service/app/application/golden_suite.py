@@ -196,6 +196,18 @@ async def _evaluate_once(
     case: GoldenCase,
     snapshot: GoldenSuiteSnapshot | None = None,
 ) -> GoldenCaseEvaluation:
+    from app.domain.observability.usage_models import UsageSurface
+    from app.infrastructure.observability.usage_context import usage_scope
+
+    with usage_scope(tenant_id=tenant_id, surface=UsageSurface.GOLDEN_SUITE):
+        return await _evaluate_once_inner(tenant_id, case, snapshot)
+
+
+async def _evaluate_once_inner(
+    tenant_id: UUID,
+    case: GoldenCase,
+    snapshot: GoldenSuiteSnapshot | None = None,
+) -> GoldenCaseEvaluation:
     result = await test_lab.run(tenant_id, TestLabRunSpec(
         question=case.question,
         messages=case.messages,

@@ -34,6 +34,18 @@ class StructuredCallResult:
     output_tokens: int | None = None
 
 
+@dataclass(frozen=True)
+class EmbeddingCallResult:
+    vector: list[float]
+    input_tokens: int | None = None
+
+
+@dataclass(frozen=True)
+class RerankCallResult:
+    scores: list[float]
+    billed_units: int | None = None
+
+
 class EmbeddingTaskType(str, Enum):
     QUERY = "RETRIEVAL_QUERY"
     DOCUMENT = "RETRIEVAL_DOCUMENT"

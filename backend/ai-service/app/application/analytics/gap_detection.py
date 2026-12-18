@@ -15,7 +15,9 @@ from app.application.analytics.gap_clustering import (
     GapCluster, GapItem, best_match, cluster, mean_vector, weighted_mean,
 )
 from app.config.settings import settings
+from app.domain.observability.usage_models import UsageOperation, UsageSurface
 from app.infrastructure.llm import gateway as llm_gateway
+from app.infrastructure.observability.usage_context import usage_scope
 from app.infrastructure.persistence import analytics_store, gap_detection_store
 from app.domain.analytics import HandoffRecord
 from app.infrastructure.http import platform_gateway as external_services
@@ -201,7 +203,8 @@ async def _judge_coverage(questions: list[str], replies: list[str], chunks: list
         replies="\n".join(f"- {reply[:_MAX_REPLY_LENGTH]}" for reply in replies),
         passages="\n\n".join(_passage(index, chunk) for index, chunk in enumerate(chunks, start=1)),
     )
-    parsed = json.loads(await llm_gateway.route_call(prompt, _COVERAGE_SCHEMA))
+    with usage_scope(surface=UsageSurface.GAP_DETECTION, operation=UsageOperation.COVERAGE):
+        parsed = json.loads(await llm_gateway.route_call(prompt, _COVERAGE_SCHEMA))
     verdict = parsed.get("verdict") if isinstance(parsed, dict) else None
     if verdict not in (_COVERAGE_COVERED, _COVERAGE_NOT_COVERED, _COVERAGE_NO_ANSWER):
         raise ValueError(f"Unexpected coverage verdict: {verdict!r}")
@@ -310,7 +313,11 @@ async def _embed_all(texts: list[str], return_exceptions: bool = False) -> list:
 
     async def embed(text: str) -> list[float]:
         async with semaphore:
-            return await llm_gateway.embed_text(text, llm_gateway.EmbeddingTaskType.QUERY)
+            with usage_scope(
+                surface=UsageSurface.GAP_DETECTION,
+                operation=UsageOperation.QUERY_EMBEDDING,
+            ):
+                return await llm_gateway.embed_text(text, llm_gateway.EmbeddingTaskType.QUERY)
 
     results = list(await asyncio.gather(*(embed(text) for text in texts), return_exceptions=return_exceptions))
     for result in results:
@@ -323,7 +330,8 @@ async def _name_topic(queries: list[str]) -> str:
     fallback = queries[0][:_MAX_TOPIC_LENGTH]
     prompt = _TOPIC_PROMPT.format(questions="\n".join(f"- {q}" for q in queries[:_MAX_SAMPLE_QUERIES]))
     try:
-        topic = str(json.loads(await llm_gateway.route_call(prompt, _TOPIC_SCHEMA)).get("topic") or "").strip()
+        with usage_scope(surface=UsageSurface.GAP_DETECTION, operation=UsageOperation.ROUTER):
+            topic = str(json.loads(await llm_gateway.route_call(prompt, _TOPIC_SCHEMA)).get("topic") or "").strip()
     except Exception:
         logger.warning("Gap topic naming failed; using first question", exc_info=True)
         return fallback

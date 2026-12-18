@@ -5,9 +5,11 @@ import asyncio
 import json
 import logging
 
+from app.domain.observability.usage_models import UsageOperation, UsageSurface
 from app.domain.pipeline.guardrail_pre import redact_pii
 from app.domain.policy import PolicyRule, PolicyStage
 from app.application.ports.pipeline import get_pipeline_dependencies
+from app.infrastructure.observability.usage_context import current_usage_context, usage_scope
 
 logger = logging.getLogger(__name__)
 _SCHEMA = {
@@ -29,7 +31,13 @@ async def evaluate(stage: PolicyStage, text: str, rules: list[PolicyRule]) -> st
         "text": redacted,
     }, ensure_ascii=False)
     try:
-        raw = await asyncio.wait_for(get_pipeline_dependencies().llm.route_call(prompt, _SCHEMA), timeout=5.0)
+        surface = (
+            UsageSurface.BACKGROUND_WORKER
+            if current_usage_context().surface is UsageSurface.UNSPECIFIED
+            else None
+        )
+        with usage_scope(surface=surface, operation=UsageOperation.COVERAGE):
+            raw = await asyncio.wait_for(get_pipeline_dependencies().llm.route_call(prompt, _SCHEMA), timeout=5.0)
         recommendation = json.loads(raw).get("recommendation")
         if recommendation not in {"CLEAR", "REVIEW"}:
             return "ERROR"

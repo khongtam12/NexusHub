@@ -137,6 +137,28 @@ async def run(
     *,
     retrieved_for_benchmark: RetrievalOutput | None = None,
 ) -> TestLabResult:
+    from app.domain.observability.usage_models import UsageSurface
+    from app.infrastructure.observability.usage_context import current_usage_context, usage_scope
+
+    surface = (
+        UsageSurface.TEST_LAB
+        if current_usage_context().surface is UsageSurface.UNSPECIFIED
+        else None
+    )
+    with usage_scope(tenant_id=tenant_id, surface=surface):
+        return await _run_inner(
+            tenant_id,
+            request,
+            retrieved_for_benchmark=retrieved_for_benchmark,
+        )
+
+
+async def _run_inner(
+    tenant_id: UUID,
+    request: TestLabRunSpec,
+    *,
+    retrieved_for_benchmark: RetrievalOutput | None = None,
+) -> TestLabResult:
     policy_rules, policy_version_id, persona, instructions, prompt_version_id = await _selected_configuration(tenant_id, request)
     pre = await guardrail_pre.run(GuardrailPreInput(
         turn_raw_text=request.question, contact_id="test-lab", tenant_id=tenant_id, rate_limit_counters={},
