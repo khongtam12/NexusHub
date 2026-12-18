@@ -52,6 +52,29 @@ async def _resolve_active_bot_version(tenant_id: UUID):
 async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_text: str, tenant_id_str: str = "",
                       *, event_sender_id: str | None = None) -> None:
     turn_id = uuid4()
+    from app.domain.observability.usage_models import UsageSurface
+    from app.infrastructure.observability.usage_context import usage_scope
+
+    with usage_scope(tenant_id=tenant_id_str or None, surface=UsageSurface.FIN, turn_id=turn_id):
+        await _handle_turn_inner(
+            turn_id,
+            conversation_id,
+            inbound_message_id,
+            turn_raw_text,
+            tenant_id_str,
+            event_sender_id=event_sender_id,
+        )
+
+
+async def _handle_turn_inner(
+    turn_id,
+    conversation_id: str,
+    inbound_message_id: str,
+    turn_raw_text: str,
+    tenant_id_str: str = "",
+    *,
+    event_sender_id: str | None = None,
+) -> None:
 
 
 

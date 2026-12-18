@@ -7,10 +7,17 @@ import random
 from contextvars import ContextVar
 from dataclasses import dataclass
 from time import perf_counter
+from uuid import uuid4
 
 import httpx
 
 from app.config.settings import settings
+from app.domain.observability.usage_models import (
+    MeasurementType,
+    UsageEvent,
+    UsageEventPhase,
+    UsageOperation,
+)
 from app.infrastructure.llm.prompts import VERIFY_RESPONSE_SCHEMA, VERIFY_SYSTEM_PROMPT
 from app.infrastructure.llm.errors import LLMProviderUnavailable
 from app.infrastructure.llm.fingerprints import base_url_fingerprint
@@ -25,7 +32,19 @@ from app.infrastructure.llm.registry import (
     validate_routes,
 )
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE, ROLE_ROUTES, ModelRoute
-from app.infrastructure.llm.types import EmbeddingTaskType, Provider, Role, StructuredCallResult
+from app.infrastructure.llm.types import (
+    EmbeddingCallResult,
+    EmbeddingTaskType,
+    Provider,
+    RerankCallResult,
+    Role,
+    StructuredCallResult,
+)
+from app.infrastructure.observability import usage_store
+from app.infrastructure.observability.usage_context import (
+    current_usage_context,
+    default_billing_period_id,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -118,13 +137,91 @@ def validate_configuration(require_keys: bool = True) -> None:
     )
 
 
+_ROLE_DEFAULT_OPERATION: dict[Role, UsageOperation] = {
+    Role.GENERATOR: UsageOperation.GENERATE,
+    Role.ROUTER: UsageOperation.ROUTER,
+    Role.VERIFIER: UsageOperation.VERIFY_B,
+    Role.JUDGE: UsageOperation.JUDGE,
+    Role.EMBEDDING: UsageOperation.QUERY_EMBEDDING,
+    Role.RERANKER: UsageOperation.RERANK,
+}
+
+
+def _estimate_tokens(text: str) -> int:
+    stripped = (text or "").strip()
+    if not stripped:
+        return 0
+    return max(1, len(stripped) // 4)
+
+
+def _resolve_operation(role: Role, task_type: EmbeddingTaskType | None = None) -> UsageOperation:
+    ctx = current_usage_context()
+    if ctx.operation is not None:
+        return ctx.operation
+    if role is Role.EMBEDDING and task_type is EmbeddingTaskType.DOCUMENT:
+        return UsageOperation.INDEX_EMBEDDING
+    return _ROLE_DEFAULT_OPERATION[role]
+
+
+def _build_usage_event(
+    *,
+    provider_attempt_id: str,
+    logical_request_id: str,
+    event_phase: UsageEventPhase,
+    billing_period_id: str,
+    operation: UsageOperation,
+    provider: Provider,
+    model: str,
+    attempt_number: int,
+    measurement_type: MeasurementType = MeasurementType.UNKNOWN,
+    input_units: int | None = None,
+    output_units: int | None = None,
+    documents_sent: int | None = None,
+    billed_units: int | None = None,
+    http_status: int | None = None,
+    error_code: str | None = None,
+    latency_ms: int | None = None,
+) -> UsageEvent:
+    ctx = current_usage_context()
+    return UsageEvent(
+        provider_attempt_id=provider_attempt_id,
+        logical_request_id=logical_request_id,
+        event_phase=event_phase,
+        tenant_id=ctx.tenant_id,
+        billing_period_id=billing_period_id,
+        surface=ctx.surface,
+        operation=operation,
+        provider=provider.value,
+        model=model,
+        attempt_number=attempt_number,
+        measurement_type=measurement_type,
+        input_units=input_units,
+        output_units=output_units,
+        documents_sent=documents_sent,
+        billed_units=billed_units,
+        http_status=http_status,
+        error_code=error_code,
+        latency_ms=latency_ms,
+        trace_id=ctx.trace_id,
+        turn_id=ctx.turn_id,
+    )
+
+
 async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) -> str:
     last_error: Exception | None = None
     routes = ROLE_ROUTES[role]
+    ctx = current_usage_context()
+    logical_request_id = ctx.logical_request_id or str(uuid4())
+    billing_period_id = ctx.billing_period_id or default_billing_period_id()
+    operation = _resolve_operation(role)
+    global_attempt = 0
+
     for route in routes:
         adapter_for(route, ROLE_CAPABILITY[role])
         caller = _CALLERS[route.provider]
         for attempt in range(1, _MAX_RETRIES_PER_PROVIDER + 1):
+            global_attempt += 1
+            provider_attempt_id = str(uuid4())
             started_at = perf_counter()
             # Record the attempted route before I/O so callers can persist which
             # primary/fallback route actually failed, without exposing its API key.
@@ -136,12 +233,59 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
                     base_url_fingerprint=base_url_fingerprint(route),
                 )
             )
+            await usage_store.record_event(
+                _build_usage_event(
+                    provider_attempt_id=provider_attempt_id,
+                    logical_request_id=logical_request_id,
+                    event_phase=UsageEventPhase.STARTED,
+                    billing_period_id=billing_period_id,
+                    operation=operation,
+                    provider=route.provider,
+                    model=route.model,
+                    attempt_number=global_attempt,
+                )
+            )
             try:
                 raw_result = await caller(route, prompt, schema)
                 result = (
                     raw_result
                     if isinstance(raw_result, StructuredCallResult)
                     else StructuredCallResult(text=raw_result)
+                )
+                latency_ms = round((perf_counter() - started_at) * 1000)
+                has_actual_tokens = (
+                    result.input_tokens is not None and result.output_tokens is not None
+                )
+                input_units = (
+                    result.input_tokens
+                    if result.input_tokens is not None
+                    else _estimate_tokens(prompt)
+                )
+                output_units = (
+                    result.output_tokens
+                    if result.output_tokens is not None
+                    else _estimate_tokens(result.text)
+                )
+                await usage_store.record_event(
+                    _build_usage_event(
+                        provider_attempt_id=provider_attempt_id,
+                        logical_request_id=logical_request_id,
+                        event_phase=UsageEventPhase.COMPLETED,
+                        billing_period_id=billing_period_id,
+                        operation=operation,
+                        provider=route.provider,
+                        model=route.model,
+                        attempt_number=global_attempt,
+                        measurement_type=(
+                            MeasurementType.ACTUAL
+                            if has_actual_tokens
+                            else MeasurementType.ESTIMATED
+                        ),
+                        input_units=input_units,
+                        output_units=output_units,
+                        http_status=200,
+                        latency_ms=latency_ms,
+                    )
                 )
                 _LAST_CALL.set(
                     LLMCallMetadata(
@@ -159,11 +303,35 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
                     route.provider.value,
                     route.model,
                     attempt,
-                    round((perf_counter() - started_at) * 1000),
+                    latency_ms,
                 )
                 return result.text
             except httpx.HTTPStatusError as exc:
                 status = exc.response.status_code
+                latency_ms = round((perf_counter() - started_at) * 1000)
+                is_retriable = status in _RETRIABLE_STATUS
+                await usage_store.record_event(
+                    _build_usage_event(
+                        provider_attempt_id=provider_attempt_id,
+                        logical_request_id=logical_request_id,
+                        event_phase=(
+                            UsageEventPhase.UNKNOWN if is_retriable else UsageEventPhase.COMPLETED
+                        ),
+                        billing_period_id=billing_period_id,
+                        operation=operation,
+                        provider=route.provider,
+                        model=route.model,
+                        attempt_number=global_attempt,
+                        measurement_type=(
+                            MeasurementType.UNKNOWN if is_retriable else MeasurementType.ACTUAL
+                        ),
+                        input_units=None if is_retriable else 0,
+                        output_units=None if is_retriable else 0,
+                        http_status=status,
+                        error_code=f"HTTP_{status}",
+                        latency_ms=latency_ms,
+                    )
+                )
                 logger.warning(
                     "llm call failed role=%s provider=%s model=%s attempt=%s status=%s latency_ms=%s",
                     role.value,
@@ -171,20 +339,36 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
                     route.model,
                     attempt,
                     status,
-                    round((perf_counter() - started_at) * 1000),
+                    latency_ms,
                 )
-                if status not in _RETRIABLE_STATUS:
+                if not is_retriable:
                     raise
                 last_error = exc
             except httpx.TimeoutException as exc:
                 last_error = exc
+                latency_ms = round((perf_counter() - started_at) * 1000)
+                await usage_store.record_event(
+                    _build_usage_event(
+                        provider_attempt_id=provider_attempt_id,
+                        logical_request_id=logical_request_id,
+                        event_phase=UsageEventPhase.UNKNOWN,
+                        billing_period_id=billing_period_id,
+                        operation=operation,
+                        provider=route.provider,
+                        model=route.model,
+                        attempt_number=global_attempt,
+                        measurement_type=MeasurementType.UNKNOWN,
+                        error_code="PROVIDER_TIMEOUT",
+                        latency_ms=latency_ms,
+                    )
+                )
                 logger.warning(
                     "llm call timed out role=%s provider=%s model=%s attempt=%s latency_ms=%s",
                     role.value,
                     route.provider.value,
                     route.model,
                     attempt,
-                    round((perf_counter() - started_at) * 1000),
+                    latency_ms,
                 )
             if attempt < _MAX_RETRIES_PER_PROVIDER:
                 await asyncio.sleep(_retry_delay(attempt))
@@ -215,18 +399,75 @@ async def _try_verify_b_decision(claim: str, source_text: str) -> str | None:
     key = settings.gemini_api_key.strip()
     if not key:
         return None
+    ctx = current_usage_context()
+    logical_request_id = ctx.logical_request_id or str(uuid4())
+    billing_period_id = ctx.billing_period_id or default_billing_period_id()
+    operation = _resolve_operation(Role.VERIFIER)
+    provider_attempt_id = str(uuid4())
     started_at = perf_counter()
+    await usage_store.record_event(
+        _build_usage_event(
+            provider_attempt_id=provider_attempt_id,
+            logical_request_id=logical_request_id,
+            event_phase=UsageEventPhase.STARTED,
+            billing_period_id=billing_period_id,
+            operation=operation,
+            provider=_DECISIONS_ROUTE.provider,
+            model=_DECISIONS_ROUTE.model,
+            attempt_number=1,
+        )
+    )
     try:
         result = await gemini_decisions.classify_claim(key, claim, source_text)
     except (httpx.HTTPError, TimeoutError, ValueError) as exc:
+        latency_ms = round((perf_counter() - started_at) * 1000)
+        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        await usage_store.record_event(
+            _build_usage_event(
+                provider_attempt_id=provider_attempt_id,
+                logical_request_id=logical_request_id,
+                event_phase=UsageEventPhase.UNKNOWN,
+                billing_period_id=billing_period_id,
+                operation=operation,
+                provider=_DECISIONS_ROUTE.provider,
+                model=_DECISIONS_ROUTE.model,
+                attempt_number=1,
+                measurement_type=MeasurementType.UNKNOWN,
+                http_status=status,
+                error_code=f"HTTP_{status}" if status else "PROVIDER_ERROR",
+                latency_ms=latency_ms,
+            )
+        )
         logger.warning(
             "verify_b decisions fallback model=%s error=%s status=%s latency_ms=%s",
             gemini_decisions.MODEL, type(exc).__name__,
-            exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None,
-            round((perf_counter() - started_at) * 1000),
+            status,
+            latency_ms,
         )
         return None
     latency_ms = round((perf_counter() - started_at) * 1000)
+    has_actual = result.input_tokens is not None and result.output_tokens is not None
+    await usage_store.record_event(
+        _build_usage_event(
+            provider_attempt_id=provider_attempt_id,
+            logical_request_id=logical_request_id,
+            event_phase=UsageEventPhase.COMPLETED,
+            billing_period_id=billing_period_id,
+            operation=operation,
+            provider=_DECISIONS_ROUTE.provider,
+            model=_DECISIONS_ROUTE.model,
+            attempt_number=1,
+            measurement_type=MeasurementType.ACTUAL if has_actual else MeasurementType.ESTIMATED,
+            input_units=(
+                result.input_tokens
+                if result.input_tokens is not None
+                else _estimate_tokens(f"{claim}\n{source_text}")
+            ),
+            output_units=result.output_tokens if result.output_tokens is not None else 1,
+            http_status=200,
+            latency_ms=latency_ms,
+        )
+    )
     if result.confidence < settings.verify_b_gemini_decisions_min_confidence:
         logger.info("verify_b decisions fallback reason=low_confidence confidence=%.3f latency_ms=%s",
                     result.confidence, latency_ms)
@@ -257,8 +498,91 @@ async def embed_text(text: str, task_type: EmbeddingTaskType) -> list[float]:
     route = EMBEDDING_PROFILE.route
     adapter_for(route, Capability.EMBEDDING)
     embedder = _EMBEDDERS[route.provider]
+    ctx = current_usage_context()
+    logical_request_id = ctx.logical_request_id or str(uuid4())
+    billing_period_id = ctx.billing_period_id or default_billing_period_id()
+    operation = _resolve_operation(Role.EMBEDDING, task_type=task_type)
+    provider_attempt_id = str(uuid4())
     started_at = perf_counter()
-    vector = await embedder(route, text, task_type)
+    await usage_store.record_event(
+        _build_usage_event(
+            provider_attempt_id=provider_attempt_id,
+            logical_request_id=logical_request_id,
+            event_phase=UsageEventPhase.STARTED,
+            billing_period_id=billing_period_id,
+            operation=operation,
+            provider=route.provider,
+            model=route.model,
+            attempt_number=1,
+        )
+    )
+    try:
+        raw_result = await embedder(route, text, task_type)
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        is_retriable = status in _RETRIABLE_STATUS
+        await usage_store.record_event(
+            _build_usage_event(
+                provider_attempt_id=provider_attempt_id,
+                logical_request_id=logical_request_id,
+                event_phase=UsageEventPhase.UNKNOWN if is_retriable else UsageEventPhase.COMPLETED,
+                billing_period_id=billing_period_id,
+                operation=operation,
+                provider=route.provider,
+                model=route.model,
+                attempt_number=1,
+                measurement_type=MeasurementType.UNKNOWN if is_retriable else MeasurementType.ACTUAL,
+                input_units=None if is_retriable else 0,
+                http_status=status,
+                error_code=f"HTTP_{status}",
+                latency_ms=round((perf_counter() - started_at) * 1000),
+            )
+        )
+        raise
+    except httpx.TimeoutException:
+        await usage_store.record_event(
+            _build_usage_event(
+                provider_attempt_id=provider_attempt_id,
+                logical_request_id=logical_request_id,
+                event_phase=UsageEventPhase.UNKNOWN,
+                billing_period_id=billing_period_id,
+                operation=operation,
+                provider=route.provider,
+                model=route.model,
+                attempt_number=1,
+                measurement_type=MeasurementType.UNKNOWN,
+                error_code="PROVIDER_TIMEOUT",
+                latency_ms=round((perf_counter() - started_at) * 1000),
+            )
+        )
+        raise
+
+    if isinstance(raw_result, EmbeddingCallResult):
+        vector = raw_result.vector
+        actual_tokens = raw_result.input_tokens
+    else:
+        vector = raw_result
+        actual_tokens = None
+
+    latency_ms = round((perf_counter() - started_at) * 1000)
+    await usage_store.record_event(
+        _build_usage_event(
+            provider_attempt_id=provider_attempt_id,
+            logical_request_id=logical_request_id,
+            event_phase=UsageEventPhase.COMPLETED,
+            billing_period_id=billing_period_id,
+            operation=operation,
+            provider=route.provider,
+            model=route.model,
+            attempt_number=1,
+            measurement_type=(
+                MeasurementType.ACTUAL if actual_tokens is not None else MeasurementType.ESTIMATED
+            ),
+            input_units=actual_tokens if actual_tokens is not None else _estimate_tokens(text),
+            http_status=200,
+            latency_ms=latency_ms,
+        )
+    )
     if len(vector) != EMBEDDING_PROFILE.dimension:
         raise ValueError(
             f"Embedding dimension mismatch for profile={EMBEDDING_PROFILE.profile_id}: "
@@ -269,7 +593,7 @@ async def embed_text(text: str, task_type: EmbeddingTaskType) -> list[float]:
         route.provider.value,
         route.model,
         EMBEDDING_PROFILE.profile_id,
-        round((perf_counter() - started_at) * 1000),
+        latency_ms,
     )
     return vector
 
@@ -280,23 +604,109 @@ async def score_pairs(query: str, documents: list[str]) -> list[float]:
     route = ROLE_ROUTES[Role.RERANKER][0]
     adapter_for(route, Capability.RERANK)
     reranker = _RERANKERS[route.provider]
+    ctx = current_usage_context()
+    logical_request_id = ctx.logical_request_id or str(uuid4())
+    billing_period_id = ctx.billing_period_id or default_billing_period_id()
+    operation = _resolve_operation(Role.RERANKER)
     last_error: Exception | None = None
     for attempt in range(1, _MAX_RETRIES_PER_PROVIDER + 1):
+        provider_attempt_id = str(uuid4())
         started_at = perf_counter()
+        await usage_store.record_event(
+            _build_usage_event(
+                provider_attempt_id=provider_attempt_id,
+                logical_request_id=logical_request_id,
+                event_phase=UsageEventPhase.STARTED,
+                billing_period_id=billing_period_id,
+                operation=operation,
+                provider=route.provider,
+                model=route.model,
+                attempt_number=attempt,
+                documents_sent=len(documents),
+            )
+        )
         try:
-            scores = await reranker(route, query, documents)
+            raw_result = await reranker(route, query, documents)
+            if isinstance(raw_result, RerankCallResult):
+                scores = raw_result.scores
+                billed_units = raw_result.billed_units
+            else:
+                scores = raw_result
+                billed_units = None
+            latency_ms = round((perf_counter() - started_at) * 1000)
+            await usage_store.record_event(
+                _build_usage_event(
+                    provider_attempt_id=provider_attempt_id,
+                    logical_request_id=logical_request_id,
+                    event_phase=UsageEventPhase.COMPLETED,
+                    billing_period_id=billing_period_id,
+                    operation=operation,
+                    provider=route.provider,
+                    model=route.model,
+                    attempt_number=attempt,
+                    measurement_type=(
+                        MeasurementType.ACTUAL
+                        if billed_units is not None
+                        else MeasurementType.ESTIMATED
+                    ),
+                    documents_sent=len(documents),
+                    billed_units=billed_units,
+                    http_status=200,
+                    latency_ms=latency_ms,
+                )
+            )
             logger.info(
                 "rerank call succeeded provider=%s model=%s documents=%s attempt=%s latency_ms=%s",
                 route.provider.value, route.model, len(documents), attempt,
-                round((perf_counter() - started_at) * 1000),
+                latency_ms,
             )
             return scores
         except httpx.HTTPStatusError as exc:
-            if exc.response.status_code not in _RETRIABLE_STATUS:
+            status = exc.response.status_code
+            is_retriable = status in _RETRIABLE_STATUS
+            await usage_store.record_event(
+                _build_usage_event(
+                    provider_attempt_id=provider_attempt_id,
+                    logical_request_id=logical_request_id,
+                    event_phase=(
+                        UsageEventPhase.UNKNOWN if is_retriable else UsageEventPhase.COMPLETED
+                    ),
+                    billing_period_id=billing_period_id,
+                    operation=operation,
+                    provider=route.provider,
+                    model=route.model,
+                    attempt_number=attempt,
+                    measurement_type=(
+                        MeasurementType.UNKNOWN if is_retriable else MeasurementType.ACTUAL
+                    ),
+                    documents_sent=len(documents),
+                    billed_units=None if is_retriable else 0,
+                    http_status=status,
+                    error_code=f"HTTP_{status}",
+                    latency_ms=round((perf_counter() - started_at) * 1000),
+                )
+            )
+            if not is_retriable:
                 raise
             last_error = exc
         except httpx.TimeoutException as exc:
             last_error = exc
+            await usage_store.record_event(
+                _build_usage_event(
+                    provider_attempt_id=provider_attempt_id,
+                    logical_request_id=logical_request_id,
+                    event_phase=UsageEventPhase.UNKNOWN,
+                    billing_period_id=billing_period_id,
+                    operation=operation,
+                    provider=route.provider,
+                    model=route.model,
+                    attempt_number=attempt,
+                    measurement_type=MeasurementType.UNKNOWN,
+                    documents_sent=len(documents),
+                    error_code="PROVIDER_TIMEOUT",
+                    latency_ms=round((perf_counter() - started_at) * 1000),
+                )
+            )
         logger.warning(
             "rerank call failed provider=%s model=%s attempt=%s latency_ms=%s",
             route.provider.value, route.model, attempt, round((perf_counter() - started_at) * 1000),

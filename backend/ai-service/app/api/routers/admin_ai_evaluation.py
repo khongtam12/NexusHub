@@ -267,3 +267,21 @@ async def lookup_traces(
         for item in items
     ]
 
+
+@router.get("/usage/reconciliation")
+async def get_usage_reconciliation(
+    tenant_id: UUID | None = Query(default=None, alias="tenantId"),
+    billing_period_id: str | None = Query(default=None, alias="billingPeriodId"),
+    stale_started_seconds: int = Query(default=120, ge=10, le=86400, alias="staleStartedSeconds"),
+    x_system_role: str | None = Header(default=None, alias="X-System-Role"),
+):
+    _require_system_admin(x_system_role)
+    from app.infrastructure.observability import usage_store
+
+    return await usage_store.get_reconciliation_report(
+        tenant_id=str(tenant_id) if tenant_id is not None else None,
+        billing_period_id=billing_period_id,
+        stale_started_seconds=stale_started_seconds,
+    )
+
+
