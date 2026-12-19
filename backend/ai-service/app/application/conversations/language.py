@@ -55,12 +55,7 @@ async def localize_system_message(
     vi_text: str,
     en_fallback: str | None = None,
 ) -> str:
-    """Render a customer-facing system message in the exact language of customer_text.
-
-    Fast-paths Vietnamese with zero LLM latency. For any other language (English,
-    Japanese, Korean, Chinese, French, Spanish, Thai, etc.), translates naturally
-    while preserving numbers, quoted excerpts, and bullet structure.
-    """
+    
     if is_likely_vietnamese(customer_text):
         return vi_text
 

@@ -64,6 +64,8 @@ class UsageEvent(BaseModel):
     http_status: int | None = None
     error_code: str | None = None
     latency_ms: int | None = None
+    rate_card_version: str | None = None
+    micro_credits: int | None = None
     trace_id: str | None = None
     turn_id: str | None = None
     recorded_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
@@ -86,6 +88,7 @@ class DailyUsageRollup(BaseModel):
     output_units: int = 0
     documents_sent: int = 0
     billed_units: int = 0
+    micro_credits: int = 0
     watermark_at: datetime
 
 
@@ -101,6 +104,7 @@ class PeriodUsageSummary(BaseModel):
     output_units: int = 0
     documents_sent: int = 0
     billed_units: int = 0
+    micro_credits: int = 0
     watermark_at: datetime | None = None
     hydrated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

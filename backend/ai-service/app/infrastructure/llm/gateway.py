@@ -12,6 +12,7 @@ from uuid import uuid4
 import httpx
 
 from app.config.settings import settings
+from app.domain.observability.rate_card import compute_micro_credits
 from app.domain.observability.usage_models import (
     MeasurementType,
     UsageEvent,
@@ -183,7 +184,7 @@ def _build_usage_event(
     latency_ms: int | None = None,
 ) -> UsageEvent:
     ctx = current_usage_context()
-    return UsageEvent(
+    event = UsageEvent(
         provider_attempt_id=provider_attempt_id,
         logical_request_id=logical_request_id,
         event_phase=event_phase,
@@ -205,6 +206,21 @@ def _build_usage_event(
         trace_id=ctx.trace_id,
         turn_id=ctx.turn_id,
     )
+    if event_phase is UsageEventPhase.COMPLETED:
+        version, micro = compute_micro_credits(event)
+        event = event.model_copy(update={"rate_card_version": version, "micro_credits": micro})
+    return event
+
+
+def _enforce_turn_call_budget() -> None:
+    ctx = current_usage_context()
+    if ctx.turn_budget is None:
+        return
+    from app.application import quota_guard
+
+    if not quota_guard.is_enforcement_enabled():
+        return
+    ctx.turn_budget.record_call(quota_guard.MAX_PROVIDER_CALLS_PER_TURN)
 
 
 async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) -> str:
@@ -220,6 +236,7 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
         adapter_for(route, ROLE_CAPABILITY[role])
         caller = _CALLERS[route.provider]
         for attempt in range(1, _MAX_RETRIES_PER_PROVIDER + 1):
+            _enforce_turn_call_budget()
             global_attempt += 1
             provider_attempt_id = str(uuid4())
             started_at = perf_counter()
@@ -399,6 +416,7 @@ async def _try_verify_b_decision(claim: str, source_text: str) -> str | None:
     key = settings.gemini_api_key.strip()
     if not key:
         return None
+    _enforce_turn_call_budget()
     ctx = current_usage_context()
     logical_request_id = ctx.logical_request_id or str(uuid4())
     billing_period_id = ctx.billing_period_id or default_billing_period_id()
@@ -495,6 +513,7 @@ async def verify_claim(claim: str, source_text: str) -> str:
 
 
 async def embed_text(text: str, task_type: EmbeddingTaskType) -> list[float]:
+    _enforce_turn_call_budget()
     route = EMBEDDING_PROFILE.route
     adapter_for(route, Capability.EMBEDDING)
     embedder = _EMBEDDERS[route.provider]
@@ -610,6 +629,7 @@ async def score_pairs(query: str, documents: list[str]) -> list[float]:
     operation = _resolve_operation(Role.RERANKER)
     last_error: Exception | None = None
     for attempt in range(1, _MAX_RETRIES_PER_PROVIDER + 1):
+        _enforce_turn_call_budget()
         provider_attempt_id = str(uuid4())
         started_at = perf_counter()
         await usage_store.record_event(

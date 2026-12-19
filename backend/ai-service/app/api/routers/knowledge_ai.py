@@ -98,7 +98,24 @@ async def copilot_suggest_endpoint(
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
 ) -> CopilotSuggestResponse:
     tenant = require_tenant_id(x_tenant_id)
-    with usage_scope(tenant_id=tenant, surface=UsageSurface.COPILOT):
+    from app.application import quota_guard
+
+    quota_decision = await quota_guard.check_quota(str(tenant), UsageSurface.COPILOT)
+    if quota_decision.status is quota_guard.QuotaStatus.AI_QUOTA_EXCEEDED:
+        raise HTTPException(
+            status_code=429,
+            detail="AI_QUOTA_EXCEEDED: AI credits quota has been exceeded for the current billing period.",
+        )
+    if quota_decision.status is quota_guard.QuotaStatus.AI_QUOTA_UNAVAILABLE:
+        raise HTTPException(
+            status_code=503,
+            detail="AI_QUOTA_UNAVAILABLE: Unable to verify AI credits quota right now.",
+        )
+    with usage_scope(
+        tenant_id=tenant,
+        surface=UsageSurface.COPILOT,
+        billing_period_id=quota_decision.billing_period_id,
+    ):
         return await _copilot_suggest_inner(request, tenant, x_user_id)
 
 

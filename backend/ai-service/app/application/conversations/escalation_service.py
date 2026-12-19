@@ -173,6 +173,9 @@ async def ask_clarification(
     return True
 
 
+_ZERO_LLM_HANDOFF_REASONS = frozenset({"AI_QUOTA_EXCEEDED", "AI_QUOTA_UNAVAILABLE"})
+
+
 async def handoff(
     *,
     turn_id: UUID,
@@ -183,6 +186,7 @@ async def handoff(
     reason: str,
     task_summaries: list[dict[str, Any]],
     deployment: RuntimeDeploymentContext,
+    skip_llm_localization: bool = False,
 ) -> None:
     current_mode = await deployment_control.resolve_mode(
         tenant_id, bot_version.id, deployment.channel_type, deployment.channel_id
@@ -235,11 +239,18 @@ async def handoff(
     )
     if live_handoff:
         if settings.customer_message_enabled:
-            localized_handoff_msg = await localize_system_message(
-                customer_text=turn_raw_text,
-                vi_text=settings.customer_message,
-                en_fallback="I'm transferring your conversation to a human support agent who will assist you shortly.",
-            )
+            if skip_llm_localization or reason in _ZERO_LLM_HANDOFF_REASONS:
+                # Zero-LLM handoff path: never call localize_system_message when quota is exceeded/unavailable.
+                localized_handoff_msg = (
+                    (settings.customer_message or "").strip()
+                    or "Cuộc hội thoại của bạn đang được chuyển cho nhân viên hỗ trợ. / Transferring you to a human support agent."
+                )
+            else:
+                localized_handoff_msg = await localize_system_message(
+                    customer_text=turn_raw_text,
+                    vi_text=settings.customer_message,
+                    en_fallback="I'm transferring your conversation to a human support agent who will assist you shortly.",
+                )
             await platform_gateway.send_message({
                 "tenant_id": str(tenant_id),
                 "conversation_id": conversation_id,

@@ -69,6 +69,13 @@ async def _ingest_batch(chunks: list[KBChunk], semaphore: asyncio.Semaphore) -> 
         if title and chunk.authority_level in {AuthorityLevel.FAQ, AuthorityLevel.PRODUCT_DOC}:
             text = f"{title[:300]}\n\n{text}"
         async with semaphore:
+            from app.application import quota_guard
+
+            while (
+                quota_guard.check_indexing_policy(str(chunk.tenant_id)).status
+                is quota_guard.QuotaStatus.INDEXING_RATE_LIMITED
+            ):
+                await asyncio.sleep(0.5)
             with usage_scope(
                 tenant_id=chunk.tenant_id,
                 surface=UsageSurface.INDEXING,
