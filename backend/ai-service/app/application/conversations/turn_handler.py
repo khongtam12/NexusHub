@@ -116,6 +116,28 @@ async def _handle_turn_inner(
             conversation.get("status"),
         )
         return
+
+    from app.application import quota_guard
+    from app.domain.observability.usage_models import UsageSurface
+    from app.infrastructure.observability.usage_context import set_current_billing_period
+
+    quota_decision = await quota_guard.check_quota(tenant_id_str, UsageSurface.FIN)
+    if not quota_decision.allowed:
+        await handoff(
+            turn_id=turn_id,
+            tenant_id=tenant_id,
+            bot_version=bot_version,
+            conversation_id=conversation_id,
+            turn_raw_text=turn_raw_text,
+            reason=quota_decision.status.value,
+            task_summaries=[],
+            deployment=deployment,
+            skip_llm_localization=True,
+        )
+        return
+    # Pin Fin's usage events to the exact subscription billing_period_id checked above.
+    set_current_billing_period(quota_decision.billing_period_id)
+
     await emit_event(conversation_id, ProcessEventType.STARTED)
 
     contact_id = conversation.get("contactId")

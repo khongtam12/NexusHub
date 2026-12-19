@@ -89,9 +89,25 @@ def _encode_cursor(value: datetime) -> str:
 async def run_test_lab(request: TestLabRunRequest, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> TestLabRunCreatedResponse:
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
+    from app.application import quota_guard
+    from app.domain.observability.usage_models import UsageSurface
+    from app.infrastructure.observability.usage_context import usage_scope
+
+    quota_decision = await quota_guard.check_quota(str(tenant_id), UsageSurface.TEST_LAB)
+    if quota_decision.status is quota_guard.QuotaStatus.AI_QUOTA_EXCEEDED:
+        raise HTTPException(
+            status_code=429,
+            detail="AI_QUOTA_EXCEEDED: AI credits quota has been exceeded for the current billing period.",
+        )
+    if quota_decision.status is quota_guard.QuotaStatus.AI_QUOTA_UNAVAILABLE:
+        raise HTTPException(
+            status_code=503,
+            detail="AI_QUOTA_UNAVAILABLE: Unable to verify AI credits quota right now.",
+        )
     try:
         spec = request.to_spec()
-        result = await test_lab.run(tenant_id, spec)
+        with usage_scope(billing_period_id=quota_decision.billing_period_id):
+            result = await test_lab.run(tenant_id, spec)
     except test_lab.TestLabConfigurationNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except test_lab.TestLabConfigurationConflictError as exc:
@@ -321,6 +337,20 @@ async def run_golden_suite(
 ):
     _require_approver(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
+    from app.application import quota_guard
+    from app.domain.observability.usage_models import UsageSurface
+
+    quota_decision = await quota_guard.check_quota(str(tenant_id), UsageSurface.GOLDEN_SUITE)
+    if quota_decision.status is quota_guard.QuotaStatus.AI_QUOTA_EXCEEDED:
+        raise HTTPException(
+            status_code=429,
+            detail="AI_QUOTA_EXCEEDED: AI credits quota has been exceeded for the current billing period.",
+        )
+    if quota_decision.status is quota_guard.QuotaStatus.AI_QUOTA_UNAVAILABLE:
+        raise HTTPException(
+            status_code=503,
+            detail="AI_QUOTA_UNAVAILABLE: Unable to verify AI credits quota right now.",
+        )
     candidate = request or RunGoldenSuiteRequest()
     try:
         result, _cases = await golden_suite.prepare(
@@ -335,7 +365,9 @@ async def run_golden_suite(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     try:
         await golden_suite_worker.publish(golden_suite_worker.GoldenSuiteRunEvent(
-            run_id=str(result.id), tenant_id=str(result.tenant_id),
+            run_id=str(result.id),
+            tenant_id=str(result.tenant_id),
+            billing_period_id=quota_decision.billing_period_id,
         ))
     except Exception as exc:
         failed = result.model_copy(update={

@@ -201,6 +201,7 @@ class AuthorizationFilterTest {
     @Test
     void copilotRequestFromMemberPassesThrough() {
         cachedPermissions("{\"knowledge\":{\"access\":\"ALL\"}}");
+        when(valueOperations.get(startsWith("member-role:"))).thenReturn(Mono.just("AGENT"));
         MockServerWebExchange exchange = MockServerWebExchange.from(
                 MockServerHttpRequest.post("/api/v1/knowledge/ai/copilot/suggest")
                         .header("X-Tenant-Id", "tenant-1")

@@ -401,8 +401,8 @@ async def _run_pipeline(
                 ),
             )
         logger.info(
-            "dispatching routed task: track=%s task=%s query=%r tenant_id=%s",
-            task.track, task.task, task.query, tenant_id
+            "dispatching routed task: track=%s task=%s tenant_id=%s",
+            task.track, task.task, tenant_id
         )
         extracted_task_refs: list[dict[str, str]] = []
         if task.track == Track.INFO:

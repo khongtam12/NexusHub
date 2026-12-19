@@ -103,6 +103,9 @@ class _FakeRedis:
     async def set(self, key: str, value: str, ex: int | None = None) -> None:
         self.data[key] = value
 
+    async def delete(self, key: str) -> None:
+        self.data.pop(key, None)
+
     def flushall(self) -> None:
         self.data.clear()
 
@@ -353,6 +356,35 @@ async def test_redis_restart_hydrates_from_daily_rollup_plus_tail_events_without
     assert summary_after.output_units == 250
     assert summary_after.completed_attempts == 2
     assert await fake_redis.get("ai:usage:tenant-a:period-2026-12") is not None
+
+    # Writing a new COMPLETED event MUST invalidate the warm Redis cache so the next read is fresh
+    usage_store.set_redis_client(fake_redis)
+    try:
+        await usage_store.record_event(
+            UsageEvent(
+                provider_attempt_id="att-3",
+                logical_request_id="req-3",
+                event_phase=UsageEventPhase.COMPLETED,
+                tenant_id="tenant-a",
+                billing_period_id="period-2026-12",
+                surface=UsageSurface.FIN,
+                operation=UsageOperation.GENERATE,
+                provider="gemini",
+                model="gemini-2.5-flash",
+                measurement_type=MeasurementType.ACTUAL,
+                input_units=200,
+                output_units=50,
+                recorded_at=t_after + timedelta(minutes=1),
+            )
+        )
+        summary_fresh = await usage_store.get_or_hydrate_period_usage(
+            "tenant-a", "period-2026-12", redis_client=fake_redis
+        )
+        assert summary_fresh.input_units == 1000
+        assert summary_fresh.output_units == 300
+        assert summary_fresh.completed_attempts == 3
+    finally:
+        usage_store.set_redis_client(None)
 
 
 @pytest.mark.asyncio

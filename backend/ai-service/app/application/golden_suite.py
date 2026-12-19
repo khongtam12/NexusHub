@@ -593,6 +593,25 @@ async def handle_queued_run(
     tenant_id: UUID,
     bot_version_id: UUID,
     worker_id: str,
+    *,
+    billing_period_id: str | None = None,
+) -> None:
+    from app.domain.observability.usage_models import UsageSurface
+    from app.infrastructure.observability.usage_context import usage_scope
+
+    with usage_scope(
+        tenant_id=tenant_id,
+        surface=UsageSurface.GOLDEN_SUITE,
+        billing_period_id=billing_period_id,
+    ):
+        await _handle_queued_run_inner(run_id, tenant_id, bot_version_id, worker_id)
+
+
+async def _handle_queued_run_inner(
+    run_id: UUID,
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    worker_id: str,
 ) -> None:
     claimed = await test_lab_store.claim_suite_run(
         tenant_id, bot_version_id, run_id, worker_id, settings.golden_suite_lease_seconds,

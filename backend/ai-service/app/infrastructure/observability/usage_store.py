@@ -23,6 +23,22 @@ _events_collection = _client.get_default_database().get_collection("ai_usage_eve
 _daily_collection = _client.get_default_database().get_collection("ai_usage_daily")
 
 _REDIS_USAGE_TTL_SECONDS = 3600
+_write_failure_count = 0
+_registered_redis_client: Any | None = None
+
+
+def set_redis_client(redis_client: Any | None) -> None:
+    global _registered_redis_client
+    _registered_redis_client = redis_client
+
+
+def get_write_failure_count() -> int:
+    return _write_failure_count
+
+
+def reset_write_failure_count() -> None:
+    global _write_failure_count
+    _write_failure_count = 0
 
 
 async def close() -> None:
@@ -70,12 +86,12 @@ def _parse_iso(value: Any) -> datetime | None:
     return None
 
 
-async def record_event(event: UsageEvent) -> bool:
+async def record_event(event: UsageEvent, *, redis_client: Any | None = None) -> bool:
+    global _write_failure_count
     doc = event.model_dump(mode="json")
     doc["recorded_at"] = event.recorded_at
     try:
         await _events_collection.insert_one(doc)
-        return True
     except DuplicateKeyError:
         logger.debug(
             "Duplicate usage event ignored provider_attempt_id=%s phase=%s",
@@ -84,13 +100,27 @@ async def record_event(event: UsageEvent) -> bool:
         )
         return False
     except PyMongoError as exc:
+        _write_failure_count += 1
         logger.warning(
-            "Failed to persist usage event provider_attempt_id=%s phase=%s: %s",
+            "Failed to persist usage event provider_attempt_id=%s phase=%s failure_count=%d: %s",
             event.provider_attempt_id,
             event.event_phase.value,
+            _write_failure_count,
             exc,
         )
         return False
+
+    active_redis = redis_client if redis_client is not None else _registered_redis_client
+    if (
+        active_redis is not None
+        and event.tenant_id
+        and event.event_phase in (UsageEventPhase.COMPLETED, UsageEventPhase.UNKNOWN)
+    ):
+        try:
+            await active_redis.delete(_redis_key(event.tenant_id, event.billing_period_id))
+        except Exception as exc:
+            logger.warning("Could not invalidate Redis usage cache: %s", exc)
+    return True
 
 
 async def rollup_daily(
@@ -129,6 +159,7 @@ async def rollup_daily(
                 "output_units": 0,
                 "documents_sent": 0,
                 "billed_units": 0,
+                "micro_credits": 0,
             },
         )
         phase = doc.get("event_phase")
@@ -145,6 +176,7 @@ async def rollup_daily(
         bucket["output_units"] += int(doc.get("output_units") or 0)
         bucket["documents_sent"] += int(doc.get("documents_sent") or 0)
         bucket["billed_units"] += int(doc.get("billed_units") or 0)
+        bucket["micro_credits"] += int(doc.get("micro_credits") or 0)
 
     upserted = 0
     for (date_utc, surface, operation, provider, model), counts in buckets.items():
@@ -185,6 +217,7 @@ async def hydrate_period_usage(
         "output_units": 0,
         "documents_sent": 0,
         "billed_units": 0,
+        "micro_credits": 0,
     }
     watermark: datetime | None = None
 
@@ -230,6 +263,7 @@ async def hydrate_period_usage(
         totals["output_units"] += int(doc.get("output_units") or 0)
         totals["documents_sent"] += int(doc.get("documents_sent") or 0)
         totals["billed_units"] += int(doc.get("billed_units") or 0)
+        totals["micro_credits"] += int(doc.get("micro_credits") or 0)
 
     summary = PeriodUsageSummary(
         tenant_id=tenant_id,
@@ -351,6 +385,7 @@ async def get_reconciliation_report(
         "tenant_id": tenant_id,
         "billing_period_id": billing_period_id,
         "total_terminal_attempts": total_terminal,
+        "write_failure_count": _write_failure_count,
         "measurement_counts": measurement_counts,
         "measurement_ratios": ratios,
         "orphaned_started_count": len(orphaned_started),

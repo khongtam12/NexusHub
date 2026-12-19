@@ -1,5 +1,6 @@
 package iuh.fit.workspaceservice.controller;
 
+import iuh.fit.workspaceservice.dto.request.AdjustAiCreditsRequest;
 import iuh.fit.workspaceservice.dto.request.AdminResolveReviewOrderRequest;
 import iuh.fit.workspaceservice.dto.request.AdminSubscriptionReasonRequest;
 import iuh.fit.workspaceservice.dto.request.ChangeTenantStatusRequest;
@@ -10,6 +11,7 @@ import iuh.fit.workspaceservice.dto.response.AdminTenantDiagnosticsResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantStatsResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantSubscriptionResponse;
+import iuh.fit.workspaceservice.dto.response.AiCreditAdjustmentResponse;
 import iuh.fit.workspaceservice.dto.response.ApiResponse;
 import iuh.fit.workspaceservice.dto.response.PageResponse;
 import iuh.fit.workspaceservice.model.TenantStatus;
@@ -17,6 +19,7 @@ import iuh.fit.workspaceservice.security.AdminActor;
 import iuh.fit.workspaceservice.security.TenantAdminAuthenticationFilter;
 import iuh.fit.workspaceservice.service.AdminTenantDiagnosticsService;
 import iuh.fit.workspaceservice.service.AdminTenantService;
+import iuh.fit.workspaceservice.service.billing.AdminAiCreditService;
 import iuh.fit.workspaceservice.service.billing.AdminSubscriptionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -43,6 +46,7 @@ public class AdminTenantController {
     private final AdminTenantService adminTenantService;
     private final AdminTenantDiagnosticsService adminTenantDiagnosticsService;
     private final AdminSubscriptionService adminSubscriptionService;
+    private final AdminAiCreditService adminAiCreditService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<AdminTenantResponse>>> search(
@@ -124,6 +128,15 @@ public class AdminTenantController {
             @RequestAttribute(TenantAdminAuthenticationFilter.ADMIN_ACTOR_ATTRIBUTE) AdminActor actor) {
         return ResponseEntity.ok(ApiResponse.success(
                 adminTenantService.updateQuota(tenantId, request.activeMode(), request.reason(), actor)));
+    }
+
+    @PostMapping("/{tenantId}/ai-credits/adjust")
+    public ResponseEntity<ApiResponse<AiCreditAdjustmentResponse>> adjustAiCredits(
+            @PathVariable String tenantId,
+            @RequestBody AdjustAiCreditsRequest request,
+            @RequestAttribute(TenantAdminAuthenticationFilter.ADMIN_ACTOR_ATTRIBUTE) AdminActor actor) {
+        return ResponseEntity.ok(ApiResponse.success(
+                adminAiCreditService.adjustAiCredits(tenantId, request, actor)));
     }
 
     @DeleteMapping("/{tenantId}")

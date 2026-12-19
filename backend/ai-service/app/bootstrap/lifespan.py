@@ -51,6 +51,7 @@ async def _on_golden_suite_run(event: golden_suite_worker.GoldenSuiteRunEvent) -
         UUID(event.tenant_id),
         UUID(event.bot_version_id) if event.bot_version_id else None,
         GOLDEN_SUITE_WORKER_ID,
+        billing_period_id=event.billing_period_id,
     )
 
 
