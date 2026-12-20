@@ -125,6 +125,24 @@ export interface AdminRevenueStatsResponse {
   byBillingCycle: AdminRevenueCycleBreakdown[];
 }
 
+export interface AdminAiCreditTopupPricingResponse {
+  unitPricePer1kVnd: number;
+  minCredits: number;
+  maxCredits: number;
+  stepCredits: number;
+  currency: string;
+  updatedByUserId: string | null;
+  updatedAt: string;
+}
+
+export interface UpdateAdminAiCreditTopupPricingRequest {
+  unitPricePer1kVnd: number;
+  minCredits: number;
+  maxCredits: number;
+  stepCredits: number;
+  reason: string;
+}
+
 export const adminPlanService = {
   async listPlans(): Promise<AdminPlanResponse[]> {
     const res = await apiClient.get<AdminApiResponse<AdminPlanResponse[]>>("/admin/plans");
@@ -146,6 +164,23 @@ export const adminPlanService = {
   async updatePlan(planId: string, payload: UpdateAdminPlanRequest): Promise<AdminPlanResponse> {
     const res = await apiClient.patch<AdminApiResponse<AdminPlanResponse>>(
       `/admin/plans/${encodeURIComponent(planId)}`,
+      payload,
+    );
+    return res.data.data;
+  },
+
+  async getAiTopupPricing(): Promise<AdminAiCreditTopupPricingResponse> {
+    const res = await apiClient.get<AdminApiResponse<AdminAiCreditTopupPricingResponse>>(
+      "/admin/ai-credits/topup-pricing",
+    );
+    return res.data.data;
+  },
+
+  async updateAiTopupPricing(
+    payload: UpdateAdminAiCreditTopupPricingRequest,
+  ): Promise<AdminAiCreditTopupPricingResponse> {
+    const res = await apiClient.put<AdminApiResponse<AdminAiCreditTopupPricingResponse>>(
+      "/admin/ai-credits/topup-pricing",
       payload,
     );
     return res.data.data;

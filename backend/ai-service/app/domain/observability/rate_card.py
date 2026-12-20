@@ -8,15 +8,16 @@ from app.domain.observability.usage_models import (
     UsageOperation,
 )
 
-RATE_CARD_VERSION = "v1"
+RATE_CARD_VERSION = "v2"
 MICRO_CREDITS_PER_CREDIT = 1_000_000
 
 
+# Base AI credits included per subscription billing period (1 credit = $0.001 USD raw API cost)
 PLAN_DEFAULT_CREDITS: dict[str, int] = {
-    "TRIAL": 200,
-    "ESSENTIAL": 2_000,
+    "TRIAL": 500,
+    "ESSENTIAL": 4_000,
     "ADVANCED": 10_000,
-    "EXPERT": 50_000,
+    "EXPERT": 25_000,
 }
 
 
@@ -29,46 +30,46 @@ class OperationRate:
     per_document_fallback: int = 0
 
 
-# Versioned rate card keyed by (provider, model, operation)
+# Versioned rate card v2 keyed by (provider, model, operation) — micro-credits (1 credit = 1,000,000 micro-credits = $0.001 USD)
 _EXACT_RATES: dict[tuple[str, str, UsageOperation], OperationRate] = {
     # Generation / Router / Verifier / Judge
     ("openai", "gpt-6-luna", UsageOperation.GENERATE): OperationRate(
-        per_1k_input_units=2_500, per_1k_output_units=10_000
+        per_1k_input_units=2_500_000, per_1k_output_units=10_000_000
     ),
     ("gemini", "gemini-3.5-flash-lite", UsageOperation.ROUTER): OperationRate(
-        per_1k_input_units=500, per_1k_output_units=1_500
+        per_1k_input_units=500_000, per_1k_output_units=1_500_000
     ),
     ("gemini", "gemini-decision-1", UsageOperation.VERIFY_B): OperationRate(
-        per_1k_input_units=500, per_1k_output_units=1_500
+        per_1k_input_units=500_000, per_1k_output_units=1_500_000
     ),
     ("gemini", "gemini-2.5-pro", UsageOperation.JUDGE): OperationRate(
-        per_1k_input_units=2_000, per_1k_output_units=8_000
+        per_1k_input_units=2_000_000, per_1k_output_units=8_000_000
     ),
     # Embeddings
     ("gemini", "gemini-embedding-2", UsageOperation.QUERY_EMBEDDING): OperationRate(
-        per_1k_input_units=100
+        per_1k_input_units=100_000
     ),
     ("gemini", "gemini-embedding-2", UsageOperation.INDEX_EMBEDDING): OperationRate(
-        per_1k_input_units=100
+        per_1k_input_units=100_000
     ),
     # Rerank
     ("cohere", "rerank-v4.0-pro", UsageOperation.RERANK): OperationRate(
-        per_billed_unit=2_000, per_document_fallback=200
+        per_billed_unit=2_000_000, per_document_fallback=200_000
     ),
 }
 
 # Fallback rates per operation when a new/unlisted model is configured
 _DEFAULT_OPERATION_RATES: dict[UsageOperation, OperationRate] = {
-    UsageOperation.ROUTER: OperationRate(per_1k_input_units=500, per_1k_output_units=1_500),
-    UsageOperation.COVERAGE: OperationRate(per_1k_input_units=500, per_1k_output_units=1_500),
-    UsageOperation.GENERATE: OperationRate(per_1k_input_units=1_500, per_1k_output_units=6_000),
-    UsageOperation.VERIFY_B: OperationRate(per_1k_input_units=500, per_1k_output_units=1_500),
-    UsageOperation.VERIFIED_CLAIM: OperationRate(per_1k_input_units=500, per_1k_output_units=1_500),
-    UsageOperation.JUDGE: OperationRate(per_1k_input_units=2_000, per_1k_output_units=8_000),
-    UsageOperation.TRANSLATE: OperationRate(per_1k_input_units=500, per_1k_output_units=1_500),
-    UsageOperation.QUERY_EMBEDDING: OperationRate(per_1k_input_units=100),
-    UsageOperation.INDEX_EMBEDDING: OperationRate(per_1k_input_units=100),
-    UsageOperation.RERANK: OperationRate(per_billed_unit=2_000, per_document_fallback=200),
+    UsageOperation.ROUTER: OperationRate(per_1k_input_units=500_000, per_1k_output_units=1_500_000),
+    UsageOperation.COVERAGE: OperationRate(per_1k_input_units=500_000, per_1k_output_units=1_500_000),
+    UsageOperation.GENERATE: OperationRate(per_1k_input_units=1_500_000, per_1k_output_units=6_000_000),
+    UsageOperation.VERIFY_B: OperationRate(per_1k_input_units=500_000, per_1k_output_units=1_500_000),
+    UsageOperation.VERIFIED_CLAIM: OperationRate(per_1k_input_units=500_000, per_1k_output_units=1_500_000),
+    UsageOperation.JUDGE: OperationRate(per_1k_input_units=2_000_000, per_1k_output_units=8_000_000),
+    UsageOperation.TRANSLATE: OperationRate(per_1k_input_units=500_000, per_1k_output_units=1_500_000),
+    UsageOperation.QUERY_EMBEDDING: OperationRate(per_1k_input_units=100_000),
+    UsageOperation.INDEX_EMBEDDING: OperationRate(per_1k_input_units=100_000),
+    UsageOperation.RERANK: OperationRate(per_billed_unit=2_000_000, per_document_fallback=200_000),
 }
 
 

@@ -28,6 +28,7 @@ class UsageSummary(BaseModel):
     indexing_observed_micro_credits: int
     base_limit_micro_credits: int | None
     admin_adjustment_micro_credits: int
+    topup_granted_micro_credits: int = 0
     effective_limit_micro_credits: int | None
     unlimited: bool
     quota_status: Literal["ALLOWED", "WARNING_80", "AI_QUOTA_EXCEEDED", "AI_QUOTA_UNAVAILABLE"]

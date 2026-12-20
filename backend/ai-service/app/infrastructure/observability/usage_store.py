@@ -265,7 +265,7 @@ async def hydrate_period_usage(
         totals["output_units"] += int(doc.get("output_units") or 0)
         totals["documents_sent"] += int(doc.get("documents_sent") or 0)
         totals["billed_units"] += int(doc.get("billed_units") or 0)
-        totals["micro_credits"] += int(doc.get("micro_credits") or 0)
+        totals["micro_credits"] += _normalized_micro_credits(doc)
 
     summary = PeriodUsageSummary(
         tenant_id=tenant_id,
@@ -303,12 +303,31 @@ async def get_or_hydrate_period_usage(
     return await hydrate_period_usage(tenant_id, billing_period_id, redis_client=redis_client)
 
 
+def _normalized_micro_credits(doc: dict[str, Any]) -> int:
+    raw = int(doc.get("micro_credits") or 0)
+    if raw <= 0:
+        return 0
+    if str(doc.get("rate_card_version") or "").strip().lower() == "v1":
+        return raw * 1_000
+    return raw
+
+
+_MICRO_CREDITS_SUM_EXPR = {
+    "$sum": {
+        "$cond": [
+            {"$eq": ["$rate_card_version", "v1"]},
+            {"$multiply": [{"$ifNull": ["$micro_credits", 0]}, 1000]},
+            {"$ifNull": ["$micro_credits", 0]},
+        ]
+    }
+}
+
+
 _SUMMARY_FIELDS = {
     "input_tokens": "input_units",
     "output_tokens": "output_units",
     "documents": "documents_sent",
     "billed_units": "billed_units",
-    "micro_credits": "micro_credits",
 }
 
 
@@ -346,6 +365,7 @@ async def aggregate_usage(
             "_id": group_by,
             "calls": {"$sum": 1},
             **{name: {"$sum": f"${field}"} for name, field in _SUMMARY_FIELDS.items()},
+            "micro_credits": _MICRO_CREDITS_SUM_EXPR,
         }},
     ], maxTimeMS=5000)
     return [row async for row in cursor]

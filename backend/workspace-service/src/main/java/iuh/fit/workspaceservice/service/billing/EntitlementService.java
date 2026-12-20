@@ -9,6 +9,7 @@ import iuh.fit.workspaceservice.repository.billing.PlanFeatureGrantRepository;
 import iuh.fit.workspaceservice.repository.billing.PlanQuotaLimitRepository;
 import iuh.fit.workspaceservice.repository.billing.SubscriptionChangeRepository;
 import iuh.fit.workspaceservice.repository.billing.TenantAiCreditAdjustmentRepository;
+import iuh.fit.workspaceservice.repository.billing.TenantAiCreditTopupGrantRepository;
 import iuh.fit.workspaceservice.repository.billing.TenantSubscriptionRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +32,7 @@ public class EntitlementService {
     private final PlanQuotaLimitRepository quotaLimitRepository;
     private final SubscriptionChangeRepository changeRepository;
     private final ObjectProvider<TenantAiCreditAdjustmentRepository> aiCreditAdjustmentRepositoryProvider;
+    private final ObjectProvider<TenantAiCreditTopupGrantRepository> aiCreditTopupGrantRepositoryProvider;
 
     @Autowired
     public EntitlementService(
@@ -38,12 +40,24 @@ public class EntitlementService {
             PlanFeatureGrantRepository featureGrantRepository,
             PlanQuotaLimitRepository quotaLimitRepository,
             SubscriptionChangeRepository changeRepository,
-            ObjectProvider<TenantAiCreditAdjustmentRepository> aiCreditAdjustmentRepositoryProvider) {
+            ObjectProvider<TenantAiCreditAdjustmentRepository> aiCreditAdjustmentRepositoryProvider,
+            ObjectProvider<TenantAiCreditTopupGrantRepository> aiCreditTopupGrantRepositoryProvider) {
         this.subscriptionRepository = subscriptionRepository;
         this.featureGrantRepository = featureGrantRepository;
         this.quotaLimitRepository = quotaLimitRepository;
         this.changeRepository = changeRepository;
         this.aiCreditAdjustmentRepositoryProvider = aiCreditAdjustmentRepositoryProvider;
+        this.aiCreditTopupGrantRepositoryProvider = aiCreditTopupGrantRepositoryProvider;
+    }
+
+    public EntitlementService(
+            TenantSubscriptionRepository subscriptionRepository,
+            PlanFeatureGrantRepository featureGrantRepository,
+            PlanQuotaLimitRepository quotaLimitRepository,
+            SubscriptionChangeRepository changeRepository,
+            ObjectProvider<TenantAiCreditAdjustmentRepository> aiCreditAdjustmentRepositoryProvider) {
+        this(subscriptionRepository, featureGrantRepository, quotaLimitRepository, changeRepository,
+                aiCreditAdjustmentRepositoryProvider, null);
     }
 
     public EntitlementService(
@@ -51,7 +65,7 @@ public class EntitlementService {
             PlanFeatureGrantRepository featureGrantRepository,
             PlanQuotaLimitRepository quotaLimitRepository,
             SubscriptionChangeRepository changeRepository) {
-        this(subscriptionRepository, featureGrantRepository, quotaLimitRepository, changeRepository, null);
+        this(subscriptionRepository, featureGrantRepository, quotaLimitRepository, changeRepository, null, null);
     }
 
     @Transactional(readOnly = true)
@@ -99,10 +113,19 @@ public class EntitlementService {
 
         long activeAiCreditDelta = 0L;
         if (aiCreditAdjustmentRepositoryProvider != null) {
-            TenantAiCreditAdjustmentRepository adjustmentRepository =
-                    aiCreditAdjustmentRepositoryProvider.getIfAvailable();
+            TenantAiCreditAdjustmentRepository adjustmentRepository = aiCreditAdjustmentRepositoryProvider
+                    .getIfAvailable();
             if (adjustmentRepository != null) {
                 activeAiCreditDelta = adjustmentRepository.sumActiveDeltaForPeriodOrAll(
+                        tenantId, subscription.getCurrentPeriodStart(), now);
+            }
+        }
+
+        long activeTopupGrantedMicro = 0L;
+        if (aiCreditTopupGrantRepositoryProvider != null) {
+            TenantAiCreditTopupGrantRepository grantRepository = aiCreditTopupGrantRepositoryProvider.getIfAvailable();
+            if (grantRepository != null) {
+                activeTopupGrantedMicro = grantRepository.sumActiveGrantedMicroForPeriodOrAll(
                         tenantId, subscription.getCurrentPeriodStart(), now);
             }
         }
@@ -116,7 +139,8 @@ public class EntitlementService {
                 quotas,
                 subscription.getCurrentPeriodStart(),
                 subscription.getCurrentPeriodEnd(),
-                activeAiCreditDelta);
+                activeAiCreditDelta,
+                activeTopupGrantedMicro);
     }
 
     @Transactional(readOnly = true)

@@ -32,6 +32,7 @@ class CachedEntitlements:
     ai_credits_limit: int | None = None
     ai_credits_unlimited: bool = False
     ai_credits_adjustment_delta: int = 0
+    ai_credits_topup_granted_micro: int = 0
     stale_until: float = 0.0
     current_period_start: datetime | None = None
     current_period_end: datetime | None = None
@@ -146,6 +147,8 @@ async def _load(tenant_id: str, now: float) -> CachedEntitlements:
         ai_credits_unlimited = bool(ai_quota.get("unlimited", False))
         raw_delta = payload.get("aiCreditsAdjustmentDelta")
         ai_credits_delta = int(raw_delta) if raw_delta is not None else 0
+        raw_topup = payload.get("aiCreditsTopupGrantedMicro")
+        ai_credits_topup_granted_micro = max(0, int(raw_topup)) if raw_topup is not None else 0
         ttl = settings.plan_entitlement_cache_ttl_seconds
         resolved = CachedEntitlements(
             features=dict(payload.get("features") or {}),
@@ -157,6 +160,7 @@ async def _load(tenant_id: str, now: float) -> CachedEntitlements:
             ai_credits_limit=ai_credits_limit,
             ai_credits_unlimited=ai_credits_unlimited,
             ai_credits_adjustment_delta=ai_credits_delta,
+            ai_credits_topup_granted_micro=ai_credits_topup_granted_micro,
             stale_until=now + ttl + _ENTITLEMENT_STALE_GRACE_SECONDS,
             current_period_start=_period_boundary(payload.get("currentPeriodStart")),
             current_period_end=_period_boundary(payload.get("currentPeriodEnd")),

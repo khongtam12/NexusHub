@@ -86,6 +86,7 @@ async def usage_summary(response: Response, x_tenant_id: TenantHeader = None) ->
         indexing_observed_micro_credits=by_surface.get(UsageSurface.INDEXING.value, UsageTotals()).micro_credits,
         base_limit_micro_credits=base,
         admin_adjustment_micro_credits=adjustment,
+        topup_granted_micro_credits=quota_guard.topup_granted_micro(entitlements),
         effective_limit_micro_credits=limit,
         unlimited=entitlements.ai_credits_unlimited,
         quota_status=quota_guard.quota_status(used_for_quota, limit, enforcing),
