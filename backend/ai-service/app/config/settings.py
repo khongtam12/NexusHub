@@ -71,6 +71,7 @@ class Settings(BaseSettings):
     channel_service_base_url: str = "http://channel-service:8084"
     knowledge_service_base_url: str = "http://knowledge-service:8092"
     workspace_service_base_url: str = "http://workspace-service:8082"
+    ai_usage_gateway_token: SecretStr = Field(default=SecretStr(""), validation_alias="AI_USAGE_GATEWAY_TOKEN")
     plan_entitlement_cache_ttl_seconds: int = Field(
         default=300, gt=0, validation_alias="PLAN_ENTITLEMENT_CACHE_TTL_SECONDS"
     )

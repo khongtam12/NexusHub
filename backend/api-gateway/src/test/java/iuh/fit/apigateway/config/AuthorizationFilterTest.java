@@ -12,12 +12,14 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.startsWith;
@@ -38,7 +40,7 @@ class AuthorizationFilterTest {
     void setUp() {
         redisTemplate = mock(ReactiveStringRedisTemplate.class);
         valueOperations = mock(ReactiveValueOperations.class);
-        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "shadow");
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "shadow", "test-ai-usage-token");
         chainCalled = new AtomicBoolean(false);
         chain = exchange -> {
             chainCalled.set(true);
@@ -271,7 +273,7 @@ class AuthorizationFilterTest {
 
     @Test
     void dataSecurityAllAllowsListsExportAndImport() {
-        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "enforce");
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "enforce", "test-ai-usage-token");
         cachedPermissions("{\"data_security\":{\"access\":\"ALL\"}}");
 
         assertDataRequest(HttpMethod.GET, "/api/v1/tags", true);
@@ -282,7 +284,7 @@ class AuthorizationFilterTest {
 
     @Test
     void dataSecuritySomeAllowsOnlyExplicitlyGrantedAction() {
-        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "enforce");
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "enforce", "test-ai-usage-token");
         cachedPermissions("{\"data_security\":{\"access\":\"SOME\",\"granted\":[\"data:access_lists\"]}}");
 
         assertDataRequest(HttpMethod.GET, "/api/v1/tags", true);
@@ -293,7 +295,7 @@ class AuthorizationFilterTest {
 
     @Test
     void dataSecurityNoneDeniesListsExportAndImport() {
-        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "enforce");
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "enforce", "test-ai-usage-token");
         cachedPermissions("{\"data_security\":{\"access\":\"NONE\"}}");
 
         assertDataRequest(HttpMethod.GET, "/api/v1/tags", false);
@@ -303,7 +305,7 @@ class AuthorizationFilterTest {
 
     @Test
     void dataSecuritySomeAllowsExplicitExportAndImportWithoutListAccess() {
-        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "enforce");
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "enforce", "test-ai-usage-token");
         cachedPermissions("{\"data_security\":{\"access\":\"SOME\",\"granted\":[\"data:export\",\"data:import\"]}}");
 
         assertDataRequest(HttpMethod.GET, "/api/v1/tags", false);
@@ -314,7 +316,7 @@ class AuthorizationFilterTest {
     @Test
     void generalWithoutMessengerAllowsBrandWritesButNotChannelRequests() {
         filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083",
-                "http://localhost:8082", "enforce", "enforce");
+                "http://localhost:8082", "enforce", "enforce", "test-ai-usage-token");
         cachedPermissions("""
                 {"settings":{"access":"SOME","granted":["settings:general"]}}
                 """);
@@ -328,7 +330,7 @@ class AuthorizationFilterTest {
     @Test
     void messengerPermissionAllowsChannelActionsButNotBrandMutations() {
         filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083",
-                "http://localhost:8082", "enforce", "enforce");
+                "http://localhost:8082", "enforce", "enforce", "test-ai-usage-token");
         cachedPermissions("""
                 {"settings":{"access":"SOME","granted":["settings:messenger"]}}
                 """);
@@ -341,7 +343,7 @@ class AuthorizationFilterTest {
     @Test
     void finDeploymentChannelReadDoesNotGrantChannelManagementOrFinDraftAccess() {
         filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083",
-                "http://localhost:8082", "enforce", "enforce");
+                "http://localhost:8082", "enforce", "enforce", "test-ai-usage-token");
         cachedPermissions("""
                 {"automation":{"access":"SOME","granted":["automation:view_settings","automation:release_agent"]},
                  "settings":{"access":"NONE"}}
@@ -405,6 +407,55 @@ class AuthorizationFilterTest {
         assertThat(chainCalled.get())
                 .as("stale cache entry passes until 30-minute TTL if Redis eviction failed")
                 .isTrue();
+    }
+
+    @Test
+    void aiUsageRequiresFreshTenantBillingPermissionEvenInShadowMode() {
+        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        when(valueOperations.get("tenant:status:tenant-a")).thenReturn(Mono.just("ACTIVE"));
+        when(valueOperations.get("tenant:status:tenant-b")).thenReturn(Mono.just("ACTIVE"));
+        AtomicReference<String> currentPermissions = new AtomicReference<>(
+                "{\"settings\":{\"access\":\"SOME\",\"granted\":[\"settings:billing\"]},\"automation\":{\"access\":\"NONE\"}}");
+        WebClient.Builder membership = WebClient.builder().exchangeFunction(request -> {
+            String query = request.url().getRawQuery();
+            String permissions = query.contains("tenantId=tenant-a") && query.contains("userId=user-1")
+                    ? currentPermissions.get() : "{}";
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header("Content-Type", "text/plain").body(permissions).build());
+        });
+        filter = new AuthorizationFilter(redisTemplate, membership, "http://membership", "http://workspace",
+                "enforce", "shadow", "test-ai-usage-token");
+
+        MockServerWebExchange allowed = usageExchange("summary", "tenant-a");
+        filter.filter(withPrincipal(allowed, "user-1", "SCOPE_USER"), exchange -> {
+            chainCalled.set(true);
+            assertThat(exchange.getRequest().getHeaders().get("X-AI-Usage-Gateway-Token"))
+                    .containsExactly("test-ai-usage-token");
+            return Mono.empty();
+        }).block();
+        assertThat(chainCalled).isTrue();
+
+        chainCalled.set(false);
+        MockServerWebExchange crossTenant = usageExchange("daily", "tenant-b");
+        filter.filter(withPrincipal(crossTenant, "user-1", "SCOPE_USER"), chain).block();
+        assertThat(crossTenant.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+        for (String scope : List.of("SCOPE_SUPER_ADMIN", "SCOPE_SUPPORT_ADMIN")) {
+            MockServerWebExchange platform = usageExchange("summary", "tenant-a");
+            filter.filter(withPrincipal(platform, "admin-1", scope), chain).block();
+            assertThat(platform.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        }
+
+        currentPermissions.set("{\"automation\":{\"access\":\"ALL\"}}");
+        MockServerWebExchange noBilling = usageExchange("daily", "tenant-a");
+        filter.filter(withPrincipal(noBilling, "user-1", "SCOPE_USER"), chain).block();
+        assertThat(noBilling.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(chainCalled).isFalse();
+    }
+
+    private MockServerWebExchange usageExchange(String report, String tenantId) {
+        return MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/fin-ai/usage/" + report)
+                .header("X-Tenant-Id", tenantId).header("X-AI-Usage-Gateway-Token", "untrusted").build());
     }
 
     private void assertDataRequest(HttpMethod method, String path, boolean allowed) {

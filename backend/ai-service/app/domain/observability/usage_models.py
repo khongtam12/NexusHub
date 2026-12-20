@@ -31,6 +31,16 @@ class UsageOperation(str, Enum):
     RERANK = "RERANK"
 
 
+QUOTA_TRACKED_SURFACES = (
+    UsageSurface.FIN,
+    UsageSurface.COPILOT,
+    UsageSurface.TEST_LAB,
+    UsageSurface.GOLDEN_SUITE,
+    UsageSurface.GAP_DETECTION,
+    UsageSurface.BACKGROUND_WORKER,
+)
+
+
 class UsageEventPhase(str, Enum):
     STARTED = "STARTED"
     COMPLETED = "COMPLETED"

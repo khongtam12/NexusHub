@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from time import monotonic
 
 import httpx
@@ -32,6 +33,8 @@ class CachedEntitlements:
     ai_credits_unlimited: bool = False
     ai_credits_adjustment_delta: int = 0
     stale_until: float = 0.0
+    current_period_start: datetime | None = None
+    current_period_end: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -103,6 +106,13 @@ def _derive_billing_period_id(payload: dict) -> str | None:
     return None
 
 
+def _period_boundary(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    boundary = datetime.fromisoformat(value)
+    return boundary.replace(tzinfo=timezone.utc) if boundary.tzinfo is None else boundary.astimezone(timezone.utc)
+
+
 async def get_ai_quota_entitlements(tenant_id: str) -> CachedEntitlements:
     cached = _cache.get(tenant_id)
     now = monotonic()
@@ -148,6 +158,8 @@ async def _load(tenant_id: str, now: float) -> CachedEntitlements:
             ai_credits_unlimited=ai_credits_unlimited,
             ai_credits_adjustment_delta=ai_credits_delta,
             stale_until=now + ttl + _ENTITLEMENT_STALE_GRACE_SECONDS,
+            current_period_start=_period_boundary(payload.get("currentPeriodStart")),
+            current_period_end=_period_boundary(payload.get("currentPeriodEnd")),
         )
         _cache[tenant_id] = resolved
         return resolved

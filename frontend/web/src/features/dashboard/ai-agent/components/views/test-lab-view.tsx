@@ -7,6 +7,7 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { useKnowledgeQuotaStatus } from "@/hooks/use-knowledge-quota-status";
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { ApiError } from "@/services/api";
+import { AI_USAGE_BILLING_URL, getAiQuotaError } from "@/lib/ai-quota-error";
 import { KnowledgeMediaGallery } from "@/components/media/knowledge-media-gallery";
 import { TestLabHeader } from "./test-lab-header";
 import { GoldenSuiteView } from "./golden-suite-view";
@@ -308,7 +309,12 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
       setActiveRun(record);
     } catch (error) {
       setQuestion(submittedQuestion);
-      if (error instanceof ApiError && error.status === 503) {
+      const quotaError = getAiQuotaError(error);
+      if (quotaError) {
+        toast.error(quotaError.message, quotaError.billing && can("settings:billing") ? {
+          action: { label: "View AI usage", onClick: () => window.location.assign(AI_USAGE_BILLING_URL) },
+        } : undefined);
+      } else if (error instanceof ApiError && error.status === 503) {
         toast.error("AI service is temporarily overloaded. Please try again in a few minutes.");
       } else {
         toast.error("Unable to run sandbox test. Query was not sent to customers.");
@@ -404,8 +410,12 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
         policy_version_id: candidatePolicyId || null,
         knowledge_generation_id: candidateKnowledgeId || null,
       }));
-    } catch {
-      toast.error("Unable to start evaluation suite.");
+    } catch (error) {
+      const quotaError = getAiQuotaError(error);
+      toast.error(quotaError?.message ?? "Unable to start evaluation suite.",
+        quotaError?.billing && can("settings:billing") ? {
+          action: { label: "View AI usage", onClick: () => window.location.assign(AI_USAGE_BILLING_URL) },
+        } : undefined);
     } finally {
       setSuiteStarting(false);
     }

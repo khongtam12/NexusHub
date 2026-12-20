@@ -21,7 +21,6 @@ from app.domain.observability.rate_card import (
 )
 from app.domain.observability.usage_models import (
     MeasurementType,
-    PeriodUsageSummary,
     UsageEvent,
     UsageEventPhase,
     UsageOperation,
@@ -100,14 +99,8 @@ async def test_quota_guard_distinguishes_exceeded_unavailable_grace_delta_and_in
     )
     monkeypatch.setattr(
         usage_store,
-        "get_or_hydrate_period_usage",
-        AsyncMock(
-            return_value=PeriodUsageSummary(
-                tenant_id=tenant_id,
-                billing_period_id="2026-12-01..2027-01-01",
-                micro_credits=credits_to_micro_credits(100),
-            )
-        ),
+        "read_quota_usage",
+        AsyncMock(return_value=credits_to_micro_credits(100)),
     )
 
     decision = await quota_guard.check_quota(tenant_id, UsageSurface.FIN)
@@ -365,7 +358,7 @@ async def test_enforcement_disabled_restores_observe_only_even_on_usage_store_er
     )
     monkeypatch.setattr(
         usage_store,
-        "get_or_hydrate_period_usage",
+        "read_quota_usage",
         AsyncMock(side_effect=RuntimeError("MongoDB temporarily unreachable")),
     )
     decision = await quota_guard.check_quota(tenant_id, UsageSurface.FIN)
