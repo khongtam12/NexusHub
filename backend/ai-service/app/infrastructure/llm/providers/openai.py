@@ -1,7 +1,12 @@
 from app.config.settings import settings
 from app.infrastructure.http.client import client
 from app.infrastructure.llm.providers.shared import endpoint, require_api_key
-from app.infrastructure.llm.types import EmbeddingTaskType, ModelRoute, StructuredCallResult
+from app.infrastructure.llm.types import (
+    EmbeddingCallResult,
+    EmbeddingTaskType,
+    ModelRoute,
+    StructuredCallResult,
+)
 
 async def structured_call(route: ModelRoute, prompt: str, schema: dict) -> StructuredCallResult:
     key = require_api_key(route.api_key, route.api_key_env, "OpenAI-compatible provider")
@@ -22,7 +27,7 @@ async def structured_call(route: ModelRoute, prompt: str, schema: dict) -> Struc
     )
 
 
-async def embed(route: ModelRoute, text: str, task_type: EmbeddingTaskType) -> list[float]:
+async def embed(route: ModelRoute, text: str, task_type: EmbeddingTaskType) -> EmbeddingCallResult:
     key = require_api_key(route.api_key, route.api_key_env, "OpenAI-compatible provider")
     response = await client.post(
         endpoint(route.base_url, "embeddings"), headers={"Authorization": f"Bearer {key}"},
@@ -30,4 +35,10 @@ async def embed(route: ModelRoute, text: str, task_type: EmbeddingTaskType) -> l
         timeout=20,
     )
     response.raise_for_status()
-    return response.json()["data"][0]["embedding"]
+    body = response.json()
+    usage = body.get("usage") or {}
+    prompt_tokens = usage.get("prompt_tokens") or usage.get("total_tokens")
+    return EmbeddingCallResult(
+        vector=body["data"][0]["embedding"],
+        input_tokens=int(prompt_tokens) if prompt_tokens is not None else None,
+    )

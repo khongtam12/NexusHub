@@ -25,7 +25,7 @@ from app.application.analytics import gap_detection_jobs
 from app.config.settings import settings
 from app.infrastructure.http import client as http_client
 from app.infrastructure.http import process_event_gateway
-from app.infrastructure.observability import trace_store
+from app.infrastructure.observability import trace_store, usage_store
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE
 from app.infrastructure.persistence import analytics_store, conversation_state_store, deployment_store, gap_detection_store, handoff_store, integration_store, knowledge_generation_store, policy_store, prompt_store, quality_review_store, test_lab_store
@@ -51,6 +51,7 @@ async def _on_golden_suite_run(event: golden_suite_worker.GoldenSuiteRunEvent) -
         UUID(event.tenant_id),
         UUID(event.bot_version_id) if event.bot_version_id else None,
         GOLDEN_SUITE_WORKER_ID,
+        billing_period_id=event.billing_period_id,
     )
 
 
@@ -100,6 +101,7 @@ async def lifespan(app: FastAPI):
     await deployment_store.ensure_indexes()
     await knowledge_generation_store.ensure_indexes()
     await trace_store.ensure_indexes()
+    await usage_store.ensure_indexes()
     await quality_review_store.ensure_indexes()
     await handoff_store.ensure_indexes()
     await test_lab_store.ensure_indexes()
@@ -138,6 +140,7 @@ async def lifespan(app: FastAPI):
         await qdrant.close()
         await opensearch.close()
         await trace_store.close()
+        await usage_store.close()
         await analytics_store.close()
         await gap_detection_store.close()
         await policy_store.close()

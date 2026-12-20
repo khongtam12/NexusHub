@@ -42,6 +42,12 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/billing/orders/{orderId}/retry", "settings:billing"),
             rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/billing/orders/{orderId}/cancel", "settings:billing"),
             rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/billing/orders/{orderId}/mock-confirm", "settings:billing"),
+            rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/ai-credits/topup-config", "settings:billing"),
+            rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/ai-credits/topup-orders", "settings:billing"),
+            rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/ai-credits/topup-orders", "settings:billing"),
+            rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/ai-credits/topup-orders/{orderId}", "settings:billing"),
+            rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/ai-credits/topup-orders/{orderId}/mock-pay", "settings:billing"),
+            rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/ai-credits/topup-grants", "settings:billing"),
 
             // Membership and role management
             rule(HttpMethod.PATCH, "/api/v1/member/{memberId}/permissions", "settings:teammates"),
@@ -233,6 +239,7 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/fin-ai/**", "automation:manage_agent"),
             rule(HttpMethod.PATCH, "/api/v1/fin-ai/**", "automation:manage_agent"),
             rule(HttpMethod.DELETE, "/api/v1/fin-ai/**", "automation:manage_agent"),
+            rule(HttpMethod.GET, "/api/v1/fin-ai/usage/**", "settings:billing"),
             rule(HttpMethod.GET, "/api/v1/fin-ai/**", "automation:view_settings"));
 
     public Optional<String> requiredPermission(HttpMethod method, String path) {

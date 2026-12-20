@@ -196,6 +196,18 @@ async def _evaluate_once(
     case: GoldenCase,
     snapshot: GoldenSuiteSnapshot | None = None,
 ) -> GoldenCaseEvaluation:
+    from app.domain.observability.usage_models import UsageSurface
+    from app.infrastructure.observability.usage_context import usage_scope
+
+    with usage_scope(tenant_id=tenant_id, surface=UsageSurface.GOLDEN_SUITE):
+        return await _evaluate_once_inner(tenant_id, case, snapshot)
+
+
+async def _evaluate_once_inner(
+    tenant_id: UUID,
+    case: GoldenCase,
+    snapshot: GoldenSuiteSnapshot | None = None,
+) -> GoldenCaseEvaluation:
     result = await test_lab.run(tenant_id, TestLabRunSpec(
         question=case.question,
         messages=case.messages,
@@ -577,6 +589,25 @@ async def execute(run: GoldenSuiteRun, cases: list[GoldenCase]) -> GoldenSuiteRu
 
 
 async def handle_queued_run(
+    run_id: UUID,
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    worker_id: str,
+    *,
+    billing_period_id: str | None = None,
+) -> None:
+    from app.domain.observability.usage_models import UsageSurface
+    from app.infrastructure.observability.usage_context import usage_scope
+
+    with usage_scope(
+        tenant_id=tenant_id,
+        surface=UsageSurface.GOLDEN_SUITE,
+        billing_period_id=billing_period_id,
+    ):
+        await _handle_queued_run_inner(run_id, tenant_id, bot_version_id, worker_id)
+
+
+async def _handle_queued_run_inner(
     run_id: UUID,
     tenant_id: UUID,
     bot_version_id: UUID,

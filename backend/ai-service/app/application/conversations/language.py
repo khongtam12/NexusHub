@@ -7,7 +7,9 @@ import json
 import logging
 import re
 
+from app.domain.observability.usage_models import UsageOperation
 from app.infrastructure.llm import gateway as llm_gateway
+from app.infrastructure.observability.usage_context import usage_scope
 
 logger = logging.getLogger(__name__)
 
@@ -53,12 +55,7 @@ async def localize_system_message(
     vi_text: str,
     en_fallback: str | None = None,
 ) -> str:
-    """Render a customer-facing system message in the exact language of customer_text.
-
-    Fast-paths Vietnamese with zero LLM latency. For any other language (English,
-    Japanese, Korean, Chinese, French, Spanish, Thai, etc.), translates naturally
-    while preserving numbers, quoted excerpts, and bullet structure.
-    """
+    
     if is_likely_vietnamese(customer_text):
         return vi_text
 
@@ -77,7 +74,8 @@ async def localize_system_message(
     )
     try:
         async with asyncio.timeout(4.0):
-            raw = await llm_gateway.generate_draft(prompt, _TRANSLATE_SCHEMA)
+            with usage_scope(operation=UsageOperation.TRANSLATE):
+                raw = await llm_gateway.generate_draft(prompt, _TRANSLATE_SCHEMA)
             parsed = json.loads(raw)
             translated = str(parsed.get("text") or "").strip()
             if translated:

@@ -6,7 +6,9 @@ import uuid
 from qdrant_client import models as qmodels
 
 from app.domain.knowledge.models import AuthorityLevel, KBChunk
+from app.domain.observability.usage_models import UsageOperation, UsageSurface
 from app.infrastructure.llm import gateway as llm_gateway
+from app.infrastructure.observability.usage_context import usage_scope
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE
 from app.infrastructure.search import opensearch
 from app.infrastructure.vector_store import qdrant
@@ -67,7 +69,19 @@ async def _ingest_batch(chunks: list[KBChunk], semaphore: asyncio.Semaphore) -> 
         if title and chunk.authority_level in {AuthorityLevel.FAQ, AuthorityLevel.PRODUCT_DOC}:
             text = f"{title[:300]}\n\n{text}"
         async with semaphore:
-            return await llm_gateway.embed_text(text, llm_gateway.EmbeddingTaskType.DOCUMENT)
+            from app.application import quota_guard
+
+            while (
+                quota_guard.check_indexing_policy(str(chunk.tenant_id)).status
+                is quota_guard.QuotaStatus.INDEXING_RATE_LIMITED
+            ):
+                await asyncio.sleep(0.5)
+            with usage_scope(
+                tenant_id=chunk.tenant_id,
+                surface=UsageSurface.INDEXING,
+                operation=UsageOperation.INDEX_EMBEDDING,
+            ):
+                return await llm_gateway.embed_text(text, llm_gateway.EmbeddingTaskType.DOCUMENT)
 
     tasks = [asyncio.create_task(embed(chunk)) for chunk in chunks]
     try:

@@ -90,6 +90,7 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/tenant/{tenantId}/status",
             "/api/v1/tenant/{tenantId}/subscription/**",
             "/api/v1/tenant/{tenantId}/billing/**",
+            "/api/v1/tenant/{tenantId}/ai-credits/**",
             "/api/v1/tenant/{tenantId}",
             "/api/v1/member/tenant/{tenantId}/**",
             "/api/v1/member/invitation/tenant/{tenantId}/**",
@@ -131,6 +132,7 @@ public class AuthorizationFilter implements WebFilter {
 
     private final TenantLockEnforcementMode enforcementMode;
     private final RbacEnforcementMode rbacEnforcementMode;
+    private final String aiUsageGatewayToken;
     private final ActionPermissionRegistry actionPermissionRegistry = new ActionPermissionRegistry();
 
     public AuthorizationFilter(
@@ -139,13 +141,15 @@ public class AuthorizationFilter implements WebFilter {
             @Value("${tenantmember.service.base-url:http://localhost:8083}") String membershipBaseUrl,
             @Value("${workspace.service.base-url:http://localhost:8082}") String workspaceBaseUrl,
             @Value("${tenant.lock-enforcement.mode:enforce}") String enforcementModeRaw,
-            @Value("${rbac.enforcement.mode:shadow}") String rbacEnforcementModeRaw) {
+            @Value("${rbac.enforcement.mode:shadow}") String rbacEnforcementModeRaw,
+            @Value("${AI_USAGE_GATEWAY_TOKEN:}") String aiUsageGatewayToken) {
         this.redisTemplate = redisTemplate;
         this.webClient = webClientBuilder.baseUrl(membershipBaseUrl).build();
         this.workspaceWebClient = webClientBuilder.baseUrl(workspaceBaseUrl).build();
         this.objectMapper = new ObjectMapper();
         this.enforcementMode = parseEnforcementMode(enforcementModeRaw);
         this.rbacEnforcementMode = parseRbacEnforcementMode(rbacEnforcementModeRaw);
+        this.aiUsageGatewayToken = aiUsageGatewayToken;
     }
 
     private static RbacEnforcementMode parseRbacEnforcementMode(String raw) {
@@ -220,6 +224,10 @@ public class AuthorizationFilter implements WebFilter {
     private Mono<Void> processRequest(ServerWebExchange exchange, WebFilterChain chain, String path,
             String tenantId, boolean tenantScoped, AuthContext authCtx) {
         String userId = authCtx.userId();
+        if (isTenantAiUsagePath(path) && userId == null) {
+            return writeErrorResponse(exchange, HttpStatus.UNAUTHORIZED, "AUTH_REQUIRED",
+                    "Sign in to view AI usage.", Map.of());
+        }
 
         String pathUserId = resolvePathUserId(path);
         if (pathUserId != null && userId != null && !pathUserId.equals(userId)) {
@@ -240,7 +248,9 @@ public class AuthorizationFilter implements WebFilter {
 
         String cacheKey = "perm:" + tenantId + ":" + userId;
 
-        Mono<String> permissionsMono = redisTemplate.opsForValue().get(cacheKey)
+        Mono<String> permissionsMono = isTenantAiUsagePath(path)
+                ? fetchPermissions(tenantId, userId).defaultIfEmpty("{}")
+                : redisTemplate.opsForValue().get(cacheKey)
                 .onErrorResume(e -> {
                     log.warn("Redis read error for key={}: {}. Falling back to DB.", cacheKey, e.getMessage());
                     return Mono.empty();
@@ -345,7 +355,7 @@ public class AuthorizationFilter implements WebFilter {
 
     private Mono<Void> evaluateModulePermission(ServerWebExchange exchange, WebFilterChain chain,
             String path, String jsonPermissions, String tenantId, String userId) {
-        if (isForbiddenPath(path, jsonPermissions)) {
+        if (!isTenantAiUsagePath(path) && isForbiddenPath(path, jsonPermissions)) {
             log.warn("Blocking forbidden request for path={}", path);
             return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, "PERMISSION_DENIED",
                     "You do not have permission to perform this action.", Map.of());
@@ -355,7 +365,7 @@ public class AuthorizationFilter implements WebFilter {
                 .requiredPermission(exchange.getRequest().getMethod(), path)
                 .orElse(null);
         if (requiredPermission != null && !hasActionPermission(jsonPermissions, requiredPermission)) {
-            if (rbacEnforcementMode == RbacEnforcementMode.ENFORCE) {
+            if (isTenantAiUsagePath(path) || isTenantAiTopupPath(path) || rbacEnforcementMode == RbacEnforcementMode.ENFORCE) {
                 log.warn("RBAC denied request: method={}, path={}, tenantId={}, userId={}, permission={}",
                         exchange.getRequest().getMethod(), path, tenantId, userId, requiredPermission);
                 return writePermissionDeniedResponse(exchange, requiredPermission);
@@ -366,6 +376,15 @@ public class AuthorizationFilter implements WebFilter {
             }
         }
 
+        if (isTenantAiUsagePath(path)) {
+            if (aiUsageGatewayToken.isBlank()) {
+                return writeErrorResponse(exchange, HttpStatus.SERVICE_UNAVAILABLE, "AI_USAGE_UNAVAILABLE",
+                        "AI usage is temporarily unavailable.", Map.of());
+            }
+            return chain.filter(exchange.mutate().request(exchange.getRequest().mutate()
+                    .headers(headers -> headers.set("X-AI-Usage-Gateway-Token", aiUsageGatewayToken))
+                    .build()).build());
+        }
         if (!requiresTrustedRoleHeader(path) || tenantId == null || userId == null) {
             return chain.filter(exchange);
         }
@@ -374,6 +393,14 @@ public class AuthorizationFilter implements WebFilter {
         // received from the browser is deliberately discarded.
         return resolveMembershipRole(tenantId, userId)
                 .flatMap(role -> chain.filter(withTrustedFinHeaders(exchange, userId, role)));
+    }
+
+    private static boolean isTenantAiUsagePath(String path) {
+        return path.startsWith("/api/v1/fin-ai/usage/");
+    }
+
+    private static boolean isTenantAiTopupPath(String path) {
+        return path.startsWith("/api/v1/tenant/") && path.contains("/ai-credits/");
     }
 
     private static boolean requiresTrustedRoleHeader(String path) {
@@ -524,7 +551,7 @@ public class AuthorizationFilter implements WebFilter {
         return null;
     }
 
-    private Mono<String> fetchAndCachePermissions(String tenantId, String userId, String cacheKey) {
+    private Mono<String> fetchPermissions(String tenantId, String userId) {
         return webClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/api/v1/member/permissions/user")
@@ -532,7 +559,11 @@ public class AuthorizationFilter implements WebFilter {
                         .queryParam("userId", userId)
                         .build())
                 .retrieve()
-                .bodyToMono(String.class)
+                .bodyToMono(String.class);
+    }
+
+    private Mono<String> fetchAndCachePermissions(String tenantId, String userId, String cacheKey) {
+        return fetchPermissions(tenantId, userId)
                 .flatMap(jsonPerms -> {
                     if (jsonPerms != null && !jsonPerms.isBlank() && !jsonPerms.equals("{}")) {
                         return redisTemplate.opsForValue()

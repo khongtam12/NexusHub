@@ -8,9 +8,11 @@ import iuh.fit.workspaceservice.repository.billing.BillingOrderRepository;
 import iuh.fit.workspaceservice.repository.billing.PaymentTransactionRepository;
 import iuh.fit.workspaceservice.repository.billing.PaymentWebhookEventRepository;
 import iuh.fit.workspaceservice.service.billing.SubscriptionService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +30,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class ApiPayWebhookService {
     private static final Pattern ORDER_NUMBER_PATTERN = Pattern
@@ -39,6 +40,32 @@ public class ApiPayWebhookService {
     private final PaymentTransactionRepository transactionRepository;
     private final PaymentWebhookEventRepository webhookEventRepository;
     private final SubscriptionService subscriptionService;
+    private final ObjectProvider<TopupWebhookHandler> topupWebhookHandlerProvider;
+
+    @Autowired
+    public ApiPayWebhookService(
+            ObjectMapper objectMapper,
+            BillingOrderRepository orderRepository,
+            PaymentTransactionRepository transactionRepository,
+            PaymentWebhookEventRepository webhookEventRepository,
+            SubscriptionService subscriptionService,
+            ObjectProvider<TopupWebhookHandler> topupWebhookHandlerProvider) {
+        this.objectMapper = objectMapper;
+        this.orderRepository = orderRepository;
+        this.transactionRepository = transactionRepository;
+        this.webhookEventRepository = webhookEventRepository;
+        this.subscriptionService = subscriptionService;
+        this.topupWebhookHandlerProvider = topupWebhookHandlerProvider;
+    }
+
+    public ApiPayWebhookService(
+            ObjectMapper objectMapper,
+            BillingOrderRepository orderRepository,
+            PaymentTransactionRepository transactionRepository,
+            PaymentWebhookEventRepository webhookEventRepository,
+            SubscriptionService subscriptionService) {
+        this(objectMapper, orderRepository, transactionRepository, webhookEventRepository, subscriptionService, null);
+    }
 
     @Value("${billing.payment.apipay.webhook-secret:}")
     private String webhookSecret;
@@ -72,7 +99,13 @@ public class ApiPayWebhookService {
                 .payloadHash(payloadHash)
                 .status(PaymentWebhookStatus.RECEIVED)
                 .build();
-        webhookEventRepository.save(event);
+        try {
+            webhookEventRepository.save(event);
+            webhookEventRepository.flush();
+        } catch (DataIntegrityViolationException duplicateEvent) {
+            log.info("Ignoring duplicate APIpay webhook eventId={}", eventId);
+            return;
+        }
 
         // APIpay Live Test is only a delivery/connectivity probe. It must never
         // settle a real order, even when it is sent to the live webhook URL.
@@ -99,6 +132,34 @@ public class ApiPayWebhookService {
         }
 
         String rawContent = text(data, "content");
+        String topupOrderNumber = TopupWebhookHandler.extractTopupOrderNumber(rawContent);
+        if (topupOrderNumber != null && topupWebhookHandlerProvider != null) {
+            TopupWebhookHandler topupHandler = topupWebhookHandlerProvider.getIfAvailable();
+            if (topupHandler != null) {
+                String transactionType = text(data, "type");
+                if (transactionType != null && !"IN".equalsIgnoreCase(transactionType)) {
+                    finish(event, PaymentWebhookStatus.REJECTED, "Transaction is not incoming");
+                    return;
+                }
+                String transactionStatus = text(data, "status");
+                if (transactionStatus != null && !"SUCCESS".equalsIgnoreCase(transactionStatus)) {
+                    finish(event, PaymentWebhookStatus.REJECTED, "Transaction is not successful");
+                    return;
+                }
+                long topupAmount = parseAmount(text(data, "amount"));
+                TopupWebhookHandler.HandleResult result = topupHandler.handleTopupPayment(
+                        topupOrderNumber,
+                        eventId,
+                        transactionId,
+                        topupAmount,
+                        text(data, "bankAccountPublicId"),
+                        event.isSandbox(),
+                        event.getRawPayload());
+                finish(event, result.webhookStatus(), result.message());
+                return;
+            }
+        }
+
         String orderNumber = extractOrderNumber(rawContent);
         BillingOrder order = orderNumber == null
                 ? null

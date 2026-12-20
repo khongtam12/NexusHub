@@ -21,6 +21,7 @@ import {
 } from "@/services/knowledge-copilot.service";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
+import { AI_USAGE_BILLING_URL, getAiQuotaError } from "@/lib/ai-quota-error";
 import { ticketService, type TicketPriority, type TicketStatus } from "@/services/ticket.service";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
@@ -33,6 +34,7 @@ import { KnowledgeMediaGallery, type KnowledgeMediaItem } from "@/components/med
 
 interface CopilotMessage {
   id: string;
+  showBillingLink?: boolean;
   sender: "agent" | "copilot";
   text: string;
   confident?: boolean;
@@ -308,6 +310,9 @@ function CopilotMessageBubble({
         ) : (
           <p className="whitespace-pre-wrap break-words">{msg.text}</p>
         )}
+        {msg.showBillingLink && <a href={AI_USAGE_BILLING_URL} className="mt-1.5 inline-block text-sky-300 underline">
+          View AI usage
+        </a>}
 
         {/* Reusing KnowledgeMediaGallery from customer chat */}
         {msg.sender === "copilot" && media.length > 0 && (
@@ -561,15 +566,17 @@ export function InboxCopilotTab({ conversationId, storageKey, assigneeName, onIn
       }
     } catch (err: unknown) {
       if (!stillCurrent()) return;
-      const status = (err as { response?: { status?: number } })?.response?.status;
+      const status = err instanceof ApiError ? err.status : undefined;
+      const quotaError = getAiQuotaError(err);
       setMessages((prev) => [
         ...prev,
         {
           id: `copilot-error-${Date.now()}`,
           sender: "copilot",
-          text: status === 403 || status === 404
+          showBillingLink: quotaError?.billing && can("settings:billing"),
+          text: quotaError?.message ?? (status === 403 || status === 404
             ? "Bạn không có quyền xem hội thoại này hoặc hội thoại không còn khả dụng."
-            : "Copilot chưa thể đọc ngữ cảnh lúc này. Hãy thử lại.",
+            : "Copilot chưa thể đọc ngữ cảnh lúc này. Hãy thử lại."),
           confident: false,
           citations: [],
           timestamp: new Date(),

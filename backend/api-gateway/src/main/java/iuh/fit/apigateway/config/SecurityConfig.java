@@ -135,7 +135,7 @@ public class SecurityConfig {
                                                 .jwt(jwt -> jwt.jwtDecoder(jwtDecoder())))
                                 .addFilterBefore(cookieToAuthFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
                                 .addFilterBefore(userHeaderFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
-                                .addFilterAfter(authorizationFilter, SecurityWebFiltersOrder.AUTHENTICATION)
+                                .addFilterAfter(authorizationFilter, SecurityWebFiltersOrder.AUTHORIZATION)
                                 .build();
         }
 

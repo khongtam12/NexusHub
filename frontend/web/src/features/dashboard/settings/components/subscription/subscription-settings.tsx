@@ -19,6 +19,7 @@ import { SettingsIcon } from "../ui/settings-icon";
 import { toast } from "@/components/ui/toast";
 import { buildSupportMailto, SUPPORT_EMAIL } from "@/constants/support";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
+import { usePermissions } from "@/hooks/use-permissions";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
 import { getBillingErrorMessage, isPriceChangedError } from "@/lib/billing-error";
 import {
@@ -43,6 +44,7 @@ import {
 } from "@/constants/plan-features";
 import { BillingCheckoutReview } from "./billing-checkout-review";
 import { BillingPaymentStatus } from "./billing-payment-status";
+import { AiUsageOverviewCard } from "./ai-usage-overview-card";
 
 const QUOTA_LABELS: Record<string, string> = {
   MAX_AGENTS: "Active teammates",
@@ -139,6 +141,8 @@ function effectiveStatus(
 export function SubscriptionSettings() {
   const [renderedAt] = useState(Date.now);
   const tenantId = useActiveWorkspace();
+  const { can } = usePermissions();
+  const [usageRefreshKey, setUsageRefreshKey] = useState(0);
   const {
     plans,
     overview,
@@ -650,7 +654,10 @@ export function SubscriptionSettings() {
 
         <button
           type="button"
-          onClick={() => void load()}
+          onClick={() => {
+            void load();
+            setUsageRefreshKey((value) => value + 1);
+          }}
           className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 hover:text-white transition cursor-pointer"
         >
           <RefreshCw className="h-3.5 w-3.5" /> Refresh
@@ -852,7 +859,20 @@ export function SubscriptionSettings() {
           </>
         )}
 
-        <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-5 shadow-sm">
+        {tenantId && can("settings:billing") && (
+          <AiUsageOverviewCard
+            key={`${tenantId}-summary`}
+            tenantId={tenantId}
+            refreshKey={usageRefreshKey}
+            section="summary"
+            onCreditsPurchased={() => {
+              setUsageRefreshKey((k) => k + 1);
+              void refreshEntitlements();
+            }}
+          />
+        )}
+
+        <section id="available-subscription-plans" className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-5 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-sm font-bold text-white tracking-tight">
@@ -1207,6 +1227,15 @@ export function SubscriptionSettings() {
               })}
             </div>
           </section>
+        )}
+
+        {tenantId && can("settings:billing") && (
+          <AiUsageOverviewCard
+            key={`${tenantId}-details`}
+            tenantId={tenantId}
+            refreshKey={usageRefreshKey}
+            section="details"
+          />
         )}
 
         {orders.length > 0 && (

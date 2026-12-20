@@ -72,6 +72,24 @@ class AdminProductIsolationTest {
     }
 
     @Test
+    void authenticatedUserOnAiUsageDoesNotGetFalse401FromSecurityChainOrder() {
+        HttpStatus status = HttpStatus.valueOf(webTestClient.get()
+                .uri("/api/v1/fin-ai/usage/summary")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token("USER"))
+                .header("X-Tenant-Id", "tenant-a")
+                .exchange()
+                .returnResult(Void.class)
+                .getStatus()
+                .value());
+        assertThat(status)
+                .as("Authenticated USER must not get false 401 before SecurityContextServerWebExchangeWebFilter")
+                .isNotEqualTo(HttpStatus.UNAUTHORIZED);
+
+        assertForbiddenWithTenant("SUPER_ADMIN", "tenant-a", "/api/v1/fin-ai/usage/summary");
+        assertForbiddenWithTenant("SUPPORT_ADMIN", "tenant-a", "/api/v1/fin-ai/usage/summary");
+    }
+
+    @Test
     void adminAreaStaysReachableForAdmins() {
         assertNotForbidden("SUPER_ADMIN", "/api/v1/admin/users");
         assertNotForbidden("SUPPORT_ADMIN", "/api/v1/admin/users");

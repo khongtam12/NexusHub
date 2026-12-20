@@ -23,6 +23,7 @@ from app.infrastructure.http.plan_entitlements import PlanEntitlementsUnavailabl
 
 from app.api.routers import admin_ai_evaluation, context_reconstruction, deployment, handoff, health, integrations, internal_jobs, knowledge_ai, knowledge_generations, policy_versions, prompt_versions, quality, release, test_lab
 from app.bootstrap.lifespan import lifespan
+from app.api.routers import tenant_ai_usage
 
 app = FastAPI(title="ai-service", version="0.1.0", lifespan=lifespan)
 
@@ -64,7 +65,8 @@ def _http_error_message(detail: object, status_code: int) -> str:
 
 @app.middleware("http")
 async def enforce_fin_ai_plan(request: Request, call_next):
-    if request.method != "OPTIONS" and request.url.path.startswith("/api/v1/fin-ai/"):
+    if (request.method != "OPTIONS" and request.url.path.startswith("/api/v1/fin-ai/")
+            and not request.url.path.startswith("/api/v1/fin-ai/usage/")):
         tenant_id = request.headers.get("X-Tenant-Id")
         if not tenant_id:
             trace_id = _trace_id(request)
@@ -211,6 +213,7 @@ app.include_router(context_reconstruction.router)
 app.include_router(policy_versions.router)
 app.include_router(prompt_versions.router)
 app.include_router(test_lab.router)
+app.include_router(tenant_ai_usage.router)
 app.include_router(deployment.router)
 app.include_router(deployment.internal_router)
 app.include_router(quality.router)

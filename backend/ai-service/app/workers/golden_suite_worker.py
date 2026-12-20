@@ -18,6 +18,7 @@ class GoldenSuiteRunEvent:
     run_id: str
     tenant_id: str
     bot_version_id: str | None = None
+    billing_period_id: str | None = None
 
 
 Handler = Callable[[GoldenSuiteRunEvent], Awaitable[None]]
@@ -37,6 +38,7 @@ def _parse(body: bytes) -> GoldenSuiteRunEvent | None:
             run_id=value["runId"],
             tenant_id=value["tenantId"],
             bot_version_id=value.get("botVersionId"),
+            billing_period_id=value.get("billingPeriodId"),
         )
     except (KeyError, TypeError, json.JSONDecodeError):
         logger.warning("Malformed Golden Suite event: %r", body)
@@ -54,6 +56,8 @@ async def publish(event: GoldenSuiteRunEvent) -> None:
         }
         if event.bot_version_id:
             payload["botVersionId"] = event.bot_version_id
+        if event.billing_period_id:
+            payload["billingPeriodId"] = event.billing_period_id
         body = json.dumps(payload).encode()
         await channel.default_exchange.publish(
             aio_pika.Message(
