@@ -859,6 +859,19 @@ export function SubscriptionSettings() {
           </>
         )}
 
+        {tenantId && can("settings:billing") && (
+          <AiUsageOverviewCard
+            key={`${tenantId}-summary`}
+            tenantId={tenantId}
+            refreshKey={usageRefreshKey}
+            section="summary"
+            onCreditsPurchased={() => {
+              setUsageRefreshKey((k) => k + 1);
+              void refreshEntitlements();
+            }}
+          />
+        )}
+
         <section id="available-subscription-plans" className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-5 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -1216,7 +1229,14 @@ export function SubscriptionSettings() {
           </section>
         )}
 
-        {tenantId && can("settings:billing") && <AiUsageOverviewCard key={tenantId} refreshKey={usageRefreshKey} />}
+        {tenantId && can("settings:billing") && (
+          <AiUsageOverviewCard
+            key={`${tenantId}-details`}
+            tenantId={tenantId}
+            refreshKey={usageRefreshKey}
+            section="details"
+          />
+        )}
 
         {orders.length > 0 && (
           <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 shadow-sm">

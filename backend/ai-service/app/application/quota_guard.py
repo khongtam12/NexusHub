@@ -61,15 +61,20 @@ def is_enforcement_enabled() -> bool:
     }
 
 
+def topup_granted_micro(entitlements: CachedEntitlements) -> int:
+    return max(0, int(getattr(entitlements, "ai_credits_topup_granted_micro", 0) or 0))
+
+
 def credit_limits(entitlements: CachedEntitlements) -> tuple[int | None, int, int | None]:
     adjustment = entitlements.ai_credits_adjustment_delta * MICRO_CREDITS_PER_CREDIT
+    topup_micro = topup_granted_micro(entitlements)
     if entitlements.ai_credits_unlimited:
         return None, adjustment, None
     base = entitlements.ai_credits_limit
     if base is None:
         base = default_plan_credits(entitlements.plan_code, entitlements.subscription_status)
     base_micro = credits_to_micro_credits(base)
-    return base_micro, adjustment, max(0, base_micro + adjustment)
+    return base_micro, adjustment, max(0, base_micro + adjustment) + topup_micro
 
 
 def quota_status(used_micro: int, limit_micro: int | None, enforcing: bool) -> QuotaStatus:

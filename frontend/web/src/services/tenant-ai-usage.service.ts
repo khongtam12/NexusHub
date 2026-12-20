@@ -22,6 +22,7 @@ export interface AiUsageSummary {
   indexing_observed_micro_credits: number;
   base_limit_micro_credits: number | null;
   admin_adjustment_micro_credits: number;
+  topup_granted_micro_credits?: number;
   effective_limit_micro_credits: number | null;
   unlimited: boolean;
   quota_status: "ALLOWED" | "WARNING_80" | "AI_QUOTA_EXCEEDED" | "AI_QUOTA_UNAVAILABLE";

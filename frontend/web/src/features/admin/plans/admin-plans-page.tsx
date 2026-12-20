@@ -20,6 +20,7 @@ import {
   type UpdateAdminPlanRequest,
 } from "@/services/admin-plan.service";
 import { useAdminRole } from "@/hooks/use-admin-role";
+import { AdminAiCreditPricingCard } from "./admin-ai-credit-pricing-card";
 
 interface EditablePrice {
   billingCycle: BillingCycle;
@@ -478,6 +479,8 @@ export function AdminPlansPage() {
           })}
         </div>
       )}
+
+      <AdminAiCreditPricingCard isSuperAdmin={isSuperAdmin} />
 
       {/* Clean Slide-over Drawer */}
       <Drawer

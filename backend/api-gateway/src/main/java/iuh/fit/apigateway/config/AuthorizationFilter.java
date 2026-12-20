@@ -90,6 +90,7 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/tenant/{tenantId}/status",
             "/api/v1/tenant/{tenantId}/subscription/**",
             "/api/v1/tenant/{tenantId}/billing/**",
+            "/api/v1/tenant/{tenantId}/ai-credits/**",
             "/api/v1/tenant/{tenantId}",
             "/api/v1/member/tenant/{tenantId}/**",
             "/api/v1/member/invitation/tenant/{tenantId}/**",
@@ -364,7 +365,7 @@ public class AuthorizationFilter implements WebFilter {
                 .requiredPermission(exchange.getRequest().getMethod(), path)
                 .orElse(null);
         if (requiredPermission != null && !hasActionPermission(jsonPermissions, requiredPermission)) {
-            if (isTenantAiUsagePath(path) || rbacEnforcementMode == RbacEnforcementMode.ENFORCE) {
+            if (isTenantAiUsagePath(path) || isTenantAiTopupPath(path) || rbacEnforcementMode == RbacEnforcementMode.ENFORCE) {
                 log.warn("RBAC denied request: method={}, path={}, tenantId={}, userId={}, permission={}",
                         exchange.getRequest().getMethod(), path, tenantId, userId, requiredPermission);
                 return writePermissionDeniedResponse(exchange, requiredPermission);
@@ -396,6 +397,10 @@ public class AuthorizationFilter implements WebFilter {
 
     private static boolean isTenantAiUsagePath(String path) {
         return path.startsWith("/api/v1/fin-ai/usage/");
+    }
+
+    private static boolean isTenantAiTopupPath(String path) {
+        return path.startsWith("/api/v1/tenant/") && path.contains("/ai-credits/");
     }
 
     private static boolean requiresTrustedRoleHeader(String path) {

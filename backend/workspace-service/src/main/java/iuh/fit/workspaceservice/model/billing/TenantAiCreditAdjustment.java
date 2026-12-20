@@ -1,9 +1,13 @@
 package iuh.fit.workspaceservice.model.billing;
 
+import iuh.fit.workspaceservice.model.Tenant;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -36,6 +40,10 @@ public class TenantAiCreditAdjustment {
 
     @Column(name = "tenant_id", nullable = false, length = 36)
     private String tenantId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "tenant_id", insertable = false, updatable = false)
+    private Tenant tenant;
 
     @Column(name = "credits_delta", nullable = false)
     private long creditsDelta;

@@ -51,7 +51,8 @@ def test_rate_card_computes_integer_micro_credits_without_premature_ceil():
     )
     version, micro = compute_micro_credits(gen_event)
     assert version == RATE_CARD_VERSION
-    assert micro == 2_500 + 1_000  # 1k * 2500 + 0.1k * 10000 = 3500 micro-credits
+    assert version == "v2"
+    assert micro == 2_500_000 + 1_000_000  # v2: 1k * 2.5cr + 0.1k * 10cr = 3.5 credits
 
     rerank_event = UsageEvent(
         provider_attempt_id="a2",
@@ -68,12 +69,59 @@ def test_rate_card_computes_integer_micro_credits_without_premature_ceil():
         billed_units=1,
     )
     _, rerank_micro = compute_micro_credits(rerank_event)
-    assert rerank_micro == 2_000
+    assert rerank_micro == 2_000_000  # v2: 2.0 credits per search unit
 
     # STARTED events never incur micro-credits
     started_event = gen_event.model_copy(update={"event_phase": UsageEventPhase.STARTED})
     _, started_micro = compute_micro_credits(started_event)
     assert started_micro == 0
+
+    # Top-up granted micro-credits add cleanly on top of base + adjustment
+    ent = CachedEntitlements(
+        features={"FIN_AI_AGENT": True},
+        plan_code="ESSENTIAL",
+        access_mode="FULL",
+        expires_at=monotonic() + 60.0,
+        ai_credits_limit=100,
+        ai_credits_adjustment_delta=0,
+        ai_credits_topup_granted_micro=50 * MICRO_CREDITS_PER_CREDIT,
+    )
+    base_m, adj_m, limit_m = quota_guard.credit_limits(ent)
+    assert base_m == 100 * MICRO_CREDITS_PER_CREDIT
+    assert adj_m == 0
+    assert limit_m == 150 * MICRO_CREDITS_PER_CREDIT
+
+    # All 4 plan tiers resolve v2 limits when workspace quotas do not define AI_CREDITS
+    expected_plan_limits = {
+        ("ESSENTIAL", "TRIAL"): 500,
+        ("ESSENTIAL", "ACTIVE"): 4_000,
+        ("ADVANCED", "ACTIVE"): 10_000,
+        ("EXPERT", "ACTIVE"): 25_000,
+    }
+    for (plan_code, sub_status), expected_credits in expected_plan_limits.items():
+        plan_ent = CachedEntitlements(
+            features={"FIN_AI_AGENT": True},
+            plan_code=plan_code,
+            subscription_status=sub_status,
+            access_mode="FULL",
+            expires_at=monotonic() + 60.0,
+            ai_credits_limit=None,
+            ai_credits_adjustment_delta=0,
+        )
+        base_plan, _, eff_plan = quota_guard.credit_limits(plan_ent)
+        assert base_plan == expected_credits * MICRO_CREDITS_PER_CREDIT
+        assert eff_plan == expected_credits * MICRO_CREDITS_PER_CREDIT
+
+    # Mixed v1 + v2 events in the same period normalize v1 (x1000) onto v2 scale
+    v1_doc = {"rate_card_version": "v1", "micro_credits": 3_500}
+    v2_doc = {"rate_card_version": "v2", "micro_credits": 2_000_000}
+    assert usage_store._normalized_micro_credits(v1_doc) == 3_500_000
+    assert usage_store._normalized_micro_credits(v2_doc) == 2_000_000
+    assert (
+        usage_store._normalized_micro_credits(v1_doc)
+        + usage_store._normalized_micro_credits(v2_doc)
+        == 5_500_000
+    )
 
 
 @pytest.mark.asyncio
