@@ -12,6 +12,7 @@ from app.config.settings import settings
 from app.domain.observability.usage_models import (
     MeasurementType,
     PeriodUsageSummary,
+    QUOTA_TRACKED_SURFACES,
     UsageEvent,
     UsageEventPhase,
 )
@@ -54,6 +55,7 @@ async def ensure_indexes() -> None:
     await _events_collection.create_index(
         [("tenant_id", ASCENDING), ("billing_period_id", ASCENDING), ("recorded_at", ASCENDING)]
     )
+    await _events_collection.create_index([("tenant_id", ASCENDING), ("recorded_at", ASCENDING)])
     await _events_collection.create_index(
         [("event_phase", ASCENDING), ("recorded_at", DESCENDING)]
     )
@@ -299,6 +301,90 @@ async def get_or_hydrate_period_usage(
         except Exception as exc:
             logger.warning("Redis usage read failed; hydrating from MongoDB: %s", exc)
     return await hydrate_period_usage(tenant_id, billing_period_id, redis_client=redis_client)
+
+
+_SUMMARY_FIELDS = {
+    "input_tokens": "input_units",
+    "output_tokens": "output_units",
+    "documents": "documents_sent",
+    "billed_units": "billed_units",
+    "micro_credits": "micro_credits",
+}
+
+
+def _period_event_filter(
+    billing_period_id: str,
+    period_start: datetime | None,
+    period_end: datetime | None,
+) -> dict[str, Any]:
+    exact = {"billing_period_id": billing_period_id}
+    if period_start is None or period_end is None:
+        return exact
+    # Older events and independent workers used a UTC calendar-month key.
+    return {"$or": [exact, {
+        "billing_period_id": {"$regex": r"^[0-9]{4}-[0-9]{2}$"},
+        "recorded_at": {"$gte": period_start, "$lt": period_end},
+    }]}
+
+
+async def aggregate_usage(
+    tenant_id: str,
+    event_filter: dict[str, Any],
+    group_by: Any,
+    *,
+    as_of: datetime,
+) -> list[dict[str, Any]]:
+    match = {
+        **event_filter,
+        "tenant_id": tenant_id,
+        "event_phase": {"$in": [UsageEventPhase.COMPLETED.value, UsageEventPhase.UNKNOWN.value]},
+        "recorded_at": {**event_filter.get("recorded_at", {}), "$lte": as_of},
+    }
+    cursor = await _events_collection.aggregate([
+        {"$match": match},
+        {"$group": {
+            "_id": group_by,
+            "calls": {"$sum": 1},
+            **{name: {"$sum": f"${field}"} for name, field in _SUMMARY_FIELDS.items()},
+        }},
+    ], maxTimeMS=5000)
+    return [row async for row in cursor]
+
+
+async def read_period_breakdown(
+    tenant_id: str,
+    billing_period_id: str,
+    period_start: datetime | None,
+    period_end: datetime | None,
+    as_of: datetime,
+) -> list[dict[str, Any]]:
+    return await aggregate_usage(
+        tenant_id, _period_event_filter(billing_period_id, period_start, period_end),
+        {"surface": "$surface", "operation": "$operation", "measurement": "$measurement_type"},
+        as_of=as_of,
+    )
+
+
+async def read_quota_usage(
+    tenant_id: str,
+    billing_period_id: str,
+    period_start: datetime | None,
+    period_end: datetime | None,
+) -> int:
+    match = _period_event_filter(billing_period_id, period_start, period_end)
+    match["surface"] = {"$in": [surface.value for surface in QUOTA_TRACKED_SURFACES]}
+    rows = await aggregate_usage(tenant_id, match, None, as_of=datetime.now(timezone.utc))
+    return rows[0]["micro_credits"] if rows else 0
+
+
+async def read_daily_breakdown(
+    tenant_id: str, first_day: datetime, as_of: datetime,
+) -> list[dict[str, Any]]:
+    return await aggregate_usage(
+        tenant_id, {"recorded_at": {"$gte": first_day}},
+        {"$dateToString": {"format": "%Y-%m-%d", "date": "$recorded_at", "timezone": "UTC"}},
+        as_of=as_of,
+    )
 
 
 async def get_reconciliation_report(

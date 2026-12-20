@@ -233,6 +233,7 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/fin-ai/**", "automation:manage_agent"),
             rule(HttpMethod.PATCH, "/api/v1/fin-ai/**", "automation:manage_agent"),
             rule(HttpMethod.DELETE, "/api/v1/fin-ai/**", "automation:manage_agent"),
+            rule(HttpMethod.GET, "/api/v1/fin-ai/usage/**", "settings:billing"),
             rule(HttpMethod.GET, "/api/v1/fin-ai/**", "automation:view_settings"));
 
     public Optional<String> requiredPermission(HttpMethod method, String path) {

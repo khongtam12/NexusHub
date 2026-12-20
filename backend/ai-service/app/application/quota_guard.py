@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
 from time import monotonic
-from typing import Any, Iterator
+from typing import Iterator
 
 from app.domain.observability.rate_card import (
     MICRO_CREDITS_PER_CREDIT,
@@ -15,7 +15,7 @@ from app.domain.observability.rate_card import (
 )
 from app.domain.observability.usage_models import UsageSurface
 from app.infrastructure.http import plan_entitlements
-from app.infrastructure.http.plan_entitlements import PlanEntitlementsUnavailable
+from app.infrastructure.http.plan_entitlements import CachedEntitlements, PlanEntitlementsUnavailable
 from app.infrastructure.observability import usage_store
 from app.infrastructure.observability.usage_context import default_billing_period_id
 
@@ -61,6 +61,27 @@ def is_enforcement_enabled() -> bool:
     }
 
 
+def credit_limits(entitlements: CachedEntitlements) -> tuple[int | None, int, int | None]:
+    adjustment = entitlements.ai_credits_adjustment_delta * MICRO_CREDITS_PER_CREDIT
+    if entitlements.ai_credits_unlimited:
+        return None, adjustment, None
+    base = entitlements.ai_credits_limit
+    if base is None:
+        base = default_plan_credits(entitlements.plan_code, entitlements.subscription_status)
+    base_micro = credits_to_micro_credits(base)
+    return base_micro, adjustment, max(0, base_micro + adjustment)
+
+
+def quota_status(used_micro: int, limit_micro: int | None, enforcing: bool) -> QuotaStatus:
+    if not enforcing or limit_micro is None:
+        return QuotaStatus.ALLOWED
+    if used_micro >= limit_micro:
+        return QuotaStatus.AI_QUOTA_EXCEEDED
+    if used_micro * 100 >= limit_micro * 80:
+        return QuotaStatus.WARNING_80
+    return QuotaStatus.ALLOWED
+
+
 @contextmanager
 def track_tenant_turn_concurrency(tenant_id: str) -> Iterator[bool]:
     current = _active_turns_by_tenant.get(tenant_id, 0)
@@ -97,8 +118,6 @@ def check_indexing_policy(tenant_id: str, *, now: float | None = None) -> QuotaD
 async def check_quota(
     tenant_id: str,
     surface: UsageSurface,
-    *,
-    redis_client: Any | None = None,
 ) -> QuotaDecision:
     
     if surface is UsageSurface.INDEXING:
@@ -131,17 +150,12 @@ async def check_quota(
             plan_code=entitlements.plan_code,
         )
 
-    base_credits = (
-        entitlements.ai_credits_limit
-        if entitlements.ai_credits_limit is not None
-        else default_plan_credits(entitlements.plan_code, entitlements.subscription_status)
-    )
-    effective_credits = max(0, base_credits + entitlements.ai_credits_adjustment_delta)
-    limit_micro = credits_to_micro_credits(effective_credits)
+    _, _, limit_micro = credit_limits(entitlements)
 
     try:
-        summary = await usage_store.get_or_hydrate_period_usage(
-            tenant_id, billing_period_id, redis_client=redis_client
+        used_micro = await usage_store.read_quota_usage(
+            tenant_id, billing_period_id,
+            entitlements.current_period_start, entitlements.current_period_end,
         )
     except Exception as exc:
         if not is_enforcement_enabled():
@@ -166,51 +180,20 @@ async def check_quota(
             reason="USAGE_LEDGER_UNAVAILABLE",
         )
 
-    used_micro = summary.micro_credits
-    if not is_enforcement_enabled():
-        return QuotaDecision(
-            status=QuotaStatus.ALLOWED,
-            billing_period_id=billing_period_id,
-            plan_code=entitlements.plan_code,
-            used_micro_credits=used_micro,
-            limit_micro_credits=limit_micro,
-        )
-
-    if used_micro >= limit_micro:
-        logger.info(
-            "AI quota exceeded tenant_id=%s surface=%s period=%s used_credits=%.2f limit_credits=%d",
-            tenant_id,
-            surface.value,
-            billing_period_id,
-            used_micro / MICRO_CREDITS_PER_CREDIT,
-            effective_credits,
-        )
-        return QuotaDecision(
-            status=QuotaStatus.AI_QUOTA_EXCEEDED,
-            billing_period_id=billing_period_id,
-            plan_code=entitlements.plan_code,
-            used_micro_credits=used_micro,
-            limit_micro_credits=limit_micro,
-            warning_threshold_reached=True,
-            reason="AI_QUOTA_EXCEEDED",
-        )
-
-    warning = limit_micro > 0 and (used_micro * 100 >= limit_micro * 80)
+    status = quota_status(used_micro, limit_micro, is_enforcement_enabled())
+    warning = status in (QuotaStatus.WARNING_80, QuotaStatus.AI_QUOTA_EXCEEDED)
     if warning:
         logger.warning(
-            "AI quota 80%% warning tenant_id=%s surface=%s period=%s used_credits=%.2f limit_credits=%d",
-            tenant_id,
-            surface.value,
-            billing_period_id,
-            used_micro / MICRO_CREDITS_PER_CREDIT,
-            effective_credits,
+            "AI quota status=%s tenant_id=%s surface=%s period=%s used_micro=%d limit_micro=%d",
+            status.value, tenant_id, surface.value, billing_period_id, used_micro, limit_micro,
         )
     return QuotaDecision(
-        status=QuotaStatus.WARNING_80 if warning else QuotaStatus.ALLOWED,
+        status=status,
         billing_period_id=billing_period_id,
         plan_code=entitlements.plan_code,
         used_micro_credits=used_micro,
         limit_micro_credits=limit_micro,
         warning_threshold_reached=warning,
+        reason=status.value if status is QuotaStatus.AI_QUOTA_EXCEEDED else None,
     )
 
