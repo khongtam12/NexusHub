@@ -8,8 +8,11 @@ import pytest
 
 from app.application.conversations import turn_handler
 from app.application.pipeline import router
-from app.application.pipeline.router_validation import validate_plan, validate_spans
+from app.application.pipeline.router_validation import validate_plan, validate_spans, validation_diagnostic
 from app.domain.pipeline.contracts import RouterExample, RouterInput
+from app.infrastructure.adapters.pipeline import LlmGatewayAdapter
+from app.infrastructure.llm import gateway
+from app.infrastructure.llm.types import ModelRoute, Provider, Role
 from app.workers.redis_turn_worker import Debouncer, InboundMessageEvent
 
 
@@ -103,7 +106,7 @@ def test_invalid_coverage_cannot_be_complete(raw):
 async def test_coverage_repairs_once_and_checks_evidence(monkeypatch):
     fragment = "đổi địa chỉ được không?"
     call = AsyncMock(side_effect=["{}", json.dumps({"uncovered_spans": [fragment, fragment]})])
-    monkeypatch.setattr(router, "get_pipeline_dependencies", lambda: SimpleNamespace(llm=SimpleNamespace(route_call=call)))
+    mock_routes(monkeypatch, call)
     result = await router.check_coverage("Đơn đang ở đâu và " + fragment, [])
     assert result.status.value == "PARTIAL"
     assert [s.text for s in result.uncovered_spans] == [fragment]
@@ -113,7 +116,87 @@ async def test_coverage_repairs_once_and_checks_evidence(monkeypatch):
 
 async def test_invalid_coverage_after_repair_has_dedicated_failure_reason(monkeypatch):
     call = AsyncMock(return_value="{}")
-    monkeypatch.setattr(router, "get_pipeline_dependencies", lambda: SimpleNamespace(llm=SimpleNamespace(route_call=call)))
+    mock_routes(monkeypatch, call)
     with pytest.raises(router.InvalidModelOutput, match="coverage_output_invalid"):
         await router.check_coverage("xin chào", [])
     assert call.await_count == 2
+
+
+def mock_routes(monkeypatch, primary, fallback=None):
+    routes = [ModelRoute(Provider.GEMINI, "gemini-test")]
+    monkeypatch.setitem(gateway._CALLERS, Provider.GEMINI, primary)
+    if fallback is not None:
+        routes.append(ModelRoute(Provider.OPENAI, "openai-test"))
+        monkeypatch.setitem(gateway._CALLERS, Provider.OPENAI, fallback)
+    monkeypatch.setitem(gateway.ROLE_ROUTES, Role.ROUTER, tuple(routes))
+    monkeypatch.setattr(gateway.usage_store, "record_event", AsyncMock())
+    monkeypatch.setattr(gateway, "_MAX_RETRIES_PER_PROVIDER", 2)
+    llm = LlmGatewayAdapter()
+    monkeypatch.setattr(llm, "embed_text", AsyncMock(return_value=[1.0]))
+    monkeypatch.setattr(router, "get_pipeline_dependencies", lambda: SimpleNamespace(llm=llm, embedding_profile_id="test-v1"))
+
+
+async def test_coverage_falls_back_after_invalid_gemini_output(monkeypatch, caplog):
+    secret = "private-customer-data"
+    primary = AsyncMock(return_value=json.dumps({"uncovered_spans": [secret]}))
+    fallback = AsyncMock(return_value='{"uncovered_spans":[]}')
+    mock_routes(monkeypatch, primary, fallback)
+    result = await router.check_coverage("So sánh thời tiết Hà Nội và Hồ Chí Minh", [])
+    assert result.status.value == "COMPLETE"
+    assert primary.await_count == 2
+    fallback.assert_awaited_once()
+    assert "exact case-sensitive substring" in fallback.await_args.args[1]
+    assert "stage=coverage" in caplog.text
+    assert "exact case-sensitive substring" in caplog.text
+    assert secret not in caplog.text
+    assert secret not in fallback.await_args.args[1]
+    assert gateway.get_last_call_metadata().provider is Provider.OPENAI
+    # Both rejected provider replies and the accepted one remain billable.
+    assert gateway.usage_store.record_event.await_count == 6
+
+
+@pytest.mark.parametrize("same_tool", [False, True])
+async def test_multi_task_router_fallback(monkeypatch, same_tool):
+    data = RouterInput(
+        redacted_text="So sánh thời tiết Hà Nội và Hồ Chí Minh" if same_tool else "SOLID là gì và giá Bitcoin bao nhiêu?",
+        bot_version_id=uuid4(), open_tasks=[], router_examples=[],
+        tool_tracks={"current_weather": "read", "coin_price": "read"},
+        tool_param_schemas={
+            "current_weather": {"properties": {"city": {"type": "string"}}, "required": ["city"]},
+            "coin_price": {"properties": {"coin": {"type": "string"}}, "required": ["coin"]},
+        },
+    )
+    first = step(id="a", track="read", task="current_weather", query="Thời tiết Hà Nội",
+                 params=[{"key": "city", "value": "Hà Nội"}]) if same_tool else step(
+        id="a", track="info", task="NONE", query="SOLID là gì")
+    second = step(id="b", track="read", task="current_weather", query="Thời tiết Hồ Chí Minh",
+                  params=[{"key": "city", "value": "Hồ Chí Minh"}]) if same_tool else step(
+        id="b", track="read", task="coin_price", query="Giá Bitcoin",
+        params=[{"key": "coin", "value": "bitcoin"}])
+    primary = AsyncMock(return_value=plan(first, dict(second, id="a")))
+    fallback = AsyncMock(return_value=plan(first, second))
+    mock_routes(monkeypatch, primary, fallback)
+    result = await router.route(data)
+    assert [task.track.value for task in result.tasks] == (["READ", "READ"] if same_tool else ["INFO", "READ"])
+    assert len({task.id for task in result.tasks}) == 2
+    assert primary.await_count == 2
+    fallback.assert_awaited_once()
+    assert "duplicate task id" in fallback.await_args.args[1]
+
+
+async def test_all_routes_invalid_still_fail_closed(monkeypatch):
+    primary = AsyncMock(return_value="{}")
+    fallback = AsyncMock(return_value='{"uncovered_spans":["not in original"]}')
+    mock_routes(monkeypatch, primary, fallback)
+    with pytest.raises(router.InvalidModelOutput, match="coverage_output_invalid"):
+        await router.check_coverage("xin chào", [])
+    assert primary.await_count == fallback.await_count == 2
+
+
+def test_validation_diagnostic_does_not_echo_extra_field_name_or_value():
+    raw = '{"uncovered_spans":[],"private-field-name":"private-field-value"}'
+    with pytest.raises(ValueError) as error:
+        validate_spans(raw, "hello")
+    diagnostic = validation_diagnostic(error.value)
+    assert "extra_forbidden" in diagnostic
+    assert "private-field" not in diagnostic

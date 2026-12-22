@@ -19,6 +19,15 @@ class AssemblerConsistencyError(Exception):
     """
 
 
+def render_reply(parts: list[str], uncovered_spans: list[str]) -> str:
+    """Render already-approved reply parts and any explicitly unresolved intent."""
+    rendered = list(parts)
+    if uncovered_spans:
+        joined = "; ".join(uncovered_spans)
+        rendered.append(f"Mình chưa xử lý được phần: {joined}.")
+    return " ".join(rendered)
+
+
 async def run(data: AssemblerInput) -> AssemblerOutput:
     seen_task_ids: set[UUID] = set()
     for t in data.tasks:
@@ -76,10 +85,7 @@ async def run(data: AssemblerInput) -> AssemblerOutput:
     per_task_status_shown = {str(t.task_id): t.status for t in data.tasks}
 
     parts = [t.result_or_hedge for t in data.tasks if t.result_or_hedge]
-    if data.uncovered_spans:
-        joined = "; ".join(data.uncovered_spans)
-        parts.append(f"Mình chưa xử lý được phần: {joined}.")
-    final_text = " ".join(parts)
+    final_text = render_reply(parts, data.uncovered_spans)
 
     return AssemblerOutput(
         final_text=final_text,

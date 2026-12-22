@@ -5,6 +5,7 @@ import json
 import logging
 import random
 from contextvars import ContextVar
+from collections.abc import Callable
 from dataclasses import dataclass
 from time import perf_counter
 from uuid import uuid4
@@ -12,6 +13,7 @@ from uuid import uuid4
 import httpx
 
 from app.config.settings import settings
+from app.application.ports.pipeline import LlmOutputRejected
 from app.domain.observability.rate_card import compute_micro_credits
 from app.domain.observability.usage_models import (
     MeasurementType,
@@ -223,7 +225,11 @@ def _enforce_turn_call_budget() -> None:
     ctx.turn_budget.record_call(quota_guard.MAX_PROVIDER_CALLS_PER_TURN)
 
 
-async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) -> str:
+async def _structured_call_with_fallback(
+    role: Role, prompt: str, schema: dict, *,
+    output_check: Callable[[str], str | None] | None = None,
+    output_stage: str = "router",
+) -> str:
     last_error: Exception | None = None
     routes = ROLE_ROUTES[role]
     ctx = current_usage_context()
@@ -231,6 +237,7 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
     billing_period_id = ctx.billing_period_id or default_billing_period_id()
     operation = _resolve_operation(role)
     global_attempt = 0
+    repair_prompt = prompt
 
     for route in routes:
         adapter_for(route, ROLE_CAPABILITY[role])
@@ -263,7 +270,7 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
                 )
             )
             try:
-                raw_result = await caller(route, prompt, schema)
+                raw_result = await caller(route, repair_prompt, schema)
                 result = (
                     raw_result
                     if isinstance(raw_result, StructuredCallResult)
@@ -276,7 +283,7 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
                 input_units = (
                     result.input_tokens
                     if result.input_tokens is not None
-                    else _estimate_tokens(prompt)
+                    else _estimate_tokens(repair_prompt)
                 )
                 output_units = (
                     result.output_tokens
@@ -314,6 +321,23 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
                         output_tokens=result.output_tokens,
                     )
                 )
+                # A successful HTTP response is billable but may still violate the
+                # application contract. Use the same bounded attempt/route budget
+                # for repair and fallback; never accept an unchecked plan.
+                if output_check is not None:
+                    rejection = output_check(result.text)
+                    if rejection is not None:
+                        last_error = LlmOutputRejected(output_stage)
+                        logger.warning(
+                            "llm output rejected stage=%s provider=%s model=%s attempt=%s latency_ms=%s reason=%s",
+                            output_stage, route.provider.value, route.model, attempt, latency_ms, rejection,
+                        )
+                        repair_prompt = (
+                            prompt + "\nKết quả trước không hợp lệ: " + rejection
+                            + ". Hãy tạo lại từ dữ liệu gốc theo đúng hợp đồng JSON; "
+                            "không thêm trường hoặc tham số ngoài schema."
+                        )
+                        continue
                 logger.info(
                     "llm call succeeded role=%s provider=%s model=%s attempt=%s latency_ms=%s",
                     role.value,
@@ -395,6 +419,8 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
             route.provider.value,
             route.model,
         )
+    if isinstance(last_error, LlmOutputRejected):
+        raise last_error
     if last_error is not None:
         raise LLMProviderUnavailable(role.value) from last_error
     raise RuntimeError(f"All providers exhausted for role={role.value}")
@@ -404,8 +430,15 @@ async def generate_draft(prompt: str, response_schema: dict) -> str:
     return await _structured_call_with_fallback(Role.GENERATOR, prompt, response_schema)
 
 
-async def route_call(prompt: str, response_schema: dict) -> str:
-    return await _structured_call_with_fallback(Role.ROUTER, prompt, response_schema)
+async def route_call(
+    prompt: str, response_schema: dict, *,
+    output_check: Callable[[str], str | None] | None = None,
+    output_stage: str = "router",
+) -> str:
+    return await _structured_call_with_fallback(
+        Role.ROUTER, prompt, response_schema,
+        output_check=output_check, output_stage=output_stage,
+    )
 
 
 async def judge_call(prompt: str, response_schema: dict) -> str:

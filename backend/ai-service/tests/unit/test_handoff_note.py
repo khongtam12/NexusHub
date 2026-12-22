@@ -43,3 +43,13 @@ def test_context_is_optional_and_bounded():
     assert "Yêu cầu riêng x" in note
     assert len(note.split("“", 1)[1].split("”", 1)[0]) == 500
     assert "new_internal_code" not in note
+
+
+@pytest.mark.parametrize("reason,title", [
+    ("router_output_invalid", "Fin chưa xác định được cách xử lý yêu cầu"),
+    ("coverage_output_invalid", "Fin chưa kiểm tra được mức độ đầy đủ của câu trả lời"),
+])
+def test_router_failure_note_is_actionable_without_internal_code(reason, title):
+    note = _format_handoff_note(reason, "SOLID là gì và giá Bitcoin?", include_summary=True)
+    assert note.startswith(title)
+    assert reason not in note
