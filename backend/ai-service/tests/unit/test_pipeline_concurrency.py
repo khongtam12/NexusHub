@@ -31,6 +31,8 @@ async def test_active_generation_reads_pointer_even_after_cached_miss_or_rollbac
 
 
 async def test_bm25_runs_before_embedding_finishes_and_both_share_snapshot(monkeypatch):
+    # These tests exercise retrieval concurrency, not the remote quota endpoint.
+    monkeypatch.setattr(retrieval, "is_knowledge_over_quota", AsyncMock(return_value=False))
     embedding_started = asyncio.Event()
     lexical_finished = asyncio.Event()
     snapshot = SimpleNamespace(id=uuid4(), document_versions={"doc": "v2"})
@@ -68,6 +70,7 @@ async def test_bm25_runs_before_embedding_finishes_and_both_share_snapshot(monke
 
 
 async def test_unavailable_pinned_snapshot_stops_search_and_drains_embedding(monkeypatch):
+    monkeypatch.setattr(retrieval, "is_knowledge_over_quota", AsyncMock(return_value=False))
     started, finished = asyncio.Event(), asyncio.Event()
 
     async def embed(*args):

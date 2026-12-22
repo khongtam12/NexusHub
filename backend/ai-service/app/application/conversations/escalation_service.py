@@ -58,6 +58,14 @@ _HANDOFF_COPY = {
         "Thông tin trong tài liệu chưa thống nhất",
         "Đối chiếu nguồn chính thức trước khi xác nhận với khách.",
     ),
+    "router_output_invalid": (
+        "Fin chưa xác định được cách xử lý yêu cầu",
+        "Xem từng ý khách muốn hỏi và tra cứu thông tin bằng nguồn phù hợp.",
+    ),
+    "coverage_output_invalid": (
+        "Fin chưa kiểm tra được mức độ đầy đủ của câu trả lời",
+        "Đối chiếu từng câu hỏi của khách với dữ liệu đã tra cứu trước khi phản hồi.",
+    ),
 }
 _UNVERIFIED_ANSWER = frozenset({"unanswerable", "empty_draft", "tier_a_failed", "no_supported_sentences"})
 _REVIEW_REASONS = frozenset({

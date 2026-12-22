@@ -66,6 +66,28 @@ def test_is_empty_public_payload_deterministic():
     assert tenant_tools._is_empty_public_payload({"status": "discontinued"}, {"status": "discontinued"}) is False
 
 
+def test_public_read_uses_redacted_task_intent_but_authorizes_original_utterance():
+    entry = _make_active_tool(code="current_weather")
+    original = "So sánh thời tiết Hà Nội và TP.HCM, email alice@example.test"
+    outcome = SimpleNamespace(formatted_text="15,1°C", raw_preview={"temperature": 15.1})
+    execute = AsyncMock(return_value=outcome)
+    summarize = AsyncMock(return_value=(True, "Hà Nội 15,1°C"))
+    with (
+        patch.object(tenant_tools.integration_service, "execute_discovered_tool", new=execute),
+        patch.object(tenant_tools, "save_entity_refs", new=AsyncMock()),
+        patch.object(tenant_tools, "summarize_public_reply_with_status", new=summarize),
+    ):
+        result = asyncio.run(tenant_tools.lookup(
+            entry, grant=None, scope=(str(entry.tool.tenant_id), "widget", "conv", "contact"),
+            params={"query": "Hà Nội"}, text=original,
+            task_query="Thời tiết Hà Nội alice@example.test",
+        ))
+    assert result == ("ok", "Hà Nội 15,1°C", False)
+    assert execute.await_args.kwargs["user_text"] == original
+    assert summarize.await_args.kwargs["question"] == "Thời tiết Hà Nội [EMAIL]"
+    assert "TP.HCM" not in summarize.await_args.kwargs["question"]
+
+
 def test_lookup_returns_empty_without_llm_when_payload_is_empty():
     entry = _make_active_tool(policy=ToolIdentityPolicy.PUBLIC_READ)
     outcome = SimpleNamespace(

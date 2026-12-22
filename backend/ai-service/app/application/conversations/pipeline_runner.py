@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 from app.bot_version import BotVersionConfig
 from app.config.settings import settings
 from app.domain.conversation.models import (
+    CoverageStatus,
     Task,
     TaskStatus,
     Track,
@@ -52,6 +53,7 @@ from app.application.conversations.info_task_processor import process_info_task
 from app.application.conversations import read_task_processor as ticket_read
 from app.application.conversations import tenant_tools
 from app.application.conversations import ticket_action, ticket_confirmation
+from app.application.conversations import response_synthesis
 
 _process_info_task = process_info_task
 _ask_clarification = ask_clarification
@@ -322,6 +324,7 @@ async def _run_pipeline(
 
     task_results: list[TaskResultForAssembly] = []
     task_summaries: list[dict[str, Any]] = []
+    synthesis_items: list[response_synthesis.SynthesisItem] = []
     pending_ticket_proposal: tuple[str, str] | None = None
     pending_ticket_awaiting_title = False
     pending_tool_needs_info = False
@@ -496,6 +499,7 @@ async def _run_pipeline(
                         scope=order_scope,
                         params=effective_params,
                         text=turn_raw_text,
+                        task_query=(task.query or "").strip() or gp_output.redacted_text,
                         recent_messages=recent_messages,
                         entity_refs=stored_entity_refs,
                         sibling_tools=active_tenant_tools,
@@ -590,6 +594,11 @@ async def _run_pipeline(
                         else None
                     ),
                     sources=[],
+                    synthesis_eligible=(
+                        read_outcome == "ok"
+                        and task.task in active_tenant_tools
+                        and active_tenant_tools[task.task].tool.identity_policy == ToolIdentityPolicy.PUBLIC_READ
+                    ),
                 )
         else:
             reason = ("protected_tool_params" if task.missing_params and gp_output.pii_flags else
@@ -605,6 +614,15 @@ async def _run_pipeline(
                 sources=[],
             )
         task_results.append(outcome.result)
+        if (
+            outcome.synthesis_eligible
+            and outcome.result.status == TaskStatus.DONE.value
+            and outcome.result.result_or_hedge
+        ):
+            synthesis_items.append(response_synthesis.SynthesisItem(
+                query=task.query or gp_output.redacted_text,
+                answer=outcome.result.result_or_hedge,
+            ))
         persisted_status = TaskStatus(outcome.result.status)
         persisted_result = outcome.result.model_dump(mode="json")
         if extracted_task_refs:
@@ -788,6 +806,53 @@ async def _run_pipeline(
             deployment=deployment,
         )
         return
+
+    # The deterministic assembler already checked consistency and built the
+    # citations/media. Only replace its text when every task is a complete
+    # public answer; mixed action/private/failed/partial turns stay untouched.
+    if (
+        len(synthesis_items) >= 2
+        and len(synthesis_items) == len(task_results)
+        and not private_tool_data
+        and response_synthesis.requested_mode(gp_output.redacted_text)
+    ):
+        synthesized = await response_synthesis.synthesize(
+            gp_output.redacted_text, synthesis_items, bot_version.policy_rules,
+        )
+        if synthesized is not None:
+            comparison_complete = synthesized.resolved_comparison and all(
+                response_synthesis.is_comparison_marker(span.text) for span in coverage.uncovered_spans
+            )
+            remaining = [
+                span for span in coverage.uncovered_spans
+                if not (comparison_complete and response_synthesis.is_comparison_marker(span.text))
+            ]
+            candidate_text = assembler.render_reply(
+                [synthesized.text], [span.text for span in remaining],
+            )
+            # Include the preserved coverage notice in the final policy check.
+            # On rejection keep the original validated assembly and coverage.
+            try:
+                final_policy = await policy.check_post(PolicyCheckPostInput(
+                    draft_segment=candidate_text, policy_rules=bot_version.policy_rules,
+                ))
+                final_allowed = final_policy.action == PolicyAction.ALLOW
+            except Exception:
+                final_allowed = False
+            if final_allowed:
+                assembler_output = assembler_output.model_copy(update={"final_text": candidate_text})
+                if len(remaining) != len(coverage.uncovered_spans):
+                    await conversation_state_store.update_turn(
+                        turn_id, tenant_id,
+                        TurnPatch(
+                            coverage_status=CoverageStatus.PARTIAL if remaining else CoverageStatus.COMPLETE,
+                            uncovered_spans=remaining,
+                        ),
+                    )
+            else:
+                logger.info("synthesis fallback reason=final_policy_rejected")
+    elif response_synthesis.requested_mode(gp_output.redacted_text):
+        logger.info("synthesis skipped reason=incomplete_or_protected_tasks")
 
     current_mode = await deployment_control.resolve_mode(
         tenant_id, bot_version.id, deployment.channel_type, deployment.channel_id

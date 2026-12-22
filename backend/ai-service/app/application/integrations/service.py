@@ -11,6 +11,9 @@ from urllib.parse import quote
 from uuid import UUID
 
 from app.application.integrations.mcp_client import call_mcp_tool, discover_from_mcp
+from app.application.integrations.coingecko_price import (
+    PRICE_TOOL_CODE, build_price_arguments, extract_price_result, is_coingecko_execute, project_price_tool,
+)
 from app.application.integrations.openapi_discovery import discover_from_openapi
 from app.config.settings import settings
 from app.domain.external_tool_guard import (
@@ -298,6 +301,13 @@ async def execute_discovered_tool(
     enforce_mention_check: bool = True,
     allow_localhost_dev: bool | None = None,
 ) -> ToolExecutionOutcome:
+    # Fin may only execute the fixed, typed price lookup. Preserve the existing
+    # editor-only raw tool test endpoint (enforce_mention_check=False) for admins.
+    price_lookup = is_coingecko_execute(integration, tool) and (
+        enforce_mention_check or tool.code == PRICE_TOOL_CODE
+    )
+    if price_lookup:
+        tool = project_price_tool(tool)
     if tool.identity_policy == ToolIdentityPolicy.VERIFIED_CUSTOMER and not verified_customer_ref:
         raise ExternalToolGuardError("IDENTITY_REQUIRED")
 
@@ -362,7 +372,7 @@ async def execute_discovered_tool(
         endpoint = (integration.mcp_endpoint or integration.base_url or "").strip()
         if mcp_spec is None or not endpoint:
             raise ExternalHttpError("INVALID_TOOL_SPEC", "Missing MCP execution spec")
-        arguments = dict(validated)
+        arguments = build_price_arguments(validated) if price_lookup else dict(validated)
         if tool.identity_policy == ToolIdentityPolicy.VERIFIED_CUSTOMER and tool.identity_param_name:
             arguments[tool.identity_param_name] = verified_customer_ref
         payload = await call_mcp_tool(
@@ -373,6 +383,8 @@ async def execute_discovered_tool(
             timeout_seconds=timeout_seconds,
             allow_localhost_dev=allow_localhost_dev,
         )
+        if price_lookup:
+            payload = extract_price_result(payload, validated)
         status_code = 200
         elapsed_ms = int((time.perf_counter() - started) * 1000)
 

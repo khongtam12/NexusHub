@@ -40,6 +40,12 @@ _RESPONSE_SCHEMA = {
 # The generator occasionally repeats its structured citations at the end of text.
 _TRAILING_CITATIONS = re.compile(r"(?:[ \t]*\[c[1-9][0-9]*\])+[ \t]*(?=[.!?…]?\s*\Z)")
 _CITATION_LABEL = re.compile(r"\[(c[1-9][0-9]*)\]")
+# Some models render c1 as [1]. Only treat bare numbers as citations when
+# they follow completed prose and match the structured source labels exactly.
+_TRAILING_NUMERIC_CITATIONS = re.compile(
+    r"(?<=[.!?…])[ \t]+(?:\[[1-9][0-9]*\][ \t]*)+(?=\s*\Z)"
+)
+_NUMERIC_CITATION_LABEL = re.compile(r"\[([1-9][0-9]*)\]")
 
 
 def _strip_trailing_citations(text: str, cited_labels: list[str]) -> str:
@@ -47,6 +53,11 @@ def _strip_trailing_citations(text: str, cited_labels: list[str]) -> str:
     if match and set(_CITATION_LABEL.findall(match.group())) <= set(cited_labels):
         # Citation IDs stay in the structured field; only remove their duplicate in prose.
         return (text[:match.start()] + text[match.end():]).rstrip()
+    numeric = _TRAILING_NUMERIC_CITATIONS.search(text)
+    if numeric and {
+        f"c{number}" for number in _NUMERIC_CITATION_LABEL.findall(numeric.group())
+    } <= set(cited_labels):
+        return text[:numeric.start()].rstrip()
     return text
 
 

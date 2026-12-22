@@ -1151,3 +1151,135 @@ async def test_tenant_tool_missing_params_saves_needs_info_and_merges_followup_t
     assert stored_tasks[str(open_task.id)].status == TaskStatus.DONE
     assert turn_patches[-1].status == TurnStatus.DONE
     assert "19:00" in recorder.sent_messages[-1]["content"]
+
+
+@pytest.mark.parametrize("case", [
+    "accepted", "fallback", "private", "no_result", "mixed_info",
+    "action", "other_gap", "agent_takeover", "independent", "final_policy",
+])
+async def test_hybrid_assembler_preserves_task_boundaries_and_delivery_safety(monkeypatch, case):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.application.conversations import response_synthesis
+    from app.application.conversations.models import TaskOutcome
+    from app.domain.channels import ChannelType
+    from app.domain.conversation.models import TaskStatus, UncoveredSpan
+    from app.domain.deployment import RuntimeDeploymentContext
+    from app.domain.integrations import ToolIdentityPolicy
+    from app.domain.pipeline.contracts import AnswerAttachment, CitationForAssembly, TaskResultForAssembly
+
+    recorder = _Recorder()
+    _patch_conversation_and_contact(monkeypatch, recorder)
+    cfg = _bot_version()
+    dep = RuntimeDeploymentContext(
+        tenant_id=DEMO_TENANT_ID, bot_version_id=cfg.id, channel_id="widget-main",
+        channel_type=ChannelType.WEB_WIDGET, mode=DeploymentMode.LIVE,
+    )
+    def entry(code, identity):
+        return SimpleNamespace(tool=SimpleNamespace(
+            code=code, name=code, description="Weather", routing_examples=[],
+            identity_policy=identity, router_param_schema={"type": "object", "properties": {}},
+        ))
+    active = {
+        "weather_a": entry("weather_a", ToolIdentityPolicy.PUBLIC_READ),
+        "weather_b": entry("weather_b", ToolIdentityPolicy.VERIFIED_CUSTOMER if case == "private" else ToolIdentityPolicy.PUBLIC_READ),
+    }
+    monkeypatch.setattr(pipeline_runner.tenant_tools, "load_active_tools", AsyncMock(return_value=active))
+    monkeypatch.setattr(pipeline_runner.tenant_tools, "load_entity_refs", AsyncMock(return_value=[]))
+    authorized = AsyncMock(return_value=True)
+    monkeypatch.setattr(pipeline_runner.tenant_tools, "still_authorized", authorized)
+    monkeypatch.setattr(pipeline_runner.settings, "fin_ticket_write_enabled", case == "action")
+    monkeypatch.setattr(pipeline_runner.settings, "fin_ticket_read_enabled", False)
+    def read_task(id, code, query):
+        return RoutedTask(id=id, track=Track.READ, task=code, query=query, confidence=0.9)
+    tasks = [
+        read_task("first", "weather_a", "Thời tiết Hà Nội"),
+        read_task("second", "weather_b" if case == "private" else "weather_a", "Thời tiết TP.HCM"),
+    ]
+    if case == "mixed_info":
+        tasks[0] = RoutedTask(id="first", track=Track.INFO, task=None, query="Khí hậu Hà Nội", confidence=0.9)
+    if case == "action":
+        action = pipeline_runner.ticket_action
+        tasks.append(RoutedTask(id="third", track=Track.ACTION, task=action.CODE,
+                                query="Tạo phiếu hỗ trợ", confidence=0.9))
+        monkeypatch.setattr(action, "pending_reminder", AsyncMock(return_value=None))
+        monkeypatch.setattr(action, "consume_awaiting_title", AsyncMock(return_value=False))
+        monkeypatch.setattr(action, "prepare_from_turn", AsyncMock(return_value=("needs_confirm", "Xác nhận CODE_PLACEHOLDER", "Test")))
+        monkeypatch.setattr(action, "commit_proposal", AsyncMock(return_value=("needs_confirm", "Xác nhận REAL_CODE")))
+    monkeypatch.setattr(pipeline_runner.router, "route", AsyncMock(return_value=RouteResult(
+        tasks=tasks, signals=Signals(sentiment=0.0, urgency=Urgency.LOW),
+    )))
+    spans = [] if case == "independent" else [UncoveredSpan(text="So sánh")]
+    if case == "other_gap":
+        spans.append(UncoveredSpan(text="Thời tiết Đà Nẵng"))
+    monkeypatch.setattr(pipeline_runner.router, "check_coverage", AsyncMock(return_value=Coverage(
+        uncovered_spans=spans, status=CoverageStatus.PARTIAL if spans else CoverageStatus.COMPLETE,
+    )))
+    lookup = AsyncMock(side_effect=lambda item, **kw: (
+        ("ok", "Hà Nội 15,1°C", False) if "Hà Nội" in kw["task_query"] else
+        ("no_result", "Chưa có dữ liệu", False) if case == "no_result" else
+        ("ok", "TP.HCM 27°C", case == "private")
+    ))
+    monkeypatch.setattr(pipeline_runner.tenant_tools, "lookup", lookup)
+    chunk_id = uuid4()
+    async def info_task(task, task_id, *args, **kwargs):
+        return TaskOutcome(
+            result=TaskResultForAssembly(
+                task_id=task_id, status=TaskStatus.DONE.value, result_or_hedge="Hà Nội 15,1°C",
+                citations=[CitationForAssembly(chunk_id=chunk_id)],
+                attachments=[AnswerAttachment(asset_id="image-1", url="/media/image-1",
+                                              content_type="image/png", source_chunk_id=chunk_id, confidence=0.9)],
+            ), reason=None, sources=[], synthesis_eligible=True,
+        )
+    monkeypatch.setattr(pipeline_runner, "_process_info_task", info_task)
+    original_get = pipeline_runner.external_services.get_conversation
+    candidate = response_synthesis.SynthesisResult(
+        text="Hà Nội 15,1°C; TP.HCM 27°C. TP.HCM nóng hơn Hà Nội.", resolved_comparison=True,
+    )
+    async def synthesize(*args):
+        if case == "agent_takeover":
+            async def taken_over(*kwargs):
+                result = await original_get(*kwargs)
+                result["data"]["status"] = "AGENT_HANDLED"
+                return result
+            monkeypatch.setattr(pipeline_runner.external_services, "get_conversation", taken_over)
+        return None if case == "fallback" else candidate
+    synthesis_call = AsyncMock(side_effect=synthesize)
+    monkeypatch.setattr(response_synthesis, "synthesize", synthesis_call)
+    if case == "final_policy":
+        async def checked(data):
+            return PolicyCheckOutput(action=PolicyAction.BLOCK if "nóng hơn" in data.draft_segment else PolicyAction.ALLOW)
+        monkeypatch.setattr(pipeline_runner.policy, "check_post", checked)
+    patches = AsyncMock()
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "update_turn", patches)
+    question = "So sánh thời tiết Hà Nội và TP.HCM" if case != "independent" else "Thời tiết Hà Nội và thời tiết TP.HCM?"
+    await pipeline_runner.run_pipeline(
+        uuid4(), DEMO_TENANT_ID, cfg, "conv-1", "contact-1", question,
+        deployment=dep, read_verified=(case == "action"), inbound_message_id="msg-1",
+    )
+    assert all(call.kwargs["text"] == question for call in lookup.await_args_list)
+    assert all(call.kwargs["task_query"] != question for call in lookup.await_args_list)
+    if case in {"private", "no_result", "action", "independent"}:
+        synthesis_call.assert_not_awaited()
+    else:
+        synthesis_call.assert_awaited_once()
+    if case == "agent_takeover":
+        assert not recorder.sent_messages
+        return
+    assert len(recorder.sent_messages) == 1
+    sent = recorder.sent_messages[0]
+    if case in {"accepted", "mixed_info"}:
+        assert sent["content"] == candidate.text
+        assert any(call.args[2].coverage_status == CoverageStatus.COMPLETE for call in patches.await_args_list)
+        if case == "mixed_info":
+            assert sent["payload"]["knowledgeMedia"][0]["assetId"] == "image-1"
+    elif case == "other_gap":
+        assert "nóng hơn" in sent["content"]
+        assert "Thời tiết Đà Nẵng" in sent["content"]
+        assert "So sánh" in sent["content"]
+    else:
+        assert "nóng hơn" not in sent["content"]
+        assert "Hà Nội 15,1°C" in sent["content"]
+        if case == "action":
+            assert "REAL_CODE" in sent["content"]
+            assert "CODE_PLACEHOLDER" not in sent["content"]
