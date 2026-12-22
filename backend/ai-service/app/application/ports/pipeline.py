@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import Callable
 from enum import Enum
 from typing import Protocol
 
@@ -18,6 +19,10 @@ class LlmPortError(RuntimeError):
     """Infrastructure-neutral failure raised by an LLM adapter."""
 
 
+class LlmOutputRejected(LlmPortError):
+    """No configured route returned an acceptable structured response."""
+
+
 @dataclass(frozen=True)
 class DraftLlmResponse:
     text: str
@@ -29,7 +34,11 @@ class DraftLlmResponse:
 
 class LlmPort(Protocol):
     async def generate_draft(self, prompt: str, response_schema: dict) -> DraftLlmResponse: ...
-    async def route_call(self, prompt: str, response_schema: dict) -> str: ...
+    async def route_call(
+        self, prompt: str, response_schema: dict, *,
+        output_check: Callable[[str], str | None] | None = None,
+        output_stage: str = "router",
+    ) -> str: ...
     async def verify_claim(self, claim: str, source_text: str) -> str: ...
     async def embed_text(self, text: str, task: EmbeddingTask) -> list[float]: ...
     async def score_pairs(self, query: str, documents: list[str]) -> list[float]: ...

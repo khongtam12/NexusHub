@@ -171,6 +171,7 @@ async def process_info_task(
             ),
             reason="verified_answer_cache_hit",
             sources=list(cached.source_document_ids),
+            synthesis_eligible=bool(cached.citations) and not settings.bypass_verification,
         )
 
     now_ts = _now().isoformat()
@@ -498,4 +499,5 @@ async def process_info_task(
         ),
         reason=None,
         sources=sources,
+        synthesis_eligible=bool(citations) and not is_partial and not settings.bypass_verification,
     )

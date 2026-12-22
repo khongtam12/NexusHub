@@ -25,6 +25,13 @@ from app.infrastructure.tokenization.counter import LocalTokenCounter
     ("Gói Pro có 19 chỗ. [c1]", ["c1"], "Gói Pro có 19 chỗ.", False),
     ("SOLID là các nguyên lý thiết kế phần mềm. [c1]", [],
      "SOLID là các nguyên lý thiết kế phần mềm. [c1]", False),
+    ("Docker Container là môi trường ảo. [1]", ["c1"],
+     "Docker Container là môi trường ảo.", True),
+    ("Gói Pro có 19 chỗ. [1]", ["c1"], "Gói Pro có 19 chỗ.", False),
+    ("Gói Pro có 5 chỗ. [2]", ["c1"], "Gói Pro có 5 chỗ. [2]", False),
+    ("Gói Pro có 5 chỗ. [1]", [], "Gói Pro có 5 chỗ. [1]", False),
+    ("Mảng có phần tử [1].", ["c1"], "Mảng có phần tử [1].", False),
+    ("Mảng có phần tử A[1]", ["c1"], "Mảng có phần tử A[1]", False),
 ])
 async def test_generator_citation_suffix_and_verify_a(monkeypatch, text, labels, expected, numbers_match):
     chunk = SafeChunk(
@@ -60,3 +67,9 @@ async def test_generator_citation_suffix_and_verify_a(monkeypatch, text, labels,
     ))
     assert result.literal_number_match is numbers_match
     assert result.all_cited is bool(labels)
+
+
+def test_numeric_citation_matches_the_second_structured_label():
+    assert generation._strip_trailing_citations("Container nhẹ. [2]", ["c2"]) == "Container nhẹ."
+    assert generation._strip_trailing_citations("Container nhẹ. [1] [2]", ["c1", "c2"]) == "Container nhẹ."
+    assert generation._strip_trailing_citations("Container nhẹ. [1] [2]", ["c1"]) == "Container nhẹ. [1] [2]"

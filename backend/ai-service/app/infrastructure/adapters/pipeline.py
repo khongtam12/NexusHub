@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import httpx
+from collections.abc import Callable
 
 from app.application.ports.pipeline import (
     DraftLlmResponse,
@@ -33,8 +34,14 @@ class LlmGatewayAdapter:
             output_tokens=metadata.output_tokens,
         )
 
-    async def route_call(self, prompt: str, response_schema: dict) -> str:
-        return await llm_gateway.route_call(prompt, response_schema)
+    async def route_call(
+        self, prompt: str, response_schema: dict, *,
+        output_check: Callable[[str], str | None] | None = None,
+        output_stage: str = "router",
+    ) -> str:
+        return await llm_gateway.route_call(
+            prompt, response_schema, output_check=output_check, output_stage=output_stage,
+        )
 
     async def verify_claim(self, claim: str, source_text: str) -> str:
         try:

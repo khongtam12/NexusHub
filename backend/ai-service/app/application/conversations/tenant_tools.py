@@ -17,6 +17,7 @@ from redis.exceptions import RedisError
 from app.application.conversations.language import localize_system_message
 from app.application.conversations.widget_identity import resolve_widget_identity
 from app.application.integrations import service as integration_service
+from app.application.integrations.coingecko_price import is_coingecko_execute, project_price_tool
 from app.config.settings import settings
 from app.domain.channels import ChannelType
 from app.domain.context import ConversationMessage
@@ -273,6 +274,12 @@ async def load_active_tools(
         if tool.identity_policy == ToolIdentityPolicy.VERIFIED_CUSTOMER:
             if channel_type != "WEB_WIDGET" or not read_verified:
                 continue
+        if is_coingecko_execute(integration, tool):
+            try:
+                tool = project_price_tool(tool)
+            except ExternalToolGuardError:
+                logger.warning("CoinGecko execute is not a verified public read tool; skipping")
+                continue
         active[tool.code] = ActiveTenantTool(integration=integration, tool=tool)
     return active
 
@@ -487,6 +494,7 @@ async def lookup(
     scope: tuple[str, str, str, str],
     params: dict[str, Any] | None,
     text: str,
+    task_query: str | None = None,
     recent_messages: list[ConversationMessage] | None = None,
     entity_refs: list[dict[str, str]] | None = None,
     sibling_tools: dict[str, ActiveTenantTool] | None = None,
@@ -495,6 +503,9 @@ async def lookup(
 ) -> tuple[str, str, bool]:
     """Execute a discovered OpenAPI/MCP tool. Returns (state, reply_text, is_private_data)."""
     tool = entry.tool
+    # Keep the full customer utterance for authorization/mention checks below,
+    # but only send the redacted intent of this task to the reply generator.
+    reply_question = guardrail_pre.redact_pii((text if task_query is None else task_query).strip())[0]
     is_private = tool.identity_policy == ToolIdentityPolicy.VERIFIED_CUSTOMER
     verified_ref: str | None = None
 
@@ -638,7 +649,7 @@ async def lookup(
         await save_entity_refs(scope[0], scope[2], refs)
         _record_refs(refs)
     has_relevant_data, reply = await summarize_public_reply_with_status(
-        question=text,
+        question=reply_question,
         tool_description=tool.description or tool.name,
         raw_payload=outcome.raw_preview,
         fallback_text=outcome.formatted_text,
